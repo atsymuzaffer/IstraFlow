@@ -7,6 +7,14 @@
 </p>
 
 <p align="center">
+  <a href="https://istraflow.vercel.app/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-istraflow.vercel.app-6366F1?style=for-the-badge" /></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://istraflow.vercel.app/">Open the live demo</a></strong> — no signup required; demo data stays in your browser.
+</p>
+
+<p align="center">
   <a href="README.tr.md">Türkçe sürüm</a>
 </p>
 
@@ -28,6 +36,19 @@ IstraFlow is a visual business process management (BPM) and approval workflow de
 The product UI is Turkish. The engineering documentation is English. All demo data is seeded locally and persisted in browser `localStorage`; there is no backend, authentication layer, database, or external service dependency at runtime.
 
 IstraFlow was built as a bootcamp graduation project and as a portfolio-quality example of specification-first, AI-assisted software development.
+
+## Quick demo
+
+The hosted demo runs at [istraflow.vercel.app](https://istraflow.vercel.app/). No signup or backend account is required; it is the same frontend-only MVP, and all demo data is stored only in your browser's `localStorage`.
+
+Try the purchase approval scenario:
+
+1. Open **Talepler** → **Yeni Talep** and submit a purchase request. Use a total below ₺10,000 to route to a single Manager approval, or ₺10,000 and above to route through Manager → Finance Manager.
+2. Use the persona switcher to act as **Mert Aydın** (Requester), **Elif Şahin** (Manager), or **Zeynep Kaya** (Finance Manager).
+3. Open **Onaylar** as the Manager or Finance Manager, approve with an optional comment, or reject with a required explanation.
+4. Return to **Talepler** and inspect the execution history timeline.
+
+Because persistence is browser-local, clearing the site data or running `localStorage.clear()` resets the demo to its deterministic seed state. A fuller Turkish walkthrough is available in [docs/demo-klavuzu.md](docs/demo-klavuzu.md).
 
 ## Screenshots
 
@@ -104,15 +125,6 @@ localStorage.clear()
 ```
 
 Then refresh the page. Payloads that cannot be hydrated are copied to `istraflow:state:orphaned-backup` before reseeding rather than being silently destroyed.
-
-### Demo in two minutes
-
-1. **Talepler** → **Yeni Talep** — submit a purchase request. Totals below ₺10.000 route to one Manager approval; totals at or above ₺10.000 route through Manager → Finance Manager.
-2. **Onaylar** — switch to the Manager persona, open the pending approval, and approve it with an optional comment or reject it with a required explanation.
-3. **Talepler** — open the request detail and inspect the execution history timeline.
-4. **Akış Tasarımı** — drag nodes, edit the condition threshold, and observe live validation. Existing executions continue on their original workflow snapshot; edits apply only to new submissions.
-
-A fuller Turkish walkthrough is available in [docs/demo-klavuzu.md](docs/demo-klavuzu.md).
 
 ## Demo personas
 
@@ -334,7 +346,7 @@ IstraFlow v1.0.0 is a complete MVP demo slice, not a production BPM platform.
 - **No resubmission flow:** rejection is terminal in the MVP.
 - **No BPMN interoperability:** the node model is product-specific and does not import/export BPMN.
 - **Turkish UI only:** there is no runtime internationalization framework.
-- **No deployment pipeline or hosted demo yet:** the project currently runs locally through Vite.
+- **Static demo hosting only:** the Vercel deployment serves the frontend build; there is still no backend infrastructure or server-side persistence.
 
 ## Future roadmap
 

@@ -7,6 +7,14 @@
 </p>
 
 <p align="center">
+  <a href="https://istraflow.vercel.app/"><img alt="Canlı Demo" src="https://img.shields.io/badge/Canl%C4%B1%20Demo-istraflow.vercel.app-6366F1?style=for-the-badge" /></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://istraflow.vercel.app/">Canlı demoyu açın</a></strong> — kayıt gerekmez; demo verileri tarayıcınızda saklanır.
+</p>
+
+<p align="center">
   <a href="README.md">English version</a>
 </p>
 
@@ -28,6 +36,19 @@ IstraFlow, görsel iş süreci yönetimi (BPM) ve onay akışı alanında hazır
 Ürün arayüzü Türkçedir. Mühendislik dokümantasyonu İngilizcedir. Tüm demo verileri yerel olarak tohumlanır ve tarayıcının `localStorage` alanında saklanır; çalışma zamanında backend, kimlik doğrulama katmanı, veritabanı veya harici servis bağımlılığı yoktur.
 
 IstraFlow, bir bitirme projesi ve aynı zamanda spesifikasyon öncelikli, yapay zekâ destekli yazılım geliştirme yaklaşımının portföy kalitesinde bir örneği olarak geliştirildi.
+
+## Hızlı demo
+
+Canlı demo [istraflow.vercel.app](https://istraflow.vercel.app/) adresinde çalışıyor. Kayıt veya backend hesabı gerekmez; canlı uygulama aynı frontend-only MVP sürümüdür ve tüm demo verileri yalnızca tarayıcınızın `localStorage` alanında saklanır.
+
+Satın alma onay senaryosunu deneyin:
+
+1. **Talepler** → **Yeni Talep** yolunu izleyerek bir satın alma talebi gönderin. Toplam ₺10.000 altındaysa tek Yönetici onayına; ₺10.000 ve üzerindeyse Yönetici → Finans Yöneticisi sırasına gider.
+2. Persona değiştiriciyi kullanarak **Mert Aydın** (Talep Sahibi), **Elif Şahin** (Yönetici) veya **Zeynep Kaya** (Finans Yöneticisi) rolüne geçin.
+3. Yönetici veya Finans Yöneticisi olarak **Onaylar** ekranını açın; isteğe bağlı açıklamayla onaylayın ya da zorunlu açıklamayla reddedin.
+4. **Talepler** ekranına dönüp işlem geçmişi zaman çizelgesini inceleyin.
+
+Kalıcılık tarayıcıya yerel olduğu için site verilerini temizlemek veya `localStorage.clear()` çalıştırmak demoyu belirleyici başlangıç durumuna döndürür. Daha ayrıntılı Türkçe anlatım için [docs/demo-klavuzu.md](docs/demo-klavuzu.md) dosyasına bakın.
 
 ## Ekran görüntüleri
 
@@ -104,15 +125,6 @@ localStorage.clear()
 ```
 
 Ardından sayfayı yenileyin. Okunamayan eski/bozuk veriler sessizce silinmez; yeniden tohumlama öncesinde `istraflow:state:orphaned-backup` anahtarına yedeklenir.
-
-### İki dakikalık demo
-
-1. **Talepler** → **Yeni Talep** — bir satın alma talebi gönderin. ₺10.000 altındaki toplamlar tek Yönetici onayına; ₺10.000 ve üzeri toplamlar Yönetici → Finans Yöneticisi sırasına gider.
-2. **Onaylar** — Yönetici personasına geçin, bekleyen onayı açın ve isteğe bağlı açıklamayla onaylayın ya da zorunlu açıklamayla reddedin.
-3. **Talepler** — talep detayını açıp işlem geçmişi zaman çizelgesini inceleyin.
-4. **Akış Tasarımı** — düğümleri sürükleyin, koşul eşiğini değiştirin ve canlı doğrulamayı gözlemleyin. Devam eden yürütmeler gönderim anındaki akış kopyasıyla ilerler; düzenlemeler yalnızca yeni taleplere uygulanır.
-
-Daha ayrıntılı Türkçe anlatım için [docs/demo-klavuzu.md](docs/demo-klavuzu.md) dosyasına bakın.
 
 ## Demo personaları
 
@@ -334,7 +346,7 @@ IstraFlow v1.0.0 tamamlanmış bir MVP demo dilimidir; üretim BPM platformu de�
 - **Yeniden gönderim akışı yok:** MVP'de red terminaldir.
 - **BPMN uyumluluğu yok:** düğüm modeli ürüne özeldir; BPMN import/export desteklemez.
 - **Yalnızca Türkçe arayüz:** çalışma zamanı i18n framework'ü yoktur.
-- **Deployment pipeline veya hosted demo yok:** proje şu anda Vite ile yerelde çalışır.
+- **Yalnızca statik demo hosting'i:** Vercel deployment'ı frontend build'ini sunar; backend altyapısı veya sunucu taraflı kalıcılık hâlâ yoktur.
 
 ## Gelecek yol haritası
 

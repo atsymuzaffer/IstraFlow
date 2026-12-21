@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IstraFlow — Tasarım Önizlemesi</title>
+<style>
+  @font-face{font-family:"Geist Sans";src:url("assets/fonts/geist-sans-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+  @font-face{font-family:"Geist Sans";src:url("assets/fonts/geist-sans-latin-500-normal.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
+  @font-face{font-family:"Geist Sans";src:url("assets/fonts/geist-sans-latin-600-normal.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+  @font-face{font-family:"Geist Sans";src:url("assets/fonts/geist-sans-latin-700-normal.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
+  :root{
+    --bg:#09090B; --bg-sidebar:#101012; --surface:#18181B; --border:#27272A;
+    --accent:#6366F1; --fg1:#FAFAFA; --fg2:#A1A1AA; --fg3:#71717A; --fg4:#52525B;
+    --pending:#F59E0B; --approved:#10B981; --rejected:#F43F5E;
+    --form:#3B82F6; --approval:#8B5CF6;
+    --edge:#3F3F46;
+    --r-xs:4px; --r-sm:6px; --r-md:8px; --r-lg:12px; --r-xl:16px; --r-node:10px;
+    --shadow-float:0 8px 24px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.4);
+    --shadow-ctrl:0 4px 16px rgba(0,0,0,.5);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg); color:var(--fg1);
+    font-family:"Geist Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:13px; line-height:1.5; -webkit-font-smoothing:antialiased;
+  }
+  svg.ic{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  svg.ic.s14{width:14px;height:14px}
+  svg.ic.s20{width:20px;height:20px}
+
+  /* ============ preview chrome ============ */
+  .preview-bar{
+    position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;
+    padding:10px 24px;background:rgba(9,9,11,.85);backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--border);
+  }
+  .preview-bar .mark{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;letter-spacing:-0.01em}
+  .preview-bar .tag{font-size:12px;color:var(--fg3)}
+  .preview-bar nav{margin-left:auto;display:flex;gap:4px}
+  .preview-bar nav a{
+    font-size:12px;color:var(--fg2);text-decoration:none;padding:5px 10px;
+    border-radius:var(--r-sm);border:1px solid transparent;
+  }
+  .preview-bar nav a:hover{color:var(--fg1);background:var(--surface)}
+
+  .sheet{max-width:1440px;margin:0 auto;padding:32px 24px 96px}
+  .sheet > section{margin-top:56px}
+  .sheet h2{font-size:20px;font-weight:600;letter-spacing:-0.015em;margin-bottom:6px}
+  .sheet .sub{font-size:13px;color:var(--fg2);margin-bottom:20px;max-width:70ch}
+
+  /* ============ app frame ============ */
+  .app{
+    display:grid;grid-template-columns:232px 1fr;height:660px;
+    background:var(--bg);border:1px solid var(--border);border-radius:var(--r-xl);
+    overflow:hidden;box-shadow:var(--shadow-float);
+  }
+  .app-main{display:flex;flex-direction:column;min-width:0}
+
+  /* sidebar */
+  .side{background:var(--bg-sidebar);border-right:1px solid var(--border);
+    display:flex;flex-direction:column;padding:14px 12px}
+  .side .logo{display:flex;align-items:center;gap:9px;padding:2px 8px 16px}
+  .side .logo .wm{font-size:15px;font-weight:600;letter-spacing:-0.01em}
+  .side .logo .wm em{font-style:normal;color:var(--accent)}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .nav-item{
+    display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-md);
+    color:var(--fg2);font-size:13px;font-weight:500;cursor:pointer;border:none;background:none;
+    text-align:left;width:100%;font-family:inherit;
+  }
+  .nav-item:hover{background:var(--surface);color:var(--fg1)}
+  .nav-item.active{background:var(--surface);color:var(--fg1)}
+  .nav-item.active svg.ic{color:var(--accent)}
+  .nav-item .badge{
+    margin-left:auto;font-size:11px;font-weight:600;color:var(--pending);
+    background:rgba(245,158,11,.12);border-radius:var(--r-sm);padding:1px 7px;
+  }
+  .persona{
+    margin-top:auto;display:flex;align-items:center;gap:10px;padding:9px 10px;
+    border-radius:var(--r-md);border:1px solid var(--border);background:var(--surface);cursor:pointer;
+  }
+  .persona .av{
+    width:28px;height:28px;border-radius:50%;background:rgba(139,92,246,.16);color:#C4B5FD;
+    display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex:none;
+  }
+  .persona .who{min-width:0;line-height:1.3}
+  .persona .who b{display:block;font-size:13px;font-weight:600;color:var(--fg1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .persona .who span{font-size:12px;color:var(--fg2)}
+  .persona:hover{border-color:#3F3F46}
+  .persona svg{margin-left:auto;color:var(--fg3);flex:none}
+  .persona .swap{color:var(--fg3);flex:none}
+  .side-label{font-size:11px;font-weight:500;color:var(--fg2);padding:0 10px;margin-bottom:6px}
+
+  /* view header */
+  .view-header{
+    height:48px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px;
+    border-bottom:1px solid var(--border);
+  }
+  .view-header h1{font-size:16px;font-weight:600;letter-spacing:-0.01em}
+  .view-header .meta{font-size:12px;color:var(--fg2)}
+  .view-header .spacer{flex:1}
+  .btn{display:inline-flex;align-items:center;gap:6px;font-family:inherit;font-size:13px;font-weight:500;
+    border-radius:var(--r-md);padding:7px 12px;cursor:pointer;border:1px solid transparent;white-space:nowrap}
+  .btn.primary{background:var(--accent);color:#0B0B10}
+  .btn.primary:hover{background:#7C7FF0}
+  .btn.secondary{background:var(--surface);border-color:var(--border);color:var(--fg1)}
+  .btn.secondary:hover{border-color:#3F3F46}
+  .btn.ghost{background:transparent;color:var(--fg2)}
+  .btn.ghost:hover{background:var(--surface);color:var(--fg1)}
+  .btn.danger{background:rgba(244,63,94,.1);color:var(--rejected);border-color:rgba(244,63,94,.25)}
+  .btn.sm{padding:5px 10px;font-size:12px;height:28px}
+  .btn:focus-visible,.nav-item:focus-visible,.persona:focus-visible,.chip-btn:focus-visible{
+    outline:2px solid var(--accent);outline-offset:2px;
+  }
+
+  .view{display:none;flex:1;min-height:0}
+  .view.active{display:flex;flex-direction:column}
+
+  /* ============ designer ============ */
+  .designer{position:relative;flex:1;overflow:hidden;background:var(--bg)}
+  .canvas-wrap{position:absolute;inset:0;overflow:auto;scrollbar-width:none}
+  .canvas-wrap::-webkit-scrollbar{display:none}
+  .canvas-inner{
+    position:relative;width:1100px;height:560px;flex:none;
+    background-color:var(--bg);
+    background-image:radial-gradient(circle,rgba(82,82,91,.55) 1px,transparent 1.2px);
+    background-size:24px 24px;
+  }
+  svg.edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .edge-label{
+    position:absolute;transform:translate(-50%,-50%);font-size:11px;font-weight:500;color:var(--fg2);
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);
+    padding:2px 8px;white-space:nowrap;pointer-events:none;
+  }
+  .node-rail{
+    position:absolute;left:12px;top:12px;z-index:10;display:flex;flex-direction:column;gap:2px;
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);
+    padding:6px;box-shadow:var(--shadow-ctrl);
+  }
+  .chip-btn{
+    width:36px;height:36px;display:flex;align-items:center;justify-content:center;
+    border-radius:var(--r-md);color:var(--fg2);cursor:pointer;border:none;background:none;position:relative;
+  }
+  .chip-btn:hover{background:var(--bg);color:var(--fg1)}
+  .chip-btn .dot{position:absolute;right:5px;top:5px;width:6px;height:6px;border-radius:50%}
+  .chip-btn .tip{
+    position:absolute;left:44px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--fg2);
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);
+    padding:3px 8px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;
+  }
+  .chip-btn:hover .tip{opacity:1}
+  .rail-sep{height:1px;background:var(--border);margin:4px 6px}
+
+  /* nodes */
+  .node{position:absolute;background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--r-node);padding:9px 12px 10px;box-shadow:0 1px 2px rgba(0,0,0,.35)}
+  .node .hd{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+  .node .chip{
+    width:20px;height:20px;border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;flex:none;
+  }
+  .node .chip svg.ic{width:12px;height:12px;stroke-width:2.2}
+  .node .ntype{font-size:11px;font-weight:500;letter-spacing:0}
+  .node .ntitle{font-size:13px;font-weight:600;letter-spacing:-0.005em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .node .nsub{font-size:12px;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .node .menu{margin-left:auto;color:var(--fg4);font-size:14px;line-height:1;padding:2px}
+  .node:hover{border-color:#4B4B55}
+  .node.selected{border-color:var(--accent);background:rgba(99,102,241,.05);box-shadow:0 0 0 3px rgba(99,102,241,.18)}
+  .node.invalid{border-color:var(--rejected);background:rgba(244,63,94,.05)}
+  .handle{
+    position:absolute;width:8px;height:8px;border-radius:50%;background:var(--surface);
+    border:1.5px solid var(--border);top:50%;transform:translateY(-50%);
+  }
+  .handle.l{left:-5px}.handle.r{right:-5px}
+  .handle:hover{transform:translateY(-50%) scale(1.5);border-color:var(--accent)}
+
+  .node.pill{
+    width:auto;min-width:118px;height:32px;padding:0 12px;border-radius:999px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .node.pill .chip{width:16px;height:16px;border-radius:50%}
+  .node.pill .chip svg.ic{width:9px;height:9px;stroke-width:2.4}
+  .node.pill .ntitle{font-size:12px}
+  .node.pill .ntype{display:none}
+  .node.pill .handle{top:50%}
+
+  /* condition: chamfered corners via two clipped layers */
+  .node.condition{padding:0;height:86px}
+  .node.condition .frame{
+    position:absolute;inset:0;background:var(--border);padding:1px;
+    clip-path:polygon(0 0,206px 0,216px 10px,216px 76px,10px 86px,0 76px);
+  }
+  .node.condition .body{
+    position:absolute;inset:1px;background:var(--surface);
+    clip-path:polygon(0 0,205px 0,214px 9px,214px 75px,9px 84px,0 75px);
+    padding:9px 12px 10px;
+  }
+  .node.condition.selected .frame{background:var(--accent)}
+  .node.condition.selected{filter:drop-shadow(0 0 5px rgba(99,102,241,.4))}
+  .node.condition:hover .frame{background:#4B4B55}
+
+  /* canvas controls + minimap */
+  .canvas-ctrl{
+    position:absolute;left:12px;bottom:12px;z-index:10;display:flex;flex-direction:column;
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);
+    box-shadow:var(--shadow-ctrl);overflow:hidden;
+  }
+  .canvas-ctrl button{
+    width:34px;height:34px;display:flex;align-items:center;justify-content:center;
+    background:none;border:none;color:var(--fg2);cursor:pointer;font-family:inherit;font-size:12px;
+  }
+  .canvas-ctrl button:hover{background:var(--bg);color:var(--fg1)}
+  .canvas-ctrl .sep{height:1px;background:var(--border)}
+  .canvas-ctrl .zoom{font-size:12px;color:var(--fg2);height:26px;align-items:center;justify-content:center;display:flex}
+  .minimap{
+    position:absolute;right:12px;bottom:12px;z-index:10;width:148px;height:92px;
+    background:rgba(16,16,18,.92);border:1px solid var(--border);border-radius:var(--r-md);
+    box-shadow:var(--shadow-ctrl);overflow:hidden;
+  }
+  .minimap svg{width:100%;height:100%;display:block}
+
+  /* config panel */
+  .config{
+    position:absolute;top:0;right:0;bottom:0;width:320px;z-index:20;
+    background:var(--bg-sidebar);border-left:1px solid var(--border);
+    display:flex;flex-direction:column;box-shadow:var(--shadow-float);
+  }
+  .config .ch{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border)}
+  .config .ch h3{font-size:14px;font-weight:600;flex:1}
+  .config .ch .x{color:var(--fg3);cursor:pointer;background:none;border:none;display:flex;padding:4px}
+  .config .cb{flex:1;overflow:auto;padding:16px}
+  .cfg-type{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:500;
+    color:var(--pending);background:rgba(245,158,11,.12);border-radius:var(--r-sm);padding:3px 8px;margin-bottom:14px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12px;font-weight:500;color:var(--fg2);margin-bottom:6px}
+  .inp,.sel{
+    width:100%;height:34px;background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--r-md);padding:0 10px;font-family:inherit;font-size:13px;color:var(--fg1);
+    display:flex;align-items:center;gap:8px;
+  }
+  .inp{color:var(--fg1)}
+  .inp.focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(99,102,241,.15)}
+  .sel .chev{margin-left:auto;color:var(--fg3)}
+  .branches{border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden}
+  .branches .br{
+    display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:12px;color:var(--fg2);
+    border-bottom:1px solid var(--border);background:var(--surface);
+  }
+  .branches .br:last-child{border-bottom:none}
+  .branches .br .cond-dot{width:7px;height:7px;border-radius:50%;flex:none}
+  .branches .br b{color:var(--fg1);font-weight:500}
+  .config .cf{padding:14px 16px;border-top:1px solid var(--border);display:flex;gap:8px}
+  .config .hint{font-size:12px;color:var(--fg2);padding:0 16px 14px}
+  .config.demo{
+    position:relative;top:auto;right:auto;bottom:auto;width:100%;max-width:360px;height:470px;
+    border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:none;overflow:hidden;
+  }
+
+  /* ============ requests ============ */
+  .split{flex:1;display:flex;min-height:0}
+  .list-col{width:320px;flex:none;background:var(--bg-sidebar);border-right:1px solid var(--border);
+    display:flex;flex-direction:column}
+  .list-head{padding:14px 16px 10px;display:flex;align-items:center;gap:8px}
+  .list-head h3{font-size:13px;font-weight:600;flex:1}
+  .filters{display:flex;gap:6px;padding:0 16px 12px}
+  .fchip{
+    font-size:11px;font-weight:500;color:var(--fg2);background:var(--surface);
+    border:1px solid var(--border);border-radius:var(--r-sm);padding:4px 9px;cursor:pointer;
+  }
+  .fchip.on{color:var(--fg1);border-color:#3F3F46;background:#1F1F23}
+  .rows{flex:1;overflow:auto;padding:0 8px 12px;display:flex;flex-direction:column;gap:6px}
+  .row{
+    display:block;width:100%;text-align:left;padding:12px;border-radius:var(--r-md);
+    border:none;background:none;cursor:pointer;font-family:inherit;color:inherit;flex:none;
+  }
+  .row:hover{background:var(--surface)}
+  .row.on{background:var(--surface);box-shadow:inset 2px 0 0 var(--accent)}
+  .row .rt{display:flex;align-items:baseline;gap:8px}
+  .row .rt b{font-size:13px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .rt .amt{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--fg2);flex:none}
+  .row .rm{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:12px;color:var(--fg2)}
+  .row .rm .wf{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;
+    border-radius:var(--r-sm);padding:2px 8px;white-space:nowrap}
+  .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  .badge.pend{color:var(--pending);background:rgba(245,158,11,.12)}
+  .badge.appr{color:var(--approved);background:rgba(16,185,129,.12)}
+  .badge.rej{color:var(--rejected);background:rgba(244,63,94,.12)}
+  .badge.run{color:var(--accent);background:rgba(99,102,241,.12)}
+
+  .detail{flex:1;overflow:auto;padding:24px 28px;min-width:0}
+  .detail .dhead{display:flex;align-items:flex-start;gap:12px;margin-bottom:20px}
+  .detail .dhead h2{font-size:20px;font-weight:600;letter-spacing:-0.015em;flex:1}
+  .detail .dmeta{font-size:12px;color:var(--fg2);margin-top:4px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .dgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--border);
+    border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden;margin-bottom:20px}
+  .dgrid .cell{background:var(--surface);padding:12px 16px}
+  .dgrid .cell .k{font-size:12px;color:var(--fg2);margin-bottom:3px}
+  .dgrid .cell .v{font-size:13px;font-weight:500}
+  .dgrid .cell .v.amt{font-variant-numeric:tabular-nums;font-weight:600}
+  .dsec{margin-bottom:20px}
+  .dsec h4{font-size:13px;font-weight:600;margin-bottom:10px}
+  .desc{font-size:13px;color:var(--fg2);line-height:1.6;max-width:75ch}
+
+  /* timeline */
+  .tl{position:relative;padding-left:22px}
+  .tl::before{content:"";position:absolute;left:6px;top:10px;bottom:10px;width:1px;background:var(--border)}
+  .tl-item{position:relative;padding:7px 0 7px 14px}
+  .tl-item::before{
+    content:"";position:absolute;left:-19.5px;top:12px;width:9px;height:9px;border-radius:50%;
+    background:var(--bg);border:2px solid var(--c,var(--fg4));
+  }
+  .tl-item .et{font-size:13px;color:var(--fg1)}
+  .tl-item .et .who{color:var(--fg2)}
+  .tl-item .em{font-size:12px;color:var(--fg2);margin-top:1px}
+  .tl-item.cur .et{color:var(--accent)}
+
+  /* ============ inbox ============ */
+  .inbox-queue{width:380px;flex:none;background:var(--bg-sidebar);border-right:1px solid var(--border);
+    display:flex;flex-direction:column;overflow:auto}
+  .iq-head{padding:14px 16px 10px}
+  .iq-head h3{font-size:13px;font-weight:600}
+  .iq-head p{font-size:12px;color:var(--fg2);margin-top:2px}
+  .iq-item{
+    display:block;width:calc(100% - 16px);margin:0 8px 8px;padding:12px;text-align:left;
+    background:none;border:none;border-radius:var(--r-md);cursor:pointer;font-family:inherit;color:inherit;flex:none;
+  }
+  .iq-item:hover{background:var(--surface)}
+  .iq-item.on{background:var(--surface);box-shadow:inset 2px 0 0 var(--accent)}
+  .iq-item .t{display:flex;align-items:baseline;gap:8px}
+  .iq-item .t b{font-size:13px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .iq-item .t .amt{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--fg2);flex:none}
+  .iq-item .m{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:12px;color:var(--fg2)}
+  .role-chip{
+    font-size:10px;font-weight:500;color:#C4B5FD;background:rgba(139,92,246,.14);
+    border-radius:var(--r-sm);padding:1px 6px;
+  }
+  .approve-card{max-width:640px}
+  .prev{
+    display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);
+    border-radius:var(--r-md);background:var(--surface);margin-bottom:8px;font-size:12px;
+  }
+  .prev .pdot{width:8px;height:8px;border-radius:50%;flex:none}
+  .prev .pt{flex:1;color:var(--fg2)}
+  .prev .pt b{color:var(--fg1);font-weight:500}
+  .prev .pwhen{color:var(--fg2);font-size:12px}
+  textarea{
+    width:100%;min-height:76px;resize:vertical;background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--r-md);padding:10px 12px;font-family:inherit;font-size:13px;color:var(--fg1);
+  }
+  textarea::placeholder{color:var(--fg4)}
+  textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(99,102,241,.15)}
+  .actions{display:flex;gap:8px;margin-top:12px}
+
+  /* ============ component sheet ============ */
+  .comp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .comp{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:20px;
+  }
+  .comp h4{font-size:13px;font-weight:600;margin-bottom:14px}
+  .comp .rowline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .swatch{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--fg2)}
+  .swatch i{width:14px;height:14px;border-radius:var(--r-xs);border:1px solid rgba(255,255,255,.08);display:block}
+
+  .mini-canvas{
+    position:relative;height:118px;border-radius:var(--r-md);overflow:hidden;
+    background-color:var(--bg);
+    background-image:radial-gradient(circle,rgba(82,82,91,.55) 1px,transparent 1.2px);
+    background-size:20px 20px;border:1px solid var(--border);
+  }
+  .mini-inner{position:absolute;left:0;top:0;width:760px;height:200px;transform:scale(.55);transform-origin:top left}
+
+  .empty{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    padding:48px 24px;text-align:center;
+  }
+  .empty .eico{
+    width:40px;height:40px;border-radius:50%;border:1.5px dashed var(--fg4);color:var(--fg4);
+    display:flex;align-items:center;justify-content:center;margin-bottom:4px;
+  }
+  .empty p{font-size:13px;color:var(--fg2);max-width:34ch}
+  .empty .btn{margin-top:6px}
+
+  .live-demo{position:relative;aspect-ratio:560/90}
+  .live-demo svg{position:absolute;inset:0;width:100%;height:100%}
+  .live-demo .cap{position:absolute;left:0;bottom:0;font-size:12px;color:var(--fg2)}
+
+  .logo-row{display:flex;align-items:flex-end;gap:32px;flex-wrap:wrap}
+  .logo-row .sizes{display:flex;align-items:flex-end;gap:18px}
+  .logo-row .sizes figure{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0}
+  .logo-row .sizes figcaption{font-size:10px;color:var(--fg3)}
+  .lockup{display:flex;align-items:center;gap:12px}
+
+  @keyframes dashmove{to{stroke-dashoffset:-24}}
+  .live-path{stroke-dasharray:6 6;animation:dashmove 1.4s linear infinite}
+  @media (prefers-reduced-motion:reduce){.live-path{animation:none}}
+
+  /* designer canvas: uniform scale so the fixed 1100px design space fits narrow wraps */
+  @media (max-width:1420px){
+    .canvas-inner{transform:scale(.95);transform-origin:0 0}
+  }
+
+  @media (max-width:1100px){
+    .app{grid-template-columns:64px 1fr}
+    .side .wm,.side .nav-item span,.side .persona .who,.side .persona svg{display:none}
+    .side .nav-item{justify-content:center;padding:10px}
+    .side .persona{justify-content:center;padding:8px}
+    .app{height:auto;min-height:660px}
+    .split,.inbox-queue{flex-direction:column}
+    .list-col,.inbox-queue{width:100%;border-right:none;border-bottom:1px solid var(--border)}
+    .detail{min-height:320px}
+  }
+</style>
+</head>
+<body>
+
+<!-- icon sprite (lucide-style strokes) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-workflow" viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="3" width="6" height="14" rx="1"/><path d="M6 8v8"/><path d="M15 10H9a3 3 0 0 0-3 3v0a3 3 0 0 0 3 3h6"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-circle-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-fork" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="12" cy="18" r="2.6"/><path d="M6 8.6v3.2a2.6 2.6 0 0 0 2.6 2.6h6.8a2.6 2.6 0 0 0 2.6-2.6V8.6"/><path d="M12 14.4V18"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.2 1.2 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-zin" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-zout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-max" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+    <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/></symbol>
+  </defs>
+</svg>
+
+<div class="preview-bar">
+  <div class="mark">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+      <rect width="24" height="24" rx="5.5" fill="#6366F1"/>
+      <g transform="translate(4.35 4.35) scale(0.6375)" stroke="#09090B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 15.5 C8.5 9.8 10.2 9.6 12 11.6 C13.8 13.6 15.5 13.4 19 8.8" fill="none"/>
+        <circle cx="5" cy="15.5" r="2.7" fill="#09090B" stroke="none"/>
+        <circle cx="12" cy="11.6" r="2.7" fill="#09090B" stroke="none"/>
+        <circle cx="19" cy="8.8" r="2.7" fill="#09090B" stroke="none"/>
+      </g>
+    </svg>
+    <span>IstraFlow</span>
+    <span class="tag">Tasarım Önizlemesi · statik prototip</span>
+  </div>
+  <nav>
+    <a href="#app">Uygulama</a>
+    <a href="#bilesenler">Bileşenler</a>
+    <a href="#logo">Logo</a>
+  </nav>
+</div>
+
+<div class="sheet">
+
+  <!-- ==================== APP MOCKUP ==================== -->
+  <section id="app">
+    <h2>Uygulama kabuğu</h2>
+    <p class="sub">Soldaki gezinme ile üç görünüm arasında geçiş yapın. Tohum akış: Start → Form → Koşul; koşul 10.000 ₺ eşiğine göre iki kola ayrılır — üst kol Yönetici + Finans onayı, alt kol yalnız Yönetici onayı.</p>
+
+    <div class="app">
+      <!-- sidebar -->
+      <aside class="side">
+        <div class="logo">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <g transform="translate(0 0)" stroke="#6366F1" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 15.5 C8.5 9.8 10.2 9.6 12 11.6 C13.8 13.6 15.5 13.4 19 8.8" fill="none"/>
+              <circle cx="5" cy="15.5" r="2.9" fill="#6366F1" stroke="none"/>
+              <circle cx="12" cy="11.6" r="2.9" fill="#6366F1" stroke="none"/>
+              <circle cx="19" cy="8.8" r="2.9" fill="#6366F1" stroke="none"/>
+            </g>
+          </svg>
+          <span class="wm">Istra<em>Flow</em></span>
+        </div>
+        <nav class="nav">
+          <button class="nav-item active" data-view="designer"><svg class="ic"><use href="#i-workflow"/></svg><span>Akış Tasarımı</span></button>
+          <button class="nav-item" data-view="requests"><svg class="ic"><use href="#i-list"/></svg><span>Talepler</span></button>
+          <button class="nav-item" data-view="inbox"><svg class="ic"><use href="#i-inbox"/></svg><span>Onaylar</span><span class="badge">2</span></button>
+        </nav>
+        <div class="side-label" style="margin-top:auto">Demo personaları</div>
+        <div class="persona">
+          <svg class="ic s14 swap"><use href="#i-repeat"/></svg>
+          <div class="av">ZK</div>
+          <div class="who"><b>Zeynep Kaya</b><span>Finans Yöneticisi</span></div>
+          <svg class="ic s14"><use href="#i-chev"/></svg>
+        </div>
+      </aside>
+
+      <div class="app-main">
+        <!-- ============ DESIGNER VIEW ============ -->
+        <section class="view active" id="view-designer">
+          <div class="view-header">
+            <h1>Satın Alma Onay Akışı</h1>
+            <span class="meta">Son kayıt: az önce</span>
+            <div class="spacer"></div>
+            <button class="btn ghost sm"><svg class="ic s14"><use href="#i-eye"/></svg>Önizle</button>
+            <button class="btn secondary sm">Doğrula</button>
+            <button class="btn primary sm">Kaydet</button>
+          </div>
+
+          <div class="designer">
+            <div class="canvas-wrap">
+            <div class="canvas-inner">
+            <!-- edges -->
+            <svg class="edges" viewBox="0 0 1100 560">
+              <defs>
+                <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                  <path d="M0 0 L10 5 L0 10 z" fill="#52525B"/>
+                </marker>
+              </defs>
+              <path d="M142 316 C162 314 164 307 180 305" stroke="#52525B" stroke-width="1.75" fill="none" marker-end="url(#arr)"/>
+              <path d="M396 305 C406 305 412 305 420 305" stroke="#52525B" stroke-width="1.75" fill="none" marker-end="url(#arr)"/>
+              <path d="M636 288 C700 252 682 170 690 148" stroke="#52525B" stroke-width="1.75" fill="none" marker-end="url(#arr)"/>
+              <path d="M906 148 C945 148 945 268 906 268" stroke="#52525B" stroke-width="1.75" fill="none" marker-end="url(#arr)"/>
+              <path d="M906 268 C932 295 926 346 940 354" stroke="#52525B" stroke-width="1.75" fill="none" marker-end="url(#arr)"/>
+              <path d="M636 322 C700 384 682 424 690 443" stroke="#52525B" stroke-width="1.75" fill="none" marker-end="url(#arr)"/>
+              <path d="M906 443 C935 440 930 396 940 354" stroke="#52525B" stroke-width="1.75" fill="none" marker-end="url(#arr)"/>
+            </svg>
+            <div class="edge-label" style="left:687px;top:214px">10.000 ₺ ve üzeri</div>
+            <div class="edge-label" style="left:634px;top:374px">10.000 ₺ altı</div>
+
+            <!-- nodes -->
+            <div class="node pill" style="left:24px;top:300px">
+              <span class="chip" style="background:rgba(16,185,129,.14);color:#10B981"><svg class="ic"><use href="#i-circle-dot"/></svg></span>
+              <span class="ntitle">Başlangıç</span>
+              <span class="handle r"></span>
+            </div>
+            <div class="node" style="left:180px;top:262px;width:216px">
+              <div class="hd">
+                <span class="chip" style="background:rgba(59,130,246,.14);color:#3B82F6"><svg class="ic"><use href="#i-list"/></svg></span>
+                <span class="ntype" style="color:#3B82F6">Form</span>
+                <span class="menu">⋮</span>
+              </div>
+              <div class="ntitle">Satın Alma Talep Formu</div>
+              <div class="nsub">5 alan, 3 zorunlu</div>
+              <span class="handle l"></span><span class="handle r"></span>
+            </div>
+            <div class="node condition" style="left:420px;top:262px;width:216px">
+              <div class="frame"></div>
+              <div class="body">
+                <div class="hd">
+                  <span class="chip" style="background:rgba(245,158,11,.14);color:#F59E0B"><svg class="ic"><use href="#i-fork"/></svg></span>
+                  <span class="ntype" style="color:#F59E0B">Koşul</span>
+                  <span class="menu">⋮</span>
+                </div>
+                <div class="ntitle">Tutar Kontrolü</div>
+                <div class="nsub">Toplam ≥ 10.000 ₺</div>
+                <span class="handle l"></span><span class="handle r" style="top:30%"></span><span class="handle r" style="top:70%"></span>
+              </div>
+            </div>
+            <div class="node" style="left:690px;top:105px;width:216px">
+              <div class="hd">
+                <span class="chip" style="background:rgba(139,92,246,.14);color:#8B5CF6"><svg class="ic"><use href="#i-shield"/></svg></span>
+                <span class="ntype" style="color:#8B5CF6">Onay</span>
+                <span class="menu">⋮</span>
+              </div>
+              <div class="ntitle">Yönetici Onayı</div>
+              <div class="nsub">Yönetici rolü</div>
+              <span class="handle l"></span><span class="handle r"></span>
+            </div>
+            <div class="node" style="left:690px;top:225px;width:216px">
+              <div class="hd">
+                <span class="chip" style="background:rgba(139,92,246,.14);color:#8B5CF6"><svg class="ic"><use href="#i-shield"/></svg></span>
+                <span class="ntype" style="color:#8B5CF6">Onay</span>
+                <span class="menu">⋮</span>
+              </div>
+              <div class="ntitle">Finans Onayı</div>
+              <div class="nsub">Finans Yöneticisi rolü</div>
+              <span class="handle l"></span><span class="handle r"></span>
+            </div>
+            <div class="node" style="left:690px;top:400px;width:216px">
+              <div class="hd">
+                <span class="chip" style="background:rgba(139,92,246,.14);color:#8B5CF6"><svg class="ic"><use href="#i-shield"/></svg></span>
+                <span class="ntype" style="color:#8B5CF6">Onay</span>
+                <span class="menu">⋮</span>
+              </div>
+              <div class="ntitle">Yönetici Onayı</div>
+              <div class="nsub">Yönetici rolü</div>
+              <span class="handle l"></span><span class="handle r"></span>
+            </div>
+            <div class="node pill" style="left:940px;top:338px">
+              <span class="chip" style="background:rgba(244,63,94,.14);color:#F43F5E"><svg class="ic"><use href="#i-flag"/></svg></span>
+              <span class="ntitle">Bitiş</span>
+              <span class="handle l"></span>
+            </div>
+            </div>
+            </div>
+
+            <!-- node rail -->
+            <div class="node-rail">
+              <button class="chip-btn"><svg class="ic"><use href="#i-mouse"/></svg><span class="tip">Seçim aracı</span></button>
+              <div class="rail-sep"></div>
+              <button class="chip-btn"><svg class="ic" style="color:#10B981"><use href="#i-circle-dot"/></svg><span class="dot" style="background:#10B981"></span><span class="tip">Başlangıç</span></button>
+              <button class="chip-btn"><svg class="ic" style="color:#3B82F6"><use href="#i-list"/></svg><span class="dot" style="background:#3B82F6"></span><span class="tip">Form</span></button>
+              <button class="chip-btn"><svg class="ic" style="color:#F59E0B"><use href="#i-fork"/></svg><span class="dot" style="background:#F59E0B"></span><span class="tip">Koşul</span></button>
+              <button class="chip-btn"><svg class="ic" style="color:#8B5CF6"><use href="#i-shield"/></svg><span class="dot" style="background:#8B5CF6"></span><span class="tip">Onay</span></button>
+              <button class="chip-btn"><svg class="ic" style="color:#F43F5E"><use href="#i-flag"/></svg><span class="dot" style="background:#F43F5E"></span><span class="tip">Bitiş</span></button>
+            </div>
+
+            <!-- canvas controls + minimap -->
+            <div class="canvas-ctrl">
+              <button><svg class="ic"><use href="#i-zin"/></svg></button>
+              <div class="sep"></div>
+              <div class="zoom">100%</div>
+              <div class="sep"></div>
+              <button><svg class="ic"><use href="#i-plus"/></svg></button>
+              <div class="sep"></div>
+              <button><svg class="ic"><use href="#i-max"/></svg></button>
+            </div>
+            <div class="minimap">
+              <svg viewBox="0 0 148 92" preserveAspectRatio="none">
+                <rect x="4" y="42" width="10" height="4" rx="2" fill="#10B981" opacity=".8"/>
+                <rect x="24" y="38" width="18" height="12" rx="2" fill="#3B82F6" opacity=".8"/>
+                <rect x="52" y="38" width="18" height="12" rx="1.5" fill="#F59E0B" opacity=".8"/>
+                <rect x="80" y="18" width="18" height="12" rx="2" fill="#8B5CF6" opacity=".8"/>
+                <rect x="80" y="62" width="18" height="12" rx="2" fill="#8B5CF6" opacity=".8"/>
+                <rect x="108" y="18" width="18" height="12" rx="2" fill="#8B5CF6" opacity=".8"/>
+                <rect x="112" y="42" width="14" height="4" rx="2" fill="#F43F5E" opacity=".8"/>
+                <path d="M14 44 H24 M42 44 H52 M70 44 C76 44 74 24 80 24 M70 44 C76 44 74 68 80 68 M98 24 H108 M126 24 C132 24 128 44 126 44 M98 68 C104 68 108 52 112 46 M126 24 V40" stroke="#3F3F46" stroke-width="1" fill="none"/>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ REQUESTS VIEW ============ -->
+        <section class="view" id="view-requests">
+          <div class="view-header">
+            <h1>Talepler</h1>
+            <span class="meta">Satın Alma Onay Akışı</span>
+            <div class="spacer"></div>
+            <button class="btn primary sm"><svg class="ic s14"><use href="#i-plus"/></svg>Yeni Talep</button>
+          </div>
+          <div class="split">
+            <div class="list-col">
+              <div class="list-head"><h3>Son talepler</h3><button class="btn ghost sm"><svg class="ic s14"><use href="#i-search"/></svg></button></div>
+              <div class="filters">
+                <button class="fchip on">Tümü</button><button class="fchip">Devam ediyor</button><button class="fchip">Onaylandı</button><button class="fchip">Reddedildi</button>
+              </div>
+              <div class="rows">
+                <div class="row on" role="button" tabindex="0">
+                  <span class="rt"><b>Laptop ve monitör seti</b><span class="amt">₺24.500</span></span>
+                  <span class="rm"><span class="badge run">Devam Ediyor</span><span class="wf">Satın Alma Onay Akışı</span><span>14:02</span></span>
+                </div>
+                <div class="row" role="button" tabindex="0">
+                  <span class="rt"><b>Ofis sandalyesi</b><span class="amt">₺3.200</span></span>
+                  <span class="rm"><span class="badge appr">Onaylandı</span><span class="wf">Satın Alma Onay Akışı</span><span>Dün</span></span>
+                </div>
+                <div class="row" role="button" tabindex="0">
+                  <span class="rt"><b>Sunucu donanımı</b><span class="amt">₺87.900</span></span>
+                  <span class="rm"><span class="badge rej">Reddedildi</span><span class="wf">Satın Alma Onay Akışı</span><span>18 Ara</span></span>
+                </div>
+                <div class="row" role="button" tabindex="0">
+                  <span class="rt"><b>Yazıcı kartuşu</b><span class="amt">₺1.450</span></span>
+                  <span class="rm"><span class="badge appr">Onaylandı</span><span class="wf">Satın Alma Onay Akışı</span><span>16 Ara</span></span>
+                </div>
+              </div>
+            </div>
+            <div class="detail">
+              <div class="dhead">
+                <div style="flex:1">
+                  <h2>Laptop ve monitör seti</h2>
+                  <div class="dmeta"><span>Talep #1042</span><span>Mert Aydın</span><span>20 Ara 2026, 14:02</span></div>
+                </div>
+                <span class="badge run" style="font-size:12px;padding:4px 10px">Devam Ediyor</span>
+              </div>
+              <div class="dgrid">
+                <div class="cell"><div class="k">Ürün</div><div class="v">ThinkPad X1 Carbon + 27" 4K monitör</div></div>
+                <div class="cell"><div class="k">Adet</div><div class="v">2 set</div></div>
+                <div class="cell"><div class="k">Birim fiyat</div><div class="v amt">₺12.250</div></div>
+                <div class="cell"><div class="k">Toplam</div><div class="v amt">₺24.500</div></div>
+              </div>
+              <div class="dsec">
+                <h4>Açıklama</h4>
+                <p class="desc">Yeni açılan İstanbul ofisi için tasarım ekibine dizüstü bilgisayar ve harici monitör alımı. Garanti ve kurulum dahil teklif istendi.</p>
+              </div>
+              <div class="dsec">
+                <h4>İşlem geçmişi</h4>
+                <div class="tl">
+                  <div class="tl-item" style="--c:#10B981"><div class="et">Talep oluşturuldu <span class="who">· Mert Aydın</span></div><div class="em">20 Ara 2026, 14:02</div></div>
+                  <div class="tl-item" style="--c:#3B82F6"><div class="et">Form dolduruldu <span class="who">· Mert Aydın</span></div><div class="em">Ürün, adet, birim fiyat, toplam, açıklama</div></div>
+                  <div class="tl-item" style="--c:#F59E0B"><div class="et">Tutar kontrolü: 24.500 ₺ ≥ 10.000 ₺ <span class="who">· sistem</span></div><div class="em">Yönetici → Finans akışı seçildi</div></div>
+                  <div class="tl-item" style="--c:#8B5CF6"><div class="et">Onaylandı <span class="who">· Elif Şahin (Yönetici)</span></div><div class="em">"Bütçe uygun, devam edilebilir." — 20 Ara 2026, 14:20</div></div>
+                  <div class="tl-item cur" style="--c:#6366F1"><div class="et">Finans onayı bekleniyor</div><div class="em">Sıradaki: Finans Yöneticisi</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ INBOX VIEW ============ -->
+        <section class="view" id="view-inbox">
+          <div class="view-header">
+            <h1>Onaylar</h1>
+            <span class="meta">2 bekleyen onay</span>
+            <div class="spacer"></div>
+          </div>
+          <div class="split">
+            <div class="inbox-queue">
+              <div class="iq-head">
+                <h3>Bekleyen onaylar</h3>
+                <p>Rolünüz: Finans Yöneticisi</p>
+              </div>
+              <div class="iq-item on" role="button" tabindex="0">
+                <span class="t"><b>Laptop ve monitör seti</b><span class="amt">₺24.500</span></span>
+                <span class="m"><span>Mert Aydın</span><span>12 dk önce</span><span class="role-chip">Finans</span></span>
+              </div>
+              <div class="iq-item" role="button" tabindex="0">
+                <span class="t"><b>Sunucu raf ünitesi</b><span class="amt">₺15.750</span></span>
+                <span class="m"><span>Mert Aydın</span><span>1 sa önce</span><span class="role-chip">Finans</span></span>
+              </div>
+            </div>
+            <div class="detail">
+              <div class="dhead">
+                <div style="flex:1">
+                  <h2>Laptop ve monitör seti</h2>
+                  <div class="dmeta"><span>Talep #1042</span><span>Satın Alma Onay Akışı</span><span>Mert Aydın</span></div>
+                </div>
+                <span class="badge pend" style="font-size:12px;padding:4px 10px">Finans onayı bekliyor</span>
+              </div>
+              <div class="dgrid">
+                <div class="cell"><div class="k">Ürün</div><div class="v">ThinkPad X1 Carbon + 27" 4K monitör</div></div>
+                <div class="cell"><div class="k">Adet</div><div class="v">2 set</div></div>
+                <div class="cell"><div class="k">Birim fiyat</div><div class="v amt">₺12.250</div></div>
+                <div class="cell"><div class="k">Toplam</div><div class="v amt">₺24.500</div></div>
+              </div>
+              <div class="dsec">
+                <h4>Önceki kararlar</h4>
+                <div class="prev"><span class="pdot" style="background:#8B5CF6"></span><span class="pt"><b>Yönetici onayı</b> onaylandı — Elif Şahin. "Bütçe uygun, devam edilebilir."</span><span class="pwhen">14:20</span></div>
+              </div>
+              <div class="dsec">
+                <h4>Kararınız</h4>
+                <textarea placeholder="Karar yorumu (isteğe bağlı)"></textarea>
+                <div class="actions">
+                  <button class="btn danger"><svg class="ic s14"><use href="#i-x"/></svg>Reddet</button>
+                  <button class="btn primary" style="margin-left:auto"><svg class="ic s14"><use href="#i-check"/></svg>Onayla</button>
+                </div>
+                <p style="font-size:11px;color:var(--fg3);margin-top:10px">Kararınız işlem geçmişine kaydedilir. Reddedilen talepler yeniden açılamaz.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CONFIG PANEL ==================== -->
+  <section id="panel">
+    <h2>Düğüm yapılandırma paneli</h2>
+    <p class="sub">Bir düğüm seçildiğinde tuvalin sağına yaslanan bağlamsal panel. Koşul düğümü örneği — tür rozeti, ad, kural alanları ve dal haritası.</p>
+    <div class="comp" style="max-width:380px">
+      <aside class="config demo">
+        <div class="ch">
+          <h3>Düğüm Ayarları</h3>
+          <button class="x"><svg class="ic"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="cb">
+          <span class="cfg-type"><svg class="ic s14"><use href="#i-fork"/></svg>Koşul düğümü</span>
+          <div class="field">
+            <label>Düğüm adı</label>
+            <div class="inp focus">Tutar Kontrolü</div>
+          </div>
+          <div class="field">
+            <label>Karşılaştırma alanı</label>
+            <div class="sel">Toplam Tutar <span class="chev">▾</span></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="field" style="margin-bottom:0">
+              <label>Operatör</label>
+              <div class="sel">≥ <span class="chev">▾</span></div>
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label>Değer</label>
+              <div class="inp">10.000</div>
+            </div>
+          </div>
+          <div class="field" style="margin-top:14px">
+            <label>Dallar</label>
+            <div class="branches">
+              <div class="br"><span class="cond-dot" style="background:#F59E0B"></span><b>toplam ≥ 10.000</b><span style="color:var(--fg4)">→</span><span>Yönetici Onayı → Finans Onayı → Bitiş</span></div>
+              <div class="br"><span class="cond-dot" style="background:#F59E0B"></span><b>diğer durumlar</b><span style="color:var(--fg4)">→</span><span>Yönetici Onayı → Bitiş</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="cf">
+          <button class="btn danger sm" style="flex:1;justify-content:center">Düğümü Sil</button>
+          <button class="btn primary sm" style="flex:1;justify-content:center">Uygula</button>
+        </div>
+        <div class="hint">Değişiklikler anında tuvale yansır.</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ==================== COMPONENTS ==================== -->
+  <section id="bilesenler">
+    <h2>Bileşenler</h2>
+    <p class="sub">Durumlar, düğmeler, form alanları, düğüm varyantları ve hareket imzası.</p>
+    <div class="comp-grid">
+
+      <div class="comp">
+        <h4>Durum rozetleri</h4>
+        <div class="rowline">
+          <span class="badge run">Devam Ediyor</span>
+          <span class="badge pend">Onay Bekliyor</span>
+          <span class="badge appr">Onaylandı</span>
+          <span class="badge rej">Reddedildi</span>
+        </div>
+      </div>
+
+      <div class="comp">
+        <h4>Düğmeler</h4>
+        <div class="rowline">
+          <button class="btn primary">Onayla</button>
+          <button class="btn secondary">Kaydet</button>
+          <button class="btn ghost">Vazgeç</button>
+          <button class="btn danger">Reddet</button>
+          <button class="btn secondary" disabled style="opacity:.45;cursor:not-allowed">Devre dışı</button>
+        </div>
+      </div>
+
+      <div class="comp">
+        <h4>Form alanları</h4>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div><label style="font-size:12px;color:var(--fg2);display:block;margin-bottom:5px">Ürün adı</label><div class="inp">27" 4K Monitör</div></div>
+          <div><label style="font-size:12px;color:var(--fg2);display:block;margin-bottom:5px">Toplam</label><div class="inp focus">24.500 ₺</div></div>
+          <div><label style="font-size:12px;color:var(--fg2);display:block;margin-bottom:5px">Açıklama</label><div class="inp" style="border-color:var(--rejected);box-shadow:0 0 0 3px rgba(244,63,94,.12)">Bu alan zorunludur</div><div style="font-size:11px;color:var(--rejected);margin-top:4px">En az 10 karakter girin.</div></div>
+        </div>
+      </div>
+
+      <div class="comp">
+        <h4>Düğüm varyantları</h4>
+        <div class="mini-canvas">
+          <div class="mini-inner">
+            <svg class="edges" viewBox="0 0 760 200">
+              <path d="M128 100 C162 99 136 85 160 83" stroke="#52525B" stroke-width="1.75" fill="none"/>
+              <path d="M376 83 C412 83 424 84 460 84" stroke="#52525B" stroke-width="1.75" fill="none"/>
+              <path d="M676 66 C710 54 716 50 742 48" stroke="#52525B" stroke-width="1.75" fill="none"/>
+              <path d="M676 102 C710 114 716 118 742 120" stroke="#52525B" stroke-width="1.75" fill="none"/>
+            </svg>
+            <div class="node pill" style="left:10px;top:84px">
+              <span class="chip" style="background:rgba(16,185,129,.14);color:#10B981"><svg class="ic"><use href="#i-circle-dot"/></svg></span>
+              <span class="ntitle">Başlangıç</span><span class="handle r"></span>
+            </div>
+            <div class="node" style="left:160px;top:50px;width:216px">
+              <div class="hd"><span class="chip" style="background:rgba(59,130,246,.14);color:#3B82F6"><svg class="ic"><use href="#i-list"/></svg></span><span class="ntype" style="color:#3B82F6">Form</span></div>
+              <div class="ntitle">Talep Formu</div><div class="nsub">5 alan</div><span class="handle l"></span><span class="handle r"></span>
+            </div>
+            <div class="node condition" style="left:460px;top:50px;width:216px">
+              <div class="frame"></div>
+              <div class="body">
+                <div class="hd"><span class="chip" style="background:rgba(245,158,11,.14);color:#F59E0B"><svg class="ic"><use href="#i-fork"/></svg></span><span class="ntype" style="color:#F59E0B">Koşul</span></div>
+                <div class="ntitle">Tutar Kontrolü</div><div class="nsub">Toplam ≥ 10.000 ₺</div><span class="handle l"></span><span class="handle r"></span>
+              </div>
+            </div>
+            <div class="node invalid" style="left:460px;top:126px;width:216px">
+              <div class="hd"><span class="chip" style="background:rgba(244,63,94,.14);color:#F43F5E"><svg class="ic"><use href="#i-alert"/></svg></span><span class="ntype" style="color:#F43F5E">Hata</span></div>
+              <div class="ntitle">Onay düğümü</div><div class="nsub">Giden kenar eksik</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="comp">
+        <h4>Canlı yol göstergesi</h4>
+        <div class="live-demo">
+          <svg viewBox="0 0 560 90" preserveAspectRatio="none">
+            <path d="M10 45 H550" stroke="#3F3F46" stroke-width="1.5" fill="none"/>
+            <path class="live-path" d="M10 45 H550" stroke="#6366F1" stroke-width="2" fill="none"/>
+            <circle cx="90" cy="45" r="7" fill="#09090B" stroke="#10B981" stroke-width="2"/>
+            <circle cx="280" cy="45" r="7" fill="#09090B" stroke="#6366F1" stroke-width="2"/>
+            <circle cx="470" cy="45" r="7" fill="#09090B" stroke="#27272A" stroke-width="2"/>
+          </svg>
+          <span class="cap">Sadece devam eden bir Execution'ın yolu — dekorasyon değil, durum.</span>
+        </div>
+      </div>
+
+      <div class="comp">
+        <h4>Boş durum</h4>
+        <div class="empty" style="padding:24px">
+          <div class="eico"><svg class="ic s20"><use href="#i-inbox"/></svg></div>
+          <p>Onayınızı bekleyen talep yok. Yeni talepler burada görünecek.</p>
+          <button class="btn secondary sm">Taleplere göz at</button>
+        </div>
+      </div>
+
+      <div class="comp">
+        <h4>Odak halkası</h4>
+        <div class="inp focus" style="height:38px">zeynep.kaya@example.com</div>
+        <p style="font-size:11px;color:var(--fg3);margin-top:10px">Odak: 1.5px accent + 3px %15 halo. Klavye odağı her zaman görünür.</p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ==================== LOGO ==================== -->
+  <section id="logo">
+    <h2>Logo</h2>
+    <p class="sub">Üç düğüm tek bir S-eğrisinde — akışın kendisi. 16px'de okunur, koyu zeminde çalışır, vektör olarak ölçeklenir.</p>
+    <div class="comp">
+      <div class="logo-row">
+        <div class="sizes">
+          <figure>
+            <svg width="48" height="48" viewBox="0 0 24 24"><rect width="24" height="24" rx="5.5" fill="#6366F1"/><g transform="translate(4.35 4.35) scale(0.6375)" stroke="#09090B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15.5 C8.5 9.8 10.2 9.6 12 11.6 C13.8 13.6 15.5 13.4 19 8.8" fill="none"/><circle cx="5" cy="15.5" r="2.7" fill="#09090B" stroke="none"/><circle cx="12" cy="11.6" r="2.7" fill="#09090B" stroke="none"/><circle cx="19" cy="8.8" r="2.7" fill="#09090B" stroke="none"/></g></svg>
+            <figcaption>48px</figcaption>
+          </figure>
+          <figure>
+            <svg width="32" height="32" viewBox="0 0 24 24"><rect width="24" height="24" rx="5.5" fill="#6366F1"/><g transform="translate(4.35 4.35) scale(0.6375)" stroke="#09090B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15.5 C8.5 9.8 10.2 9.6 12 11.6 C13.8 13.6 15.5 13.4 19 8.8" fill="none"/><circle cx="5" cy="15.5" r="2.7" fill="#09090B" stroke="none"/><circle cx="12" cy="11.6" r="2.7" fill="#09090B" stroke="none"/><circle cx="19" cy="8.8" r="2.7" fill="#09090B" stroke="none"/></g></svg>
+            <figcaption>32px</figcaption>
+          </figure>
+          <figure>
+            <svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" rx="5.5" fill="#6366F1"/><g transform="translate(4.35 4.35) scale(0.6375)" stroke="#09090B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15.5 C8.5 9.8 10.2 9.6 12 11.6 C13.8 13.6 15.5 13.4 19 8.8" fill="none"/><circle cx="5" cy="15.5" r="2.7" fill="#09090B" stroke="none"/><circle cx="12" cy="11.6" r="2.7" fill="#09090B" stroke="none"/><circle cx="19" cy="8.8" r="2.7" fill="#09090B" stroke="none"/></g></svg>
+            <figcaption>24px</figcaption>
+          </figure>
+          <figure>
+            <svg width="16" height="16" viewBox="0 0 24 24"><rect width="24" height="24" rx="5.5" fill="#6366F1"/><g transform="translate(4.35 4.35) scale(0.6375)" stroke="#09090B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15.5 C8.5 9.8 10.2 9.6 12 11.6 C13.8 13.6 15.5 13.4 19 8.8" fill="none"/><circle cx="5" cy="15.5" r="2.7" fill="#09090B" stroke="none"/><circle cx="12" cy="11.6" r="2.7" fill="#09090B" stroke="none"/><circle cx="19" cy="8.8" r="2.7" fill="#09090B" stroke="none"/></g></svg>
+            <figcaption>16px</figcaption>
+          </figure>
+        </div>
+        <div>
+          <figure class="lockup" style="margin:0">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
+              <g transform="translate(0 0)" stroke="#6366F1" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 15.5 C8.5 9.8 10.2 9.6 12 11.6 C13.8 13.6 15.5 13.4 19 8.8" fill="none"/>
+                <circle cx="5" cy="15.5" r="2.9" fill="#6366F1" stroke="none"/>
+                <circle cx="12" cy="11.6" r="2.9" fill="#6366F1" stroke="none"/>
+                <circle cx="19" cy="8.8" r="2.9" fill="#6366F1" stroke="none"/>
+              </g>
+            </svg>
+            <svg width="200" height="49" viewBox="0 0 132 32" fill="none">
+              <g transform="translate(1.5 4)" stroke="#6366F1" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 15.5 C8.5 9.8 10.2 9.6 12 11.6 C13.8 13.6 15.5 13.4 19 8.8" fill="none"/>
+                <circle cx="5" cy="15.5" r="2.9" fill="#6366F1" stroke="none"/>
+                <circle cx="12" cy="11.6" r="2.9" fill="#6366F1" stroke="none"/>
+                <circle cx="19" cy="8.8" r="2.9" fill="#6366F1" stroke="none"/>
+              </g>
+              <text x="31" y="22.5" font-family="Geist Sans, Inter, system-ui, sans-serif" font-size="18" font-weight="600" letter-spacing="-0.3" fill="#FAFAFA">Istra<tspan fill="#6366F1">Flow</tspan></text>
+            </svg>
+            <figcaption style="font-size:10px;color:var(--fg3)">logo.svg — yatay kilit</figcaption>
+          </figure>
+        </div>
+      </div>
+    </div>
+    <div class="comp" style="margin-top:16px">
+      <h4>Varyantlar</h4>
+      <div class="rowline">
+        <div class="swatch"><i style="background:#6366F1"></i>Mark — accent #6366F1</div>
+        <div class="swatch"><i style="background:#FAFAFA"></i>Wordmark — fg-1 / accent</div>
+        <div class="swatch"><i style="background:#18181B;border:1px solid #27272A"></i>Tile — koyu zemin varyantı React tarafında üretilecek</div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  // view switching only — static prototype, no business logic
+  const navItems = document.querySelectorAll('.nav-item[data-view]');
+  const views = document.querySelectorAll('.view');
+  navItems.forEach(btn => {
+    btn.addEventListener('click', () => {
+      navItems.forEach(b => b.classList.remove('active'));
+      views.forEach(v => v.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('view-' + btn.dataset.view).classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

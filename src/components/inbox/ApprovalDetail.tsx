@@ -1,0 +1,204 @@
+import { useState } from 'react'
+import { Check, ClipboardList, X } from 'lucide-react'
+import { formFieldsOf, nodeById } from '../../domain/engine'
+import type { HistoryEvent } from '../../domain/types'
+import type { InboxItem } from '../../lib/inbox'
+import { formatRequestTime } from '../../lib/format'
+import { formatFormFieldValue } from '../../lib/formFields'
+import { requestTitle } from '../../lib/requests'
+import { roleLabel } from '../../lib/trLabels'
+import { Button } from '../ui/Button'
+import { textareaClass } from '../ui/controls'
+import { PendingBadge } from './PendingBadge'
+
+function commentOf(event: HistoryEvent): string | null {
+  const comment = event.data?.comment
+  return typeof comment === 'string' && comment.trim() !== '' ? comment : null
+}
+
+interface ApprovalDetailProps {
+  item: InboxItem
+  decisions: HistoryEvent[]
+  onDecide: (decision: 'approve' | 'reject', comment?: string) => void
+  onOpenRequest: (requestId: string) => void
+}
+
+/**
+ * Decision panel for one parked Approval. It renders request context and
+ * dispatches the decision intent; all authorization and transition rules stay
+ * in the workflow service.
+ */
+export function ApprovalDetail({
+  item,
+  decisions,
+  onDecide,
+  onOpenRequest,
+}: ApprovalDetailProps) {
+  const [comment, setComment] = useState('')
+  const [commentError, setCommentError] = useState<string | null>(null)
+  const fields = formFieldsOf(item.execution.workflowSnapshot)
+  const waitingLabel = `${item.node.label ?? 'Onay'} bekliyor`
+
+  function submitDecision(decision: 'approve' | 'reject') {
+    const trimmed = comment.trim()
+    if (decision === 'reject' && trimmed === '') {
+      setCommentError('Reddetme açıklaması zorunludur.')
+      return
+    }
+    setCommentError(null)
+    onDecide(decision, trimmed === '' ? undefined : trimmed)
+  }
+
+  return (
+    <div className="px-7 py-6">
+      <div className="mb-5 flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-semibold tracking-[-0.015em] text-(--fg-1)">
+            {requestTitle(item.request)}
+          </h2>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--fg-2)">
+            <span>Talep #{item.request.id.slice(-6)}</span>
+            {item.workflow && <span>{item.workflow.name}</span>}
+            {item.submitter && <span>{item.submitter}</span>}
+            <span>{formatRequestTime(item.request.createdAt)}</span>
+          </div>
+        </div>
+        <div className="flex flex-none flex-col items-end gap-2">
+          <PendingBadge>{waitingLabel}</PendingBadge>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onOpenRequest(item.request.id)}
+          >
+            <ClipboardList size={14} aria-hidden="true" />
+            Taleplerde aç
+          </Button>
+        </div>
+      </div>
+
+      <div className="mb-5 rounded-lg border border-(--border) bg-(--surface) px-4 py-3">
+        <div className="text-xs text-(--fg-2)">Akıştaki konum</div>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className="text-[13px] font-semibold text-(--fg-1)">
+            {item.node.label ?? 'Onay'}
+          </span>
+          <span className="text-[11px] font-medium text-(--node-approval)">
+            Onay düğümü
+          </span>
+        </div>
+        <div className="mt-0.5 text-xs text-(--fg-2)">
+          Yetkili rol: {roleLabel(item.node.config.role)}
+        </div>
+      </div>
+
+      <section className="mb-5" aria-labelledby="approval-form-data">
+        <h3 id="approval-form-data" className="mb-2.5 text-[13px] font-semibold text-(--fg-1)">
+          Talep bilgileri
+        </h3>
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-(--border) bg-(--border) max-[720px]:grid-cols-1">
+          {fields.map((field) => (
+            <div
+              key={field.key}
+              className={`bg-(--surface) px-4 py-3 ${
+                field.type === 'textarea' ? 'col-span-2 max-[720px]:col-span-1' : ''
+              }`}
+            >
+              <div className="mb-0.5 text-xs text-(--fg-2)">{field.label}</div>
+              <div
+                className={`text-[13px] text-(--fg-1) ${
+                  field.type === 'number' ? 'font-medium tabular-nums' : ''
+                }`}
+              >
+                {formatFormFieldValue(field, item.request.formData[field.key])}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {decisions.length > 0 && (
+        <section className="mb-5" aria-labelledby="approval-previous-decisions">
+          <h3 id="approval-previous-decisions" className="mb-2.5 text-[13px] font-semibold text-(--fg-1)">
+            Önceki kararlar
+          </h3>
+          <div className="flex flex-col gap-2">
+            {decisions.map((event) => {
+              const nodeLabel =
+                nodeById(item.execution.workflowSnapshot, event.nodeId ?? null)?.label ??
+                'Onay'
+              const verb = event.type === 'approved' ? 'onayladı' : 'reddetti'
+              const decisionComment = commentOf(event)
+              return (
+                <div
+                  key={event.id}
+                  className="flex items-center gap-2.5 rounded-md border border-(--border) bg-(--surface) px-3 py-2.5 text-xs"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`size-2 flex-none rounded-full ${
+                      event.type === 'approved' ? 'bg-(--approved)' : 'bg-(--rejected)'
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1 leading-5 text-(--fg-2)">
+                    <span className="font-medium text-(--fg-1)">{event.actor}</span> {nodeLabel}{' '}
+                    kararını {verb}
+                    {decisionComment && <>: “{decisionComment}”</>}
+                  </span>
+                  <span className="flex-none text-(--fg-2)">
+                    {formatRequestTime(event.at)}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      <section aria-labelledby="approval-decision">
+        <h3 id="approval-decision" className="mb-2.5 text-[13px] font-semibold text-(--fg-1)">
+          Kararınız
+        </h3>
+        <label htmlFor="decision-comment" className="mb-1.5 block text-xs font-medium text-(--fg-2)">
+          Karar açıklaması
+        </label>
+        <textarea
+          id="decision-comment"
+          value={comment}
+          onChange={(event) => {
+            setComment(event.target.value)
+            if (commentError) setCommentError(null)
+          }}
+          placeholder="Karar açıklaması (reddetme kararında zorunlu)"
+          aria-invalid={Boolean(commentError) || undefined}
+          aria-describedby={
+            commentError
+              ? 'decision-comment-error decision-comment-help'
+              : 'decision-comment-help'
+          }
+          className={textareaClass(Boolean(commentError))}
+        />
+        {commentError && (
+          <p id="decision-comment-error" className="mt-1 text-xs leading-4 text-(--rejected)">
+            {commentError}
+          </p>
+        )}
+        <p id="decision-comment-help" className="mt-1.5 text-xs leading-5 text-(--fg-2)">
+          Reddetme kararlarında açıklama zorunludur; talep sahibi reddin nedenini burada görür.
+        </p>
+        <div className="mt-3 flex items-center gap-2">
+          <Button variant="danger" onClick={() => submitDecision('reject')}>
+            <X size={14} aria-hidden="true" />
+            Reddet
+          </Button>
+          <Button variant="primary" className="ml-auto" onClick={() => submitDecision('approve')}>
+            <Check size={14} aria-hidden="true" />
+            Onayla
+          </Button>
+        </div>
+        <p className="mt-2.5 text-[11px] leading-4 text-(--fg-2)">
+          Kararınız işlem geçmişine kaydedilir. Reddedilen talepler yeniden açılamaz.
+        </p>
+      </section>
+    </div>
+  )
+}

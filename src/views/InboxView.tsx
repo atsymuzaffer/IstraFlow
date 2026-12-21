@@ -1,0 +1,194 @@
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Inbox } from 'lucide-react'
+import { EmptyState } from '../components/ui/EmptyState'
+import { Button } from '../components/ui/Button'
+import { Toast } from '../components/ui/Toast'
+import { ViewHeader } from '../components/shell/ViewHeader'
+import { ApprovalRow } from '../components/inbox/ApprovalRow'
+import { ApprovalDetail } from '../components/inbox/ApprovalDetail'
+import { workflowService } from '../domain/client'
+import { buildInboxItems, decisionEvents } from '../lib/inbox'
+import { useDomainState } from '../state/useDomainState'
+import { useSelectedPersona } from '../state/useSelectedPersona'
+import { useUiStore } from '../state/uiStore'
+import { roleLabel } from '../lib/trLabels'
+import type { Execution } from '../domain/types'
+
+type ToastState = {
+  kind: 'success' | 'error'
+  message: string
+} | null
+
+function decisionMessage(decision: 'approve' | 'reject', execution: Execution): string {
+  if (decision === 'reject') {
+    return 'Red kararı kaydedildi. Talep reddedildi.'
+  }
+  if (execution.status === 'approved') {
+    return 'Onay kaydedildi. Talep onaylandı.'
+  }
+  if (execution.status === 'failed') {
+    return 'Onay kaydedildi ancak akış hata verdi; talep ayrıntısından nedeni inceleyin.'
+  }
+  const node = execution.workflowSnapshot.nodes.find(
+    (candidate) => candidate.id === execution.currentNodeId,
+  )
+  if (node?.type === 'approval') {
+    return `Onay kaydedildi. Sıradaki onay: ${roleLabel(node.config.role)}.`
+  }
+  return 'Onay kaydedildi. Talep akışta ilerledi.'
+}
+
+/**
+ * Persona-filtered approval Inbox. The queue itself is derived by the
+ * service/engine from running Executions parked on Approval nodes; React only
+ * joins read models and dispatches decision intents.
+ */
+export function InboxView() {
+  const state = useDomainState()
+  const { persona } = useSelectedPersona()
+  const setView = useUiStore((s) => s.setView)
+  const openRequest = useUiStore((s) => s.openRequest)
+  const selectedExecutionId = useUiStore((s) => s.selectedApprovalExecutionId)
+  const setSelectedExecutionId = useUiStore((s) => s.setSelectedApprovalExecutionId)
+  const syncSelectedExecutionId = useUiStore((s) => s.syncSelectedApprovalExecutionId)
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(
+    () => selectedExecutionId !== null,
+  )
+  const [toast, setToast] = useState<ToastState>(null)
+
+  const pendingApprovals = persona
+    ? workflowService.listPendingApprovals(persona.role)
+    : []
+  const items = buildInboxItems(state, pendingApprovals)
+  const selected =
+    items.find((item) => item.approval.executionId === selectedExecutionId) ?? items[0] ?? null
+  const visibleExecutionId = selected?.approval.executionId ?? null
+  const showMobileDetail = mobileDetailOpen || items.length === 0
+
+  useEffect(() => {
+    if (visibleExecutionId !== selectedExecutionId) {
+      syncSelectedExecutionId(visibleExecutionId)
+    }
+  }, [visibleExecutionId, selectedExecutionId, syncSelectedExecutionId])
+
+  useEffect(() => {
+    if (!toast) return
+    const timeout = window.setTimeout(() => setToast(null), 4000)
+    return () => window.clearTimeout(timeout)
+  }, [toast])
+
+  function handleDecision(decision: 'approve' | 'reject', comment?: string) {
+    if (!selected || !persona) return
+    const input = {
+      executionId: selected.approval.executionId,
+      actor: persona,
+      comment,
+    }
+
+    try {
+      const execution =
+        decision === 'approve'
+          ? workflowService.approve(input)
+          : workflowService.reject(input)
+      setToast({
+        kind: execution.status === 'failed' ? 'error' : 'success',
+        message: decisionMessage(decision, execution),
+      })
+    } catch (error) {
+      setToast({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'Karar kaydedilemedi.',
+      })
+    }
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ViewHeader
+        title="Onaylar"
+        meta={
+          <span className="text-xs text-(--fg-2) tabular-nums">
+            {items.length} bekleyen onay
+          </span>
+        }
+      />
+
+      <div className="flex min-h-0 flex-1 max-[1023px]:flex-col">
+        <div
+          role="region"
+          aria-label="Onay listesi"
+          className={`flex w-[380px] flex-none flex-col border-r border-(--border) bg-(--bg-sidebar) max-[1279px]:w-[320px] max-[1023px]:w-full max-[1023px]:border-r-0 ${
+            showMobileDetail ? 'max-[1023px]:hidden' : ''
+          }`}
+        >
+          <div className="flex-none px-4 pt-3.5 pb-2.5">
+            <h2 className="text-[13px] font-semibold text-(--fg-1)">
+              Bekleyen onaylar
+            </h2>
+            <p className="mt-0.5 text-xs text-(--fg-2)">
+              Rolünüz: {persona ? roleLabel(persona.role) : 'Bilinmiyor'}
+            </p>
+          </div>
+          <div className="flex flex-1 flex-col gap-1.5 overflow-auto px-2 pb-3">
+            {items.map((item) => (
+              <ApprovalRow
+                key={item.approval.executionId}
+                item={item}
+                selected={selected?.approval.executionId === item.approval.executionId}
+                onSelect={() => {
+                  setSelectedExecutionId(item.approval.executionId)
+                  setMobileDetailOpen(true)
+                }}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div
+          role="region"
+          aria-label="Onay ayrıntısı"
+          className={`flex min-w-0 flex-1 flex-col ${
+            showMobileDetail ? '' : 'max-[1023px]:hidden'
+          }`}
+        >
+          {mobileDetailOpen && selected && (
+            <div className="hidden flex-none items-center border-b border-(--border) px-2 py-1.5 max-[1023px]:flex">
+              <Button variant="ghost" size="sm" onClick={() => setMobileDetailOpen(false)}>
+                <ArrowLeft size={14} aria-hidden="true" />
+                Onaylara dön
+              </Button>
+            </div>
+          )}
+          <div className="min-h-0 flex-1 overflow-auto">
+            {selected ? (
+              <ApprovalDetail
+                key={`${selected.approval.executionId}:${selected.approval.nodeId}`}
+                item={selected}
+                decisions={decisionEvents(state, selected.execution.id)}
+                onDecide={handleDecision}
+                onOpenRequest={openRequest}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center">
+                <EmptyState
+                  icon={Inbox}
+                  action={
+                    <Button variant="secondary" size="sm" onClick={() => setView('requests')}>
+                      Talepleri görüntüle
+                    </Button>
+                  }
+                >
+                  {persona
+                    ? `${roleLabel(persona.role)} rolünüz için onay bekleyen talep yok; talepleri görüntüleyerek süreç durumunu kontrol edin.`
+                    : 'Onay bekleyen talep yok; talepleri görüntüleyerek süreç durumunu kontrol edin.'}
+                </EmptyState>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {toast && <Toast kind={toast.kind} message={toast.message} />}
+    </div>
+  )
+}

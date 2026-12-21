@@ -1,0 +1,1005 @@
+import type {
+  AppState,
+  ConditionRule,
+  Edge,
+  Execution,
+  FormField,
+  FormValues,
+  HistoryEvent,
+  HistoryEventType,
+  Request,
+  Role,
+  Workflow,
+  WorkflowNode,
+} from './types'
+import type {
+  DecisionInput,
+  SubmitRequestInput,
+  ValidationIssue,
+} from './service'
+
+/**
+ * Framework-free execution engine (ADR-0001, spec §Workflow execution rules).
+ * Exported entry points are pure over AppState — they return new state
+ * snapshots; internal traversal helpers mutate working copies. React never
+ * reaches in here; the service layer owns persistence and commit.
+ */
+
+/** Hard cap on node entries per Execution — cycles fail instead of looping. */
+export const MAX_NODE_TRANSITIONS = 100
+
+const OTHERWISE_LABEL = 'otherwise'
+
+export const CONDITION_OPERATORS: ReadonlySet<string> = new Set([
+  'eq',
+  'neq',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'contains',
+])
+export const NUMERIC_CONDITION_OPERATORS: ReadonlySet<string> = new Set([
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+])
+
+function isLabelled(edge: Edge): boolean {
+  return typeof edge.label === 'string' && edge.label.trim() !== ''
+}
+
+function labelOf(edge: Edge): string {
+  return (edge.label ?? '').trim().toLowerCase()
+}
+
+/**
+ * Structural validation (spec §Workflow validation). Messages are Turkish —
+ * they surface to designers and requesters unchanged.
+ */
+export function validateWorkflow(
+  workflow: Workflow,
+  roles: Role[],
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = []
+  const error = (message: string, nodeId?: string) => {
+    issues.push({ severity: 'error', nodeId, message })
+  }
+  const warning = (message: string, nodeId?: string) => {
+    issues.push({ severity: 'warning', nodeId, message })
+  }
+  const nodesById = new Map(workflow.nodes.map((n) => [n.id, n]))
+  const outgoing = new Map<string, Edge[]>()
+  const nodeIdCounts = new Map<string, number>()
+  const edgeIdCounts = new Map<string, number>()
+  for (const node of workflow.nodes) {
+    nodeIdCounts.set(node.id, (nodeIdCounts.get(node.id) ?? 0) + 1)
+  }
+  for (const edge of workflow.edges) {
+    edgeIdCounts.set(edge.id, (edgeIdCounts.get(edge.id) ?? 0) + 1)
+  }
+  for (const [nodeId, count] of nodeIdCounts) {
+    if (count > 1) error(`Düğüm kimlikleri benzersiz olmalı: ${nodeId}.`, nodeId)
+  }
+  for (const [edgeId, count] of edgeIdCounts) {
+    if (count > 1) error(`Bağlantı kimlikleri benzersiz olmalı: ${edgeId}.`)
+  }
+
+  for (const edge of workflow.edges) {
+    const list = outgoing.get(edge.sourceNodeId) ?? []
+    list.push(edge)
+    outgoing.set(edge.sourceNodeId, list)
+    if (edge.sourceNodeId === edge.targetNodeId) {
+      error('Bir düğüm kendisine bağlanamaz.', edge.sourceNodeId)
+    }
+    if (!nodesById.has(edge.sourceNodeId) || !nodesById.has(edge.targetNodeId)) {
+      const referenceNodeId = nodesById.has(edge.sourceNodeId)
+        ? edge.sourceNodeId
+        : nodesById.has(edge.targetNodeId)
+          ? edge.targetNodeId
+          : undefined
+      error(`Bağlantı ${edge.id} var olmayan bir düğüme işaret ediyor.`, referenceNodeId)
+    }
+  }
+
+  const starts = workflow.nodes.filter((n) => n.type === 'start')
+  if (starts.length !== 1) {
+    error(
+      starts.length === 0
+        ? 'Akışta tam olarak bir Başlangıç düğümü olmalı.'
+        : 'Akışta birden fazla Başlangıç düğümü var; tam olarak bir tane olmalı.',
+      starts.length > 1 ? starts[1].id : undefined,
+    )
+  }
+  if (!workflow.nodes.some((n) => n.type === 'end')) {
+    error('Akışta en az bir Bitiş düğümü olmalı.')
+  }
+
+  // Reachability from the Start node.
+  const reachable = new Set<string>()
+  const queue: string[] = starts.length === 1 ? [starts[0].id] : []
+  while (queue.length > 0) {
+    const id = queue.shift() as string
+    if (reachable.has(id)) continue
+    reachable.add(id)
+    for (const edge of outgoing.get(id) ?? []) {
+      if (nodesById.has(edge.targetNodeId)) queue.push(edge.targetNodeId)
+    }
+  }
+  for (const node of workflow.nodes) {
+    if (!reachable.has(node.id)) {
+      error('Düğüm Başlangıç düğümünden ulaşılamıyor.', node.id)
+    }
+  }
+
+  const roleNames = new Set(roles.map((r) => r.name))
+  const formFieldsByKey = new Map<string, FormField>()
+  const formFieldKeyCounts = new Map<string, number>()
+  for (const node of workflow.nodes) {
+    if (node.type !== 'form') continue
+    for (const field of node.config.fields) {
+      formFieldsByKey.set(field.key, field)
+      const normalizedKey = field.key.trim().toLowerCase()
+      if (normalizedKey) {
+        formFieldKeyCounts.set(normalizedKey, (formFieldKeyCounts.get(normalizedKey) ?? 0) + 1)
+      }
+    }
+  }
+  for (const node of workflow.nodes) {
+    const outs = outgoing.get(node.id) ?? []
+
+    if (node.type !== 'end' && outs.length === 0) {
+      error('Düğümün en az bir çıkış bağlantısı olmalı.', node.id)
+    }
+    if ((node.type === 'start' || node.type === 'form') && outs.length > 1) {
+      error('Başlangıç ve Form düğümlerinin tam olarak bir çıkış bağlantısı olmalı.', node.id)
+    }
+    if (node.type === 'end' && outs.length > 0) {
+      error('Bitiş düğümünün çıkış bağlantısı olamaz.', node.id)
+    }
+
+    if (node.type === 'form') {
+      const duplicateKeys = new Set<string>()
+      for (const field of node.config.fields) {
+        const normalizedKey = field.key.trim().toLowerCase()
+        if (normalizedKey && (formFieldKeyCounts.get(normalizedKey) ?? 0) > 1) {
+          duplicateKeys.add(field.key)
+        }
+      }
+      if (duplicateKeys.size > 0) {
+        const keys = [...duplicateKeys].join(', ')
+        error(
+          `${duplicateKeys.size === 1 ? 'Form alanı anahtarı' : 'Form alanı anahtarları'} akış genelinde benzersiz olmalı: ${keys}.`,
+          node.id,
+        )
+      }
+
+      const fieldsByKey = new Map(
+        node.config.fields.map((field) => [field.key, field] as const),
+      )
+      for (const field of node.config.fields) {
+        if (!field.computed) continue
+        if (field.type !== 'number') {
+          error(`Hesaplanan alan sayı tipinde olmalı: ${field.key}`, node.id)
+        } else if (
+          field.computed.op !== 'multiply' ||
+          field.computed.operands.length !== 2 ||
+          field.computed.operands.some((operand) => operand.trim() === '')
+        ) {
+          error(`Hesaplanan alan kuralı geçersiz: ${field.key}`, node.id)
+        } else {
+          const sourcesValid = field.computed.operands.every((operand) => {
+            const source = fieldsByKey.get(operand)
+            return source?.type === 'number' && !source.computed
+          })
+          if (!sourcesValid) {
+            error(
+              `Hesaplanan alanın kaynak alanları mevcut sayı girişleri olmalı: ${field.key}`,
+              node.id,
+            )
+          }
+        }
+      }
+    }
+
+    if (node.type === 'condition') {
+      const rule = node.config.rule
+      const fieldKey = rule.field.trim()
+      const referencedField = formFieldsByKey.get(fieldKey)
+      if (!fieldKey) {
+        error('Koşul alanı boş olamaz.', node.id)
+      } else if (!referencedField) {
+        error(`Koşul tanımlı bir form alanına işaret etmeli: ${fieldKey}.`, node.id)
+      }
+      if (!CONDITION_OPERATORS.has(rule.operator)) {
+        error(`Koşul operatörü desteklenmiyor: ${rule.operator}.`, node.id)
+      }
+      if (typeof rule.value === 'string' && rule.value.trim() === '') {
+        error('Koşul değeri boş olamaz.', node.id)
+      }
+      if (NUMERIC_CONDITION_OPERATORS.has(rule.operator)) {
+        if (toNumber(rule.value) === null) {
+          error('Sayısal koşul operatörleri için değer geçerli bir sayı olmalı.', node.id)
+        }
+        if (referencedField && referencedField.type !== 'number') {
+          error('Sayısal koşul operatörleri sayı tipindeki bir form alanına bağlanmalı.', node.id)
+        }
+      }
+
+      const labelled = outs.filter(isLabelled)
+      for (const edge of outs) {
+        if (!isLabelled(edge)) {
+          error('Koşul düğümünün her çıkış dalı etiketlenmeli.', node.id)
+        }
+      }
+      const otherwiseBranches = labelled.filter(
+        (edge) => labelOf(edge) === OTHERWISE_LABEL,
+      )
+      const matchBranches = labelled.filter(
+        (edge) => labelOf(edge) !== OTHERWISE_LABEL,
+      )
+      if (matchBranches.length !== 1) {
+        error('Koşul düğümünün tam olarak bir eşleşme dalı olmalı.', node.id)
+      }
+      if (otherwiseBranches.length === 0) {
+        warning(
+          'Koşul düğümünde otherwise fallback dalı yok; eşleşmeyen talepler yürütme sırasında başarısız olur.',
+          node.id,
+        )
+      } else if (otherwiseBranches.length > 1) {
+        error(
+          'Koşul düğümünün birden fazla otherwise fallback dalı var; tam olarak bir tane olmalı.',
+          node.id,
+        )
+      }
+    }
+
+    if (node.type === 'approval') {
+      if (outs.length > 1) {
+        error('Onay düğümünün tam olarak bir çıkış bağlantısı olmalı.', node.id)
+      }
+      const role = node.config.role
+      if (!role || !roleNames.has(role)) {
+        error(
+          `Onay düğümü tanımsız bir role işaret ediyor: ${role || '(boş)'}.`,
+          node.id,
+        )
+      }
+    }
+  }
+
+  return issues
+}
+
+function decimalPlacesOf(value: number): number | null {
+  const str = String(value)
+  if (/e/i.test(str)) return null // exponent notation — outside the demo range
+  const dot = str.indexOf('.')
+  return dot === -1 ? 0 : str.length - dot - 1
+}
+
+/**
+ * Exact decimal multiplication, rounded half-up to 2 decimals (kuruş).
+ * Operands are converted to integer-scaled decimal form so binary float
+ * error never enters the result: 3 × 3333.33 = 9999.99 exactly, never
+ * 9999.989999999998. Returns null for non-finite or out-of-range input.
+ */
+export function multiplyExact(a: number, b: number): number | null {
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null
+  const scaleA = decimalPlacesOf(a)
+  const scaleB = decimalPlacesOf(b)
+  if (scaleA === null || scaleB === null) return null
+
+  const intA = Math.round(a * 10 ** scaleA)
+  const intB = Math.round(b * 10 ** scaleB)
+  if (!Number.isSafeInteger(intA) || !Number.isSafeInteger(intB)) return null
+  const product = intA * intB
+  if (!Number.isSafeInteger(product)) return null
+  const scale = scaleA + scaleB
+  if (scale <= 2) return product / 10 ** scale
+
+  // Round half-up to kuruş using exact integer arithmetic (sign-aware).
+  const divisor = 10 ** (scale - 2)
+  const sign = product < 0 ? -1 : 1
+  const abs = Math.abs(product)
+  const quotient = Math.floor(abs / divisor)
+  const remainder = abs - quotient * divisor
+  const rounded = remainder * 2 >= divisor ? quotient + 1 : quotient
+  return (rounded * sign) / 100
+}
+
+/** Numeric comparison scaled to 6 decimals — currency-safe (spec: no float drift). */
+const NUMERIC_SCALE = 1_000_000
+
+function scaled(value: number): number {
+  return Math.round(value * NUMERIC_SCALE) / NUMERIC_SCALE
+}
+
+/** Coerce a form value to a finite number; numeric strings accepted. */
+export function toNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return null
+}
+
+/**
+ * Evaluate a Condition rule against Request.formData. Numeric operands are
+ * compared at 6-decimal precision so money thresholds (e.g. ₺10.000) never
+ * drift on floating-point error.
+ */
+export function evaluateCondition(
+  rule: ConditionRule,
+  formData: FormValues,
+): boolean {
+  const raw = formData[rule.field]
+  const left = toNumber(raw)
+  const right = toNumber(rule.value)
+
+  if (rule.operator === 'contains') {
+    return String(raw ?? '').includes(String(rule.value))
+  }
+
+  if (left === null || right === null) {
+    // Non-numeric operands only make sense for eq/neq.
+    if (rule.operator === 'eq') return raw === rule.value
+    if (rule.operator === 'neq') return raw !== rule.value
+    return false
+  }
+
+  const a = scaled(left)
+  const b = scaled(right)
+  switch (rule.operator) {
+    case 'eq':
+      return a === b
+    case 'neq':
+      return a !== b
+    case 'gt':
+      return a > b
+    case 'gte':
+      return a >= b
+    case 'lt':
+      return a < b
+    case 'lte':
+      return a <= b
+    default:
+      return false
+  }
+}
+
+/**
+ * Pick the outgoing edge a Condition node takes. `otherwise` (case-insensitive)
+ * is the default branch for non-matches; any other label is a match branch and
+ * the first one wins when the rule holds. Only the node's own outgoing edges
+ * are candidates — labels elsewhere in the graph never leak into routing.
+ */
+export function selectConditionBranch(
+  edges: Edge[],
+  sourceNodeId: string,
+  matched: boolean,
+): Edge | undefined {
+  const outgoing = outgoingEdges(edges, sourceNodeId).filter(isLabelled)
+  if (matched) {
+    return (
+      outgoing.find((e) => labelOf(e) !== OTHERWISE_LABEL) ??
+      outgoing.find((e) => labelOf(e) === OTHERWISE_LABEL)
+    )
+  }
+  return outgoing.find((e) => labelOf(e) === OTHERWISE_LABEL)
+}
+
+export function nodeById(
+  snapshot: { nodes: WorkflowNode[] },
+  id: string | null,
+): WorkflowNode | undefined {
+  if (!id) return undefined
+  return snapshot.nodes.find((n) => n.id === id)
+}
+
+export function outgoingEdges(edges: Edge[], nodeId: string): Edge[] {
+  return edges.filter((e) => e.sourceNodeId === nodeId)
+}
+
+/** All fields declared by the workflow's Form nodes, in node order. */
+export function formFieldsOf(workflow: {
+  nodes: WorkflowNode[]
+}): FormField[] {
+  return workflow.nodes.flatMap((node) =>
+    node.type === 'form' ? node.config.fields : [],
+  )
+}
+
+/** Deep-freeze a workflow snapshot so in-flight executions are immutable. */
+export function freezeSnapshot<T>(value: T): T {
+  if (value && typeof value === 'object') {
+    for (const key of Object.keys(value)) {
+      freezeSnapshot((value as Record<string, unknown>)[key])
+    }
+    Object.freeze(value)
+  }
+  return value
+}
+
+function randomId(prefix: string): string {
+  const uuid =
+    globalThis.crypto?.randomUUID?.() ??
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  return `${prefix}-${uuid}`
+}
+
+export function nextEventId(): string {
+  return randomId('evt')
+}
+
+export function nextEntityId(prefix: 'req' | 'exec' | 'node' | 'edge'): string {
+  return randomId(prefix)
+}
+
+/** Keys of all fields consumed as operands by computed fields — these are
+ * strictly-positive numeric inputs. Shared by the engine and the form UI. */
+export function computedOperandKeys(fields: FormField[]): Set<string> {
+  const keys = new Set<string>()
+  for (const field of fields) {
+    if (!field.computed) continue
+    for (const key of field.computed.operands) keys.add(key)
+  }
+  return keys
+}
+
+/** Live value of a computed field from raw form input, or null while operands are invalid. */
+export function computedFormFieldValue(
+  field: FormField,
+  values: Record<string, string>,
+): number | null {
+  if (!field.computed || field.computed.op !== 'multiply') return null
+  const operands = field.computed.operands.map((key) =>
+    toNumber((values[key] ?? '').trim()),
+  )
+  if (operands.some((value) => value === null || (value as number) <= 0)) return null
+  return multiplyExact(operands[0] as number, operands[1] as number)
+}
+
+/** User-facing validation for raw form input; submission still revalidates defensively. */
+export function validateFormValues(
+  fields: FormField[],
+  values: Record<string, string>,
+): Record<string, string> {
+  const errors: Record<string, string> = {}
+  const operandKeys = computedOperandKeys(fields)
+  for (const field of fields) {
+    if (field.computed) continue
+    const raw = (values[field.key] ?? '').trim()
+    if (field.type === 'number') {
+      if (raw === '') {
+        if (field.required) errors[field.key] = `${field.label} zorunludur.`
+        continue
+      }
+      const parsed = toNumber(raw)
+      if (parsed === null) {
+        errors[field.key] = `${field.label} geçerli bir sayı olmalı.`
+      } else if (parsed < 0) {
+        errors[field.key] = `${field.label} negatif olamaz.`
+      } else if (parsed === 0 && operandKeys.has(field.key)) {
+        errors[field.key] = `${field.label} sıfırdan büyük olmalı.`
+      }
+      continue
+    }
+    if (field.required && raw === '') {
+      errors[field.key] = `${field.label} zorunludur.`
+    }
+  }
+  return errors
+}
+
+// ---------------------------------------------------------------------------
+// Execution engine — pure state transitions over AppState.
+// ---------------------------------------------------------------------------
+
+export interface PendingApproval {
+  executionId: string
+  requestId: string
+  nodeId: string
+  role: string
+  workflowId: string
+  /** When the execution parked on this approval node. */
+  parkedAt: string
+}
+
+/**
+ * Validate + normalize submitted form values against the workflow's Form
+ * node fields. Number fields must be finite, non-negative numbers (numeric
+ * strings are coerced); required fields must be present. Computed fields are
+ * derived by the engine with exact decimal arithmetic — a manually supplied
+ * value is never trusted: a mismatch is rejected, an absent one is computed.
+ * Throws on violation — the request UI calls the same domain validation through the service first.
+ */
+export function normalizeFormData(
+  workflow: Workflow,
+  input: FormValues,
+): FormValues {
+  const fields = formFieldsOf(workflow)
+  const problems: string[] = []
+  const normalized: FormValues = {}
+
+  // Pass 1: plain (non-computed) fields.
+  for (const field of fields) {
+    if (field.computed) continue
+    const raw = input[field.key]
+    const empty =
+      raw === undefined ||
+      raw === null ||
+      (typeof raw === 'string' && raw.trim() === '')
+
+    if (field.type === 'number') {
+      if (empty) {
+        if (field.required) problems.push(`${field.key} zorunludur`)
+        continue
+      }
+      const num = toNumber(raw)
+      if (num === null || num < 0) {
+        problems.push(`${field.key} geçerli bir sayı olmalıdır`)
+        continue
+      }
+      normalized[field.key] = num
+      continue
+    }
+
+    if (empty) {
+      if (field.required) problems.push(`${field.key} zorunludur`)
+      continue
+    }
+    normalized[field.key] = String(raw).trim()
+  }
+
+  // Pass 2: computed fields — derived from normalized operands. The supplied
+  // value is dropped up front so no unverified input can leak through.
+  for (const field of fields) {
+    if (!field.computed) continue
+    delete normalized[field.key]
+    if (field.computed.op !== 'multiply') {
+      problems.push(`${field.key} hesaplanamadı`)
+      continue
+    }
+    const operands = field.computed.operands.map((key) => toNumber(normalized[key]))
+    if (operands.some((v) => v === null)) {
+      if (field.required) problems.push(`${field.key} hesaplanamadı`)
+      continue
+    }
+
+    // Operands of a multiplication must be strictly positive — a zero or
+    // negative quantity/price makes the derived total meaningless.
+    let operandProblem = false
+    for (const [index, key] of field.computed.operands.entries()) {
+      if ((operands[index] as number) <= 0) {
+        const label = fields.find((f) => f.key === key)?.label ?? key
+        problems.push(`${label} sıfırdan büyük olmalıdır`)
+        operandProblem = true
+      }
+    }
+    if (operandProblem) continue
+
+    const computed = multiplyExact(operands[0] as number, operands[1] as number)
+    if (computed === null) {
+      problems.push(`${field.key} hesaplanamadı`)
+      continue
+    }
+    const rawSupplied = input[field.key]
+    const suppliedEmpty =
+      rawSupplied === undefined || rawSupplied === null || rawSupplied === ''
+    if (!suppliedEmpty) {
+      const supplied = toNumber(rawSupplied)
+      if (supplied === null) {
+        problems.push(`${field.key} geçerli bir sayı olmalıdır`)
+        continue
+      }
+      if (supplied !== computed) {
+        problems.push(`${field.key} hesaplanan değerle uyuşmuyor`)
+        continue
+      }
+    }
+    normalized[field.key] = computed
+  }
+
+  if (problems.length > 0) {
+    throw new Error(`Geçersiz talep formu: ${problems.join('; ')}`)
+  }
+  return normalized
+}
+
+function makeEvent(
+  executionId: string,
+  seq: number,
+  type: HistoryEventType,
+  actor: string,
+  nodeId: string | undefined,
+  data: Record<string, unknown> | undefined,
+  at: string,
+): HistoryEvent {
+  return {
+    id: nextEventId(),
+    executionId,
+    seq,
+    type,
+    nodeId,
+    actor,
+    data,
+    at,
+  }
+}
+
+function eventSequencer(
+  historyEvents: HistoryEvent[],
+  executionId: string,
+): () => number {
+  let seq = historyEvents.filter((e) => e.executionId === executionId).length
+  return () => {
+    seq += 1
+    return seq
+  }
+}
+
+/**
+ * Advance an Execution until it parks on an Approval node, reaches an End
+ * node, or fails. Mutates the passed working copies; appends HistoryEvents.
+ * `enterNodeId` is the node to enter next (Start node on submit, the target
+ * of an Approval node's outgoing edge after a decision). The transition cap
+ * is cumulative per Execution — prior `node-entered` events count toward it,
+ * so a loop that parks and resumes still cannot exceed MAX_NODE_TRANSITIONS.
+ */
+function advanceExecution(
+  execution: Execution,
+  request: Request,
+  historyEvents: HistoryEvent[],
+  enterNodeId: string,
+): void {
+  const snapshot = execution.workflowSnapshot
+  const seq = eventSequencer(historyEvents, execution.id)
+  let transitions = historyEvents.filter(
+    (e) => e.executionId === execution.id && e.type === 'node-entered',
+  ).length
+
+  const touch = () => {
+    execution.updatedAt = new Date().toISOString()
+  }
+  const record = (
+    type: HistoryEventType,
+    actor: string,
+    nodeId?: string,
+    data?: Record<string, unknown>,
+  ) => {
+    historyEvents.push(
+      makeEvent(execution.id, seq(), type, actor, nodeId, data, new Date().toISOString()),
+    )
+  }
+  const fail = (nodeId: string | null, reason: string) => {
+    execution.status = 'failed'
+    execution.currentNodeId = nodeId ?? execution.currentNodeId
+    request.status = 'failed'
+    record('failed', 'system', nodeId ?? undefined, { error: reason })
+    touch()
+  }
+
+  let nextIdToEnter: string | null = enterNodeId
+  while (nextIdToEnter !== null && execution.status === 'running') {
+    const node = nodeById(snapshot, nextIdToEnter)
+    if (!node) {
+      fail(execution.currentNodeId, 'Bilinmeyen düğüm')
+      return
+    }
+    transitions += 1
+    if (transitions > MAX_NODE_TRANSITIONS) {
+      fail(node.id, 'Düğüm geçiş sınırı aşıldı')
+      return
+    }
+
+    execution.currentNodeId = node.id
+    let eventData: Record<string, unknown> | undefined
+    let conditionBranch: Edge | undefined
+    if (node.type === 'condition') {
+      const matched = evaluateCondition(node.config.rule, request.formData)
+      conditionBranch = selectConditionBranch(snapshot.edges, node.id, matched)
+      eventData = {
+        matched,
+        branch: conditionBranch?.label ?? null,
+      }
+    }
+    record('node-entered', 'system', node.id, eventData)
+
+    switch (node.type) {
+      case 'start':
+      case 'form': {
+        const next = outgoingEdges(snapshot.edges, node.id)[0]
+        if (!next) {
+          fail(node.id, 'Çıkış bağlantısı yok')
+          return
+        }
+        execution.steps.push(node.id)
+        nextIdToEnter = next.targetNodeId
+        break
+      }
+      case 'condition': {
+        if (!conditionBranch) {
+          fail(node.id, 'Koşulun eşleşen ve varsayılan dalı yok')
+          return
+        }
+        execution.steps.push(node.id)
+        nextIdToEnter = conditionBranch.targetNodeId
+        break
+      }
+      case 'approval': {
+        // Park: the node stays out of `steps` until a decision completes it.
+        touch()
+        return
+      }
+      case 'end': {
+        execution.steps.push(node.id)
+        execution.status = 'approved'
+        request.status = 'approved'
+        record('completed', 'system', node.id)
+        touch()
+        return
+      }
+    }
+  }
+
+  touch()
+}
+
+export function submitRequest(
+  state: AppState,
+  input: SubmitRequestInput,
+): { state: AppState; request: Request } {
+  const workflow = state.workflows.find((w) => w.id === input.workflowId)
+  if (!workflow) {
+    throw new Error(`Workflow bulunamadı: ${input.workflowId}`)
+  }
+  const issues = validateWorkflow(workflow, state.roles)
+  const blockingIssues = issues.filter((issue) => issue.severity === 'error')
+  if (blockingIssues.length > 0) {
+    throw new Error(
+      `Workflow "${workflow.name}" geçersiz: ${blockingIssues
+        .map((i) => i.message)
+        .join('; ')}`,
+    )
+  }
+  const formData = normalizeFormData(workflow, input.formData)
+
+  const startNode = workflow.nodes.find((n) => n.type === 'start')
+  if (!startNode) {
+    throw new Error(`Workflow "${workflow.name}" Başlangıç düğümü içermiyor`)
+  }
+
+  const now = new Date().toISOString()
+  const request: Request = {
+    id: nextEntityId('req'),
+    workflowId: workflow.id,
+    formData,
+    status: 'in-progress',
+    createdAt: now,
+  }
+  const execution: Execution = {
+    id: nextEntityId('exec'),
+    requestId: request.id,
+    workflowId: workflow.id,
+    workflowSnapshot: freezeSnapshot({
+      nodes: structuredClone(workflow.nodes),
+      edges: structuredClone(workflow.edges),
+    }),
+    currentNodeId: null,
+    steps: [],
+    status: 'running',
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  const historyEvents: HistoryEvent[] = [
+    makeEvent(execution.id, 1, 'submitted', input.actor.name, undefined, undefined, now),
+  ]
+  advanceExecution(execution, request, historyEvents, startNode.id)
+
+  return {
+    state: {
+      ...state,
+      requests: [...state.requests, request],
+      executions: [...state.executions, execution],
+      historyEvents: [...state.historyEvents, ...historyEvents],
+    },
+    request,
+  }
+}
+
+function findParkedApproval(
+  state: AppState,
+  executionId: string,
+): { execution: Execution; request: Request; node: ApprovalNodeRef } {
+  const execution = state.executions.find((e) => e.id === executionId)
+  if (!execution) {
+    throw new Error(`Execution bulunamadı: ${executionId}`)
+  }
+  if (execution.status !== 'running') {
+    throw new Error(
+      `Execution ${executionId} karar beklemiyor (durum: ${execution.status}).`,
+    )
+  }
+  const node = nodeById(execution.workflowSnapshot, execution.currentNodeId)
+  if (!node || node.type !== 'approval') {
+    throw new Error('Execution bir Onay düğümünde park halinde değil.')
+  }
+  const request = state.requests.find((r) => r.id === execution.requestId)
+  if (!request) {
+    throw new Error(`Execution ${executionId} için talep bulunamadı.`)
+  }
+  return { execution, request, node }
+}
+
+type ApprovalNodeRef = Extract<WorkflowNode, { type: 'approval' }>
+
+function decisionData(
+  decision: 'approved' | 'rejected',
+  comment?: string,
+): Record<string, unknown> {
+  const trimmed = comment?.trim()
+  return trimmed ? { decision, comment: trimmed } : { decision }
+}
+
+interface DecisionContext {
+  node: ApprovalNodeRef
+  nextExecution: Execution
+  nextRequest: Request
+  historyEvents: HistoryEvent[]
+  seq: () => number
+}
+
+/**
+ * Shared decision preamble: parked-approval lookup, role check, and the
+ * working copies both approve and reject build on.
+ */
+function beginDecision(
+  state: AppState,
+  input: DecisionInput,
+): DecisionContext {
+  const { execution, request, node } = findParkedApproval(state, input.executionId)
+  if (node.config.role !== input.actor.role) {
+    throw new Error(
+      `${input.actor.name} bu onayı veremez: düğüm ${node.config.role} rolünü gerektiriyor.`,
+    )
+  }
+  return {
+    node,
+    nextExecution: { ...execution, steps: [...execution.steps] },
+    nextRequest: { ...request },
+    historyEvents: [...state.historyEvents],
+    seq: eventSequencer(state.historyEvents, execution.id),
+  }
+}
+
+function commitDecision(
+  state: AppState,
+  ctx: DecisionContext,
+): { state: AppState; execution: Execution } {
+  return {
+    state: {
+      ...state,
+      requests: state.requests.map((r) =>
+        r.id === ctx.nextRequest.id ? ctx.nextRequest : r,
+      ),
+      executions: state.executions.map((e) =>
+        e.id === ctx.nextExecution.id ? ctx.nextExecution : e,
+      ),
+      historyEvents: ctx.historyEvents,
+    },
+    execution: ctx.nextExecution,
+  }
+}
+
+export function approveExecution(
+  state: AppState,
+  input: DecisionInput,
+): { state: AppState; execution: Execution } {
+  const ctx = beginDecision(state, input)
+  const { nextExecution, nextRequest, node } = ctx
+
+  ctx.historyEvents.push(
+    makeEvent(
+      nextExecution.id,
+      ctx.seq(),
+      'approved',
+      input.actor.name,
+      node.id,
+      decisionData('approved', input.comment),
+      new Date().toISOString(),
+    ),
+  )
+
+  nextExecution.steps.push(node.id)
+  const next = outgoingEdges(nextExecution.workflowSnapshot.edges, node.id)[0]
+  if (!next) {
+    nextExecution.status = 'failed'
+    nextRequest.status = 'failed'
+    ctx.historyEvents.push(
+      makeEvent(
+        nextExecution.id,
+        ctx.seq(),
+        'failed',
+        'system',
+        node.id,
+        { error: 'Onay düğümünün çıkış bağlantısı yok' },
+        new Date().toISOString(),
+      ),
+    )
+  } else {
+    advanceExecution(nextExecution, nextRequest, ctx.historyEvents, next.targetNodeId)
+  }
+  nextExecution.updatedAt = new Date().toISOString()
+
+  return commitDecision(state, ctx)
+}
+
+export function rejectExecution(
+  state: AppState,
+  input: DecisionInput,
+): { state: AppState; execution: Execution } {
+  const ctx = beginDecision(state, input)
+  const comment = input.comment?.trim() ?? ''
+  if (comment === '') {
+    throw new Error('Reddetme açıklaması zorunludur.')
+  }
+  const { nextExecution, nextRequest, node } = ctx
+
+  nextExecution.steps.push(node.id)
+  nextExecution.status = 'rejected'
+  nextExecution.updatedAt = new Date().toISOString()
+  nextRequest.status = 'rejected'
+  ctx.historyEvents.push(
+    makeEvent(
+      nextExecution.id,
+      ctx.seq(),
+      'rejected',
+      input.actor.name,
+      node.id,
+      decisionData('rejected', comment),
+      new Date().toISOString(),
+    ),
+  )
+
+  return commitDecision(state, ctx)
+}
+
+/** Pending approvals derived from running Executions parked on Approval nodes. */
+export function listPendingApprovals(
+  state: AppState,
+  role?: string,
+): PendingApproval[] {
+  const pending: PendingApproval[] = []
+  for (const execution of state.executions) {
+    if (execution.status !== 'running') continue
+    const node = nodeById(execution.workflowSnapshot, execution.currentNodeId)
+    if (!node || node.type !== 'approval') continue
+    if (role !== undefined && node.config.role !== role) continue
+    pending.push({
+      executionId: execution.id,
+      requestId: execution.requestId,
+      nodeId: node.id,
+      role: node.config.role,
+      workflowId: execution.workflowId,
+      parkedAt: execution.updatedAt,
+    })
+  }
+  return pending
+}
+
+/** Name of the persona who submitted a request (its `submitted` event actor). */
+export function requestSubmitter(
+  state: AppState,
+  requestId: string,
+): string | null {
+  const execution = state.executions.find((e) => e.requestId === requestId)
+  if (!execution) return null
+  const submitted = state.historyEvents.find(
+    (e) => e.executionId === execution.id && e.type === 'submitted',
+  )
+  return submitted?.actor ?? null
+}

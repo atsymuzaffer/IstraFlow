@@ -1,0 +1,1175 @@
+import { CONDITION_BRANCH_KEYS } from './branches'
+import { seedAppState } from './seed'
+import {
+  approveExecution,
+  CONDITION_OPERATORS,
+  computedFormFieldValue,
+  formFieldsOf,
+  listPendingApprovals,
+  NUMERIC_CONDITION_OPERATORS,
+  nextEntityId,
+  nodeById,
+  rejectExecution,
+  requestSubmitter,
+  submitRequest as submitRequestEngine,
+  toNumber,
+  validateFormValues,
+  validateWorkflow as validateWorkflowGraph,
+  type PendingApproval,
+} from './engine'
+import type {
+  AppState,
+  ConditionRule,
+  Edge,
+  Execution,
+  FormField,
+  FormValues,
+  HistoryEvent,
+  NodeType,
+  Persona,
+  Position,
+  Request,
+  Role,
+  Workflow,
+  WorkflowNode,
+} from './types'
+
+/**
+ * API-shaped service layer (ADR-0001): all domain behavior and persistence go
+ * through this interface. Framework-free — no React/DOM imports — so a real
+ * backend can replace the implementation without touching the UI.
+ *
+ * The MVP implementation keeps browser persistence, seed data, graph editing,
+ * node configuration, and workflow execution behind this seam.
+ */
+
+export const STORAGE_KEY = 'istraflow:state:v1'
+/**
+ * Disaster-recovery copy of the last payload that failed hydration
+ * (version mismatch, corrupt JSON, malformed shape). Reseeding never
+ * destroys user data silently — the orphaned raw envelope is preserved
+ * here so it can be inspected or migrated manually.
+ */
+export const ORPHANED_BACKUP_KEY = 'istraflow:state:orphaned-backup'
+// v2: computed form fields + failed request status — older envelopes reseed.
+const STORAGE_VERSION = 2
+
+/** Minimal storage contract — satisfied by `window.localStorage` and test fakes. */
+export interface StorageLike {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+  removeItem?(key: string): void
+}
+
+export interface ValidationIssue {
+  /** Errors block submission; warnings surface risky but executable topology. */
+  severity: 'error' | 'warning'
+  /** Node the issue belongs to, when applicable. */
+  nodeId?: string
+  message: string
+}
+
+export type ConfigurationIssueTarget =
+  | 'workflow'
+  | 'node'
+  | 'label'
+  | 'approval-role'
+  | 'form-field-key'
+  | 'form-field-label'
+  | 'form-field-type'
+  | 'computed-rule'
+  | 'condition-field'
+  | 'condition-operator'
+  | 'condition-value'
+  | 'condition-branch'
+  | 'condition-branches'
+
+export interface ConfigurationIssue {
+  target: ConfigurationIssueTarget
+  /** Draft field index for form-field targets. */
+  index?: number
+  /** Outgoing edge id for branch targets. */
+  edgeId?: string
+  message: string
+}
+
+export interface SubmitRequestInput {
+  workflowId: string
+  formData: FormValues
+  actor: Persona
+}
+
+export interface DecisionInput {
+  executionId: string
+  actor: Persona
+  comment?: string
+}
+
+export interface AddWorkflowNodeInput {
+  workflowId: string
+  type: NodeType
+  position: Position
+}
+
+export interface MoveWorkflowNodeInput {
+  workflowId: string
+  nodeId: string
+  position: Position
+}
+
+export interface RemoveWorkflowNodeInput {
+  workflowId: string
+  nodeId: string
+}
+
+export interface AddWorkflowEdgeInput {
+  workflowId: string
+  sourceNodeId: string
+  targetNodeId: string
+  /** Branch key for Condition outgoing edges ('match', 'otherwise', or custom). */
+  label?: string
+}
+
+export interface RemoveWorkflowEdgeInput {
+  workflowId: string
+  edgeId: string
+}
+
+export interface ConditionBranchConfiguration {
+  edgeId: string
+  /** Machine branch key stored on Edge.label; `otherwise` is the fallback. */
+  label: string
+}
+
+interface ConfigureWorkflowNodeBase {
+  workflowId: string
+  nodeId: string
+  label: string
+}
+
+/** Atomic type-aware node configuration write used by the designer panel. */
+export type ConfigureWorkflowNodeInput =
+  | (ConfigureWorkflowNodeBase & { type: 'start' | 'end' })
+  | (ConfigureWorkflowNodeBase & { type: 'form'; fields: FormField[] })
+  | (ConfigureWorkflowNodeBase & {
+      type: 'condition'
+      rule: ConditionRule
+      branches: ConditionBranchConfiguration[]
+    })
+  | (ConfigureWorkflowNodeBase & { type: 'approval'; role: string })
+
+/**
+ * Read model for the request detail surface. It joins the append-only history
+ * and immutable execution snapshot without mutating or reinterpreting them.
+ */
+export interface RequestDetailReadModel {
+  request: Request
+  execution?: Execution
+  workflow?: Workflow
+  currentNode?: WorkflowNode
+  submitter: string | null
+  history: HistoryEvent[]
+}
+
+export interface WorkflowService {
+  /** Hydrate domain state from storage; reseeds when missing/corrupt. */
+  loadState(): AppState
+  /** Current in-memory domain state. */
+  getState(): AppState
+  /** Persist a full domain state snapshot (every mutation writes through). */
+  saveState(state: AppState): void
+  /** Adopt a newer envelope written by another tab/service instance. */
+  syncFromStorage(): boolean
+  /** True when the last persistence write could not be completed. */
+  isPersistenceDegraded(): boolean
+  /** Subscribe to state commits; returns an unsubscribe function. */
+  subscribe(listener: () => void): () => void
+
+  // --- Workflow graph editing ---
+  addWorkflowNode(input: AddWorkflowNodeInput): WorkflowNode
+  moveWorkflowNode(input: MoveWorkflowNodeInput): WorkflowNode
+  removeWorkflowNode(input: RemoveWorkflowNodeInput): void
+  addWorkflowEdge(input: AddWorkflowEdgeInput): Edge
+  removeWorkflowEdge(input: RemoveWorkflowEdgeInput): void
+
+  // --- Workflow node configuration ---
+  /** Non-mutating structured validation used for inline panel feedback. */
+  validateWorkflowNodeConfiguration(input: ConfigureWorkflowNodeInput): ConfigurationIssue[]
+  configureWorkflowNode(input: ConfigureWorkflowNodeInput): WorkflowNode
+
+  // --- Workflow execution engine ---
+  validateWorkflow(workflow: Workflow): ValidationIssue[]
+  /** User-facing validation for raw request form input, keyed by form field. */
+  validateRequestFormValues(
+    workflowId: string,
+    values: Record<string, string>,
+  ): Record<string, string>
+  /** Live exact-decimal preview for a computed form field; null while invalid. */
+  previewComputedFormField(
+    workflowId: string,
+    fieldKey: string,
+    values: Record<string, string>,
+  ): number | null
+  submitRequest(input: SubmitRequestInput): Request
+  approve(input: DecisionInput): Execution
+  reject(input: DecisionInput): Execution
+  /** Pending approvals derived from Executions parked on Approval nodes. */
+  listPendingApprovals(role?: string): PendingApproval[]
+  /** Request detail read model, or undefined when the request does not exist. */
+  getRequestDetail(requestId: string): RequestDetailReadModel | undefined
+}
+
+interface PersistedEnvelope {
+  version: number
+  /** Monotonic write marker used to detect cross-tab overwrites. */
+  revision?: number
+  state: AppState
+}
+
+const FORM_FIELD_TYPES = new Set(['text', 'number', 'textarea'])
+const REQUEST_STATUSES = new Set(['in-progress', 'approved', 'rejected', 'failed'])
+const EXECUTION_STATUSES = new Set(['running', 'approved', 'rejected', 'failed'])
+const HISTORY_EVENT_TYPES = new Set([
+  'submitted',
+  'node-entered',
+  'approved',
+  'rejected',
+  'completed',
+  'failed',
+])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isPosition(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return Number.isFinite(value.x) && Number.isFinite(value.y)
+}
+
+function isComputedRule(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    value.op === 'multiply' &&
+    Array.isArray(value.operands) &&
+    value.operands.length === 2 &&
+    value.operands.every((operand) => typeof operand === 'string')
+  )
+}
+
+function isFormField(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.key === 'string' &&
+    typeof value.label === 'string' &&
+    typeof value.type === 'string' &&
+    FORM_FIELD_TYPES.has(value.type) &&
+    typeof value.required === 'boolean' &&
+    (value.computed === undefined || isComputedRule(value.computed))
+  )
+}
+
+function isWorkflowNode(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (
+    typeof value.id !== 'string' ||
+    !isPosition(value.position) ||
+    (value.label !== undefined && typeof value.label !== 'string')
+  ) {
+    return false
+  }
+
+  switch (value.type) {
+    case 'start':
+    case 'end':
+      return true
+    case 'form':
+      return (
+        isRecord(value.config) &&
+        Array.isArray(value.config.fields) &&
+        value.config.fields.every(isFormField)
+      )
+    case 'condition':
+      return (
+        isRecord(value.config) &&
+        isRecord(value.config.rule) &&
+        typeof value.config.rule.field === 'string' &&
+        typeof value.config.rule.operator === 'string' &&
+        CONDITION_OPERATORS.has(value.config.rule.operator) &&
+        (typeof value.config.rule.value === 'string' ||
+          typeof value.config.rule.value === 'number')
+      )
+    case 'approval':
+      return isRecord(value.config) && typeof value.config.role === 'string'
+    default:
+      return false
+  }
+}
+
+function isWorkflowEdge(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.sourceNodeId === 'string' &&
+    typeof value.targetNodeId === 'string' &&
+    (value.label === undefined || typeof value.label === 'string')
+  )
+}
+
+function isWorkflowSnapshot(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    Array.isArray(value.nodes) &&
+    value.nodes.every(isWorkflowNode) &&
+    Array.isArray(value.edges) &&
+    value.edges.every(isWorkflowEdge)
+  )
+}
+
+function isFormValues(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return Object.values(value).every(
+    (entry) => typeof entry === 'string' || typeof entry === 'number',
+  )
+}
+
+function isEnvelope(value: unknown): value is PersistedEnvelope {
+  if (typeof value !== 'object' || value === null) return false
+  const v = value as Record<string, unknown>
+  return v.version === STORAGE_VERSION && 'state' in v
+}
+
+function isAppState(value: unknown): value is AppState {
+  if (typeof value !== 'object' || value === null) return false
+  const s = value as Record<string, unknown>
+  return (
+    Array.isArray(s.workflows) &&
+    s.workflows.every(isWorkflow) &&
+    Array.isArray(s.requests) &&
+    s.requests.every(isRequest) &&
+    Array.isArray(s.executions) &&
+    s.executions.every(isExecution) &&
+    Array.isArray(s.personas) &&
+    s.personas.every(isPersona) &&
+    Array.isArray(s.roles) &&
+    s.roles.every(isRole) &&
+    Array.isArray(s.historyEvents) &&
+    s.historyEvents.every(isHistoryEvent)
+  )
+}
+
+function isPersona(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  const p = value as Record<string, unknown>
+  return (
+    typeof p.id === 'string' &&
+    typeof p.name === 'string' &&
+    typeof p.role === 'string'
+  )
+}
+
+function isRole(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  const r = value as Record<string, unknown>
+  return typeof r.id === 'string' && typeof r.name === 'string'
+}
+
+function isWorkflow(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.createdAt === 'string' &&
+    (value.description === undefined || typeof value.description === 'string') &&
+    Array.isArray(value.nodes) &&
+    value.nodes.every(isWorkflowNode) &&
+    Array.isArray(value.edges) &&
+    value.edges.every(isWorkflowEdge)
+  )
+}
+
+function isRequest(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.workflowId === 'string' &&
+    isFormValues(value.formData) &&
+    typeof value.status === 'string' &&
+    REQUEST_STATUSES.has(value.status) &&
+    typeof value.createdAt === 'string'
+  )
+}
+
+function isExecution(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.requestId === 'string' &&
+    typeof value.workflowId === 'string' &&
+    isWorkflowSnapshot(value.workflowSnapshot) &&
+    (typeof value.currentNodeId === 'string' || value.currentNodeId === null) &&
+    Array.isArray(value.steps) &&
+    value.steps.every((step) => typeof step === 'string') &&
+    typeof value.status === 'string' &&
+    EXECUTION_STATUSES.has(value.status) &&
+    typeof value.createdAt === 'string' &&
+    typeof value.updatedAt === 'string'
+  )
+}
+
+function isHistoryEvent(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.executionId === 'string' &&
+    typeof value.seq === 'number' &&
+    Number.isFinite(value.seq) &&
+    typeof value.type === 'string' &&
+    HISTORY_EVENT_TYPES.has(value.type) &&
+    (value.nodeId === undefined || typeof value.nodeId === 'string') &&
+    typeof value.actor === 'string' &&
+    (value.data === undefined || isRecord(value.data)) &&
+    typeof value.at === 'string'
+  )
+}
+
+function assertFinitePosition(position: Position): void {
+  if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) {
+    throw new Error('Düğüm konumu geçerli sayılardan oluşmalı.')
+  }
+}
+
+function createGraphNode(type: NodeType, position: Position): WorkflowNode {
+  const id = nextEntityId('node')
+  switch (type) {
+    case 'start':
+      return { id, type, label: 'Başlangıç', position }
+    case 'form':
+      return { id, type, label: 'Yeni form', position, config: { fields: [] } }
+    case 'condition':
+      return {
+        id,
+        type,
+        label: 'Yeni koşul',
+        position,
+        config: { rule: { field: 'total', operator: 'gte', value: 0 } },
+      }
+    case 'approval':
+      return {
+        id,
+        type,
+        label: 'Yeni onay',
+        position,
+        config: { role: 'Manager' },
+      }
+    case 'end':
+      return { id, type, label: 'Bitiş', position }
+  }
+}
+
+/**
+ * Infer a branch key when the designer connects a Condition without choosing
+ * a branch yet. The first branch is the match path, the second the fallback;
+ * Users can rename and refine them in the configuration panel.
+ */
+function conditionBranchKind(label: string | undefined): 'match' | 'otherwise' {
+  return label?.trim().toLowerCase() === CONDITION_BRANCH_KEYS.otherwise
+    ? 'otherwise'
+    : 'match'
+}
+
+function inferredEdgeLabel(
+  workflow: Workflow,
+  sourceNodeId: string,
+  explicitLabel?: string,
+): string | undefined {
+  const explicit = explicitLabel?.trim()
+  if (explicit) return explicit
+  const source = workflow.nodes.find((node) => node.id === sourceNodeId)
+  if (source?.type !== 'condition') return undefined
+
+  const outgoing = workflow.edges.filter((edge) => edge.sourceNodeId === sourceNodeId)
+  const labels = outgoing.map((edge) => edge.label?.trim().toLowerCase() ?? '')
+  const hasMatch = labels.some(
+    (label) => label !== '' && label !== CONDITION_BRANCH_KEYS.otherwise,
+  )
+  const hasOtherwise = labels.some((label) => label === CONDITION_BRANCH_KEYS.otherwise)
+  if (!hasMatch) return CONDITION_BRANCH_KEYS.match
+  if (!hasOtherwise) return CONDITION_BRANCH_KEYS.otherwise
+  return CONDITION_BRANCH_KEYS.match
+}
+
+type ConditionConfigurationInput = Extract<
+  ConfigureWorkflowNodeInput,
+  { type: 'condition' }
+>
+type FormConfigurationInput = Extract<ConfigureWorkflowNodeInput, { type: 'form' }>
+
+interface ConfigurationAnalysis {
+  issues: ConfigurationIssue[]
+  configuration: ConfigureWorkflowNodeInput
+}
+
+function analyzeFormFields(input: FormConfigurationInput): {
+  issues: ConfigurationIssue[]
+  fields: FormField[]
+} {
+  const issues: ConfigurationIssue[] = []
+  const keyCounts = new Map<string, number>()
+  for (const field of input.fields) {
+    const key = field.key.trim().toLowerCase()
+    if (!key) continue
+    keyCounts.set(key, (keyCounts.get(key) ?? 0) + 1)
+  }
+  const analyzedFields = input.fields.map((field, index) => {
+    const key = field.key.trim()
+    const label = field.label.trim()
+    if (!key) {
+      issues.push({
+        target: 'form-field-key',
+        index,
+        message: 'Form alanı anahtarı boş olamaz.',
+      })
+    }
+    if (!label) {
+      issues.push({
+        target: 'form-field-label',
+        index,
+        message: `Form alanı etiketi boş olamaz: ${key}`,
+      })
+    }
+    if (!FORM_FIELD_TYPES.has(field.type)) {
+      issues.push({
+        target: 'form-field-type',
+        index,
+        message: `Form alanı tipi desteklenmiyor: ${key}`,
+      })
+    }
+    if (key && (keyCounts.get(key.toLowerCase()) ?? 0) > 1) {
+      issues.push({
+        target: 'form-field-key',
+        index,
+        message: 'Form alanı anahtarları benzersiz olmalı.',
+      })
+    }
+
+    const normalized: FormField = {
+      key,
+      label,
+      type: field.type,
+      required: field.required === true,
+    }
+    if (field.computed) {
+      if (field.type !== 'number') {
+        issues.push({
+          target: 'computed-rule',
+          index,
+          message: `Hesaplanan alan sayı tipinde olmalı: ${key}`,
+        })
+      } else if (
+        field.computed.op !== 'multiply' ||
+        field.computed.operands.length !== 2 ||
+        field.computed.operands.some((operand) => operand.trim() === '')
+      ) {
+        issues.push({
+          target: 'computed-rule',
+          index,
+          message: `Hesaplanan alan kuralı geçersiz: ${key}`,
+        })
+      } else {
+        normalized.computed = {
+          op: 'multiply',
+          operands: [field.computed.operands[0], field.computed.operands[1]],
+        }
+      }
+    }
+    return { field: normalized, index }
+  })
+
+  const fieldsByKey = new Map(
+    analyzedFields.map(({ field }) => [field.key, field] as const),
+  )
+  for (const { field, index } of analyzedFields) {
+    if (!field.computed) continue
+    const sourcesValid = field.computed.operands.every((operand) => {
+      const source = fieldsByKey.get(operand)
+      return source?.type === 'number' && !source.computed
+    })
+    if (!sourcesValid) {
+      issues.push({
+        target: 'computed-rule',
+        index,
+        message: `Hesaplanan alanın kaynak alanları mevcut sayı girişleri olmalı: ${field.key}`,
+      })
+    }
+  }
+  return { issues, fields: analyzedFields.map(({ field }) => field) }
+}
+
+function analyzeConditionConfiguration(
+  input: ConditionConfigurationInput,
+  workflow: Workflow,
+): {
+  issues: ConfigurationIssue[]
+  rule: ConditionRule
+  branches: ConditionBranchConfiguration[]
+} {
+  const issues: ConfigurationIssue[] = []
+  const field = input.rule.field.trim()
+  const formFieldsByKey = new Map(
+    formFieldsOf(workflow).map((formField) => [formField.key, formField] as const),
+  )
+  const referencedField = formFieldsByKey.get(field)
+  if (!field) {
+    issues.push({ target: 'condition-field', message: 'Koşul alanı boş olamaz.' })
+  } else if (!referencedField) {
+    issues.push({
+      target: 'condition-field',
+      message: `Koşul tanımlı bir form alanına işaret etmeli: ${field}.`,
+    })
+  }
+  if (!CONDITION_OPERATORS.has(input.rule.operator)) {
+    issues.push({
+      target: 'condition-operator',
+      message: `Koşul operatörü desteklenmiyor: ${input.rule.operator}`,
+    })
+  }
+
+  let value = input.rule.value
+  if (typeof value === 'string') value = value.trim()
+  if (value === '') {
+    issues.push({ target: 'condition-value', message: 'Koşul değeri boş olamaz.' })
+  }
+  if (NUMERIC_CONDITION_OPERATORS.has(input.rule.operator)) {
+    if (referencedField && referencedField.type !== 'number') {
+      issues.push({
+        target: 'condition-field',
+        message: 'Sayısal koşul operatörleri sayı tipindeki bir form alanına bağlanmalı.',
+      })
+    }
+    const numeric = toNumber(value)
+    if (numeric === null) {
+      issues.push({
+        target: 'condition-value',
+        message: 'Sayısal koşul operatörleri için değer geçerli bir sayı olmalı.',
+      })
+    } else {
+      value = numeric
+    }
+  }
+
+  const outgoingIds = new Set(
+    workflow.edges
+      .filter((edge) => edge.sourceNodeId === input.nodeId)
+      .map((edge) => edge.id),
+  )
+  const seenLabels = new Set<string>()
+  const seenEdgeIds = new Set<string>()
+  const branches = input.branches.map((branch) => {
+    if (!outgoingIds.has(branch.edgeId)) {
+      issues.push({
+        target: 'condition-branch',
+        edgeId: branch.edgeId,
+        message: `Koşul dalı bu düğüme ait değil: ${branch.edgeId}`,
+      })
+    } else if (seenEdgeIds.has(branch.edgeId)) {
+      issues.push({
+        target: 'condition-branch',
+        edgeId: branch.edgeId,
+        message: `Koşul dalı tekrar edemez: ${branch.edgeId}`,
+      })
+    } else {
+      seenEdgeIds.add(branch.edgeId)
+    }
+
+    const label = branch.label.trim()
+    if (!label) {
+      issues.push({
+        target: 'condition-branch',
+        edgeId: branch.edgeId,
+        message: 'Dal etiketi boş olamaz.',
+      })
+    } else {
+      const key = label.toLowerCase()
+      if (seenLabels.has(key)) {
+        issues.push({
+          target: 'condition-branch',
+          edgeId: branch.edgeId,
+          message: 'Koşul dal etiketleri benzersiz olmalı.',
+        })
+      } else {
+        seenLabels.add(key)
+      }
+    }
+    return { edgeId: branch.edgeId, label }
+  })
+  if (
+    seenEdgeIds.size !== outgoingIds.size ||
+    [...outgoingIds].some((edgeId) => !seenEdgeIds.has(edgeId))
+  ) {
+    issues.push({
+      target: 'condition-branches',
+      message: 'Koşul dalı yapılandırması tüm giden bağlantıları içermeli.',
+    })
+  }
+
+  const labelledBranches = branches.filter((branch) => branch.label !== '')
+  const matchBranchCount = labelledBranches.filter(
+    (branch) => branch.label.toLowerCase() !== CONDITION_BRANCH_KEYS.otherwise,
+  ).length
+  const otherwiseBranchCount = labelledBranches.length - matchBranchCount
+  if (matchBranchCount !== 1) {
+    issues.push({
+      target: 'condition-branches',
+      message: 'Koşul düğümünün tam olarak bir eşleşme dalı olmalı.',
+    })
+  }
+  if (otherwiseBranchCount > 1) {
+    issues.push({
+      target: 'condition-branches',
+      message: 'Koşul düğümünün birden fazla otherwise fallback dalı var; tam olarak bir tane olmalı.',
+    })
+  }
+
+  return {
+    issues,
+    rule: { field, operator: input.rule.operator, value },
+    branches,
+  }
+}
+
+function analyzeNodeConfiguration(
+  input: ConfigureWorkflowNodeInput,
+  workflow: Workflow,
+  roles: Role[],
+): ConfigurationAnalysis {
+  const label = input.label.trim()
+  const node = workflow.nodes.find((candidate) => candidate.id === input.nodeId)
+  if (!node) {
+    return {
+      issues: [{ target: 'node', message: `Düğüm bulunamadı: ${input.nodeId}` }],
+      configuration: { ...input, label },
+    }
+  }
+  if (node.type !== input.type) {
+    return {
+      issues: [{ target: 'node', message: 'Düğüm tipi yapılandırma verisiyle eşleşmiyor.' }],
+      configuration: { ...input, label },
+    }
+  }
+
+  const issues: ConfigurationIssue[] = []
+  if (!label) {
+    issues.push({ target: 'label', message: 'Düğüm adı boş olamaz.' })
+  }
+  if (input.type === 'approval' && !roles.some((role) => role.name === input.role)) {
+    issues.push({
+      target: 'approval-role',
+      message: `Onay rolü tanımlı değil: ${input.role}`,
+    })
+  }
+
+  let configuration: ConfigureWorkflowNodeInput
+  if (input.type === 'form') {
+    const analysis = analyzeFormFields(input)
+    issues.push(...analysis.issues)
+    configuration = {
+      workflowId: input.workflowId,
+      nodeId: input.nodeId,
+      type: 'form',
+      label,
+      fields: analysis.fields,
+    }
+  } else if (input.type === 'condition') {
+    const analysis = analyzeConditionConfiguration(input, workflow)
+    issues.push(...analysis.issues)
+    configuration = {
+      workflowId: input.workflowId,
+      nodeId: input.nodeId,
+      type: 'condition',
+      label,
+      rule: analysis.rule,
+      branches: analysis.branches,
+    }
+  } else if (input.type === 'approval') {
+    configuration = {
+      workflowId: input.workflowId,
+      nodeId: input.nodeId,
+      type: 'approval',
+      label,
+      role: input.role,
+    }
+  } else {
+    configuration = {
+      workflowId: input.workflowId,
+      nodeId: input.nodeId,
+      type: input.type,
+      label,
+    }
+  }
+
+  return { issues, configuration }
+}
+
+export function createWorkflowService(storage: StorageLike): WorkflowService {
+  const store = storage
+  let state = seedAppState()
+  let revision = 0
+  let persistenceDegraded = false
+  const listeners = new Set<() => void>()
+
+  function notify(): void {
+    listeners.forEach((listener) => listener())
+  }
+
+  function readRawEnvelope(): string | null {
+    try {
+      return store.getItem(STORAGE_KEY)
+    } catch {
+      return null
+    }
+  }
+
+  function backupOrphanedPayload(): void {
+    const raw = readRawEnvelope()
+    if (raw === null) return
+    try {
+      store.setItem(ORPHANED_BACKUP_KEY, raw)
+    } catch {
+      // Best-effort backup; never block reseeding.
+    }
+  }
+
+  function readPersistedState(): { state: AppState; revision: number } | null {
+    const raw = readRawEnvelope()
+    if (raw === null) return null
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (isEnvelope(parsed) && isAppState(parsed.state)) {
+        const storedRevision =
+          typeof parsed.revision === 'number' && Number.isFinite(parsed.revision)
+            ? parsed.revision
+            : 0
+        return { state: parsed.state, revision: storedRevision }
+      }
+    } catch {
+      // Corrupt JSON is treated as missing and repaired by loadState.
+    }
+    return null
+  }
+
+  function persist(next: AppState): void {
+    try {
+      const nextRevision = revision + 1
+      const envelope: PersistedEnvelope = {
+        version: STORAGE_VERSION,
+        revision: nextRevision,
+        state: next,
+      }
+      store.setItem(STORAGE_KEY, JSON.stringify(envelope))
+      revision = nextRevision
+      persistenceDegraded = false
+    } catch {
+      // Keep the session usable, but expose the durability failure to the UI.
+      persistenceDegraded = true
+    }
+  }
+
+  function adoptPersistedState(): boolean {
+    const persisted = readPersistedState()
+    // Only strictly newer revisions win: a reseeded tab restarts its counter
+    // from scratch, and adopting its lower revision would regress this tab's
+    // newer state. Equal or lower revisions are stale — this tab's next write
+    // re-asserts its state instead.
+    if (!persisted || persisted.revision <= revision) return false
+    state = persisted.state
+    revision = persisted.revision
+    persistenceDegraded = false
+    notify()
+    return true
+  }
+
+  function commit(next: AppState): void {
+    if (adoptPersistedState()) {
+      throw new Error(
+        'Veriler başka bir sekmede güncellendi; son durum yüklendi. İşlemi yeniden deneyin.',
+      )
+    }
+    state = next
+    persist(next)
+    notify()
+  }
+
+  function workflowOrThrow(workflowId: string): Workflow {
+    const workflow = state.workflows.find((candidate) => candidate.id === workflowId)
+    if (!workflow) throw new Error(`Workflow bulunamadı: ${workflowId}`)
+    return workflow
+  }
+
+  function commitWorkflow(
+    workflowId: string,
+    update: (workflow: Workflow) => Workflow,
+  ): Workflow {
+    const workflow = workflowOrThrow(workflowId)
+    const updated = update(workflow)
+    commit({
+      ...state,
+      workflows: state.workflows.map((candidate) =>
+        candidate.id === workflowId ? updated : candidate,
+      ),
+    })
+    return updated
+  }
+
+  return {
+    loadState() {
+      const persisted = readPersistedState()
+      if (persisted) {
+        state = persisted.state
+        revision = persisted.revision
+        persistenceDegraded = false
+      } else {
+        backupOrphanedPayload()
+        state = seedAppState()
+        revision = 0
+        // Stamp the versioned key on first boot and after every reseed.
+        persist(state)
+      }
+      notify()
+      return state
+    },
+    getState() {
+      return state
+    },
+    saveState(next) {
+      commit(next)
+    },
+    syncFromStorage() {
+      return adoptPersistedState()
+    },
+    isPersistenceDegraded() {
+      return persistenceDegraded
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    addWorkflowNode(input) {
+      assertFinitePosition(input.position)
+      const node = createGraphNode(input.type, {
+        x: input.position.x,
+        y: input.position.y,
+      })
+      commitWorkflow(input.workflowId, (workflow) => ({
+        ...workflow,
+        nodes: [...workflow.nodes, node],
+      }))
+      return node
+    },
+    moveWorkflowNode(input) {
+      assertFinitePosition(input.position)
+      const existingWorkflow = workflowOrThrow(input.workflowId)
+      const existingNode = existingWorkflow.nodes.find((node) => node.id === input.nodeId)
+      if (!existingNode) {
+        throw new Error(`Düğüm bulunamadı: ${input.nodeId}`)
+      }
+      const moved: WorkflowNode = {
+        ...existingNode,
+        position: { x: input.position.x, y: input.position.y },
+      }
+      commitWorkflow(input.workflowId, (workflow) => ({
+        ...workflow,
+        nodes: workflow.nodes.map((node) => (node.id === input.nodeId ? moved : node)),
+      }))
+      return moved
+    },
+    removeWorkflowNode(input) {
+      commitWorkflow(input.workflowId, (workflow) => ({
+        ...workflow,
+        nodes: workflow.nodes.filter((node) => node.id !== input.nodeId),
+        edges: workflow.edges.filter(
+          (edge) =>
+            edge.sourceNodeId !== input.nodeId && edge.targetNodeId !== input.nodeId,
+        ),
+      }))
+    },
+    addWorkflowEdge(input) {
+      if (input.sourceNodeId === input.targetNodeId) {
+        throw new Error('Bir düğüm kendisine bağlanamaz.')
+      }
+      const workflow = workflowOrThrow(input.workflowId)
+      const source = workflow.nodes.find((node) => node.id === input.sourceNodeId)
+      const target = workflow.nodes.find((node) => node.id === input.targetNodeId)
+      if (!source || !target) {
+        throw new Error('Bağlantı için seçilen düğümler bulunamadı.')
+      }
+      const duplicate = workflow.edges.some(
+        (edge) =>
+          edge.sourceNodeId === input.sourceNodeId &&
+          edge.targetNodeId === input.targetNodeId,
+      )
+      if (duplicate) {
+        throw new Error('Bu iki düğüm arasında zaten bir bağlantı var.')
+      }
+
+      const label = inferredEdgeLabel(workflow, input.sourceNodeId, input.label)
+      if (source.type === 'condition') {
+        const kinds = new Set(
+          workflow.edges
+            .filter((edge) => edge.sourceNodeId === input.sourceNodeId)
+            .map((edge) => conditionBranchKind(edge.label)),
+        )
+        if (kinds.has('match') && kinds.has('otherwise')) {
+          throw new Error('Koşul düğümünün eşleşme ve otherwise dalları zaten bağlı.')
+        }
+        const requested = conditionBranchKind(label)
+        if (kinds.has(requested)) {
+          throw new Error(
+            requested === 'otherwise'
+              ? 'Koşul düğümünün otherwise dalı zaten bağlı.'
+              : 'Koşul düğümünün eşleşme dalı zaten bağlı.',
+          )
+        }
+      }
+
+      const edge: Edge = {
+        id: nextEntityId('edge'),
+        sourceNodeId: input.sourceNodeId,
+        targetNodeId: input.targetNodeId,
+        label,
+      }
+      commitWorkflow(input.workflowId, (current) => ({
+        ...current,
+        edges: [...current.edges, edge],
+      }))
+      return edge
+    },
+    removeWorkflowEdge(input) {
+      const workflow = workflowOrThrow(input.workflowId)
+      if (!workflow.edges.some((edge) => edge.id === input.edgeId)) return
+      commitWorkflow(input.workflowId, (current) => ({
+        ...current,
+        edges: current.edges.filter((edge) => edge.id !== input.edgeId),
+      }))
+    },
+    validateWorkflowNodeConfiguration(input) {
+      const workflow = state.workflows.find((candidate) => candidate.id === input.workflowId)
+      if (!workflow) {
+        return [
+          {
+            target: 'workflow' as const,
+            message: `Workflow bulunamadı: ${input.workflowId}`,
+          },
+        ]
+      }
+      return analyzeNodeConfiguration(input, workflow, state.roles).issues
+    },
+    configureWorkflowNode(input) {
+      const workflow = workflowOrThrow(input.workflowId)
+      const analysis = analyzeNodeConfiguration(input, workflow, state.roles)
+      if (analysis.issues.length > 0) {
+        throw new Error(analysis.issues[0].message)
+      }
+      const configuration = analysis.configuration
+      const branchLabels =
+        configuration.type === 'condition'
+          ? new Map(configuration.branches.map((branch) => [branch.edgeId, branch.label]))
+          : new Map<string, string>()
+
+      let configured: WorkflowNode | undefined
+      commitWorkflow(input.workflowId, (current) => ({
+        ...current,
+        nodes: current.nodes.map((candidate) => {
+          if (candidate.id !== input.nodeId) return candidate
+          if (configuration.type === 'form' && candidate.type === 'form') {
+            configured = {
+              ...candidate,
+              label: configuration.label,
+              config: { fields: configuration.fields },
+            }
+            return configured
+          }
+          if (configuration.type === 'approval' && candidate.type === 'approval') {
+            configured = {
+              ...candidate,
+              label: configuration.label,
+              config: { role: configuration.role },
+            }
+            return configured
+          }
+          if (configuration.type === 'condition' && candidate.type === 'condition') {
+            configured = {
+              ...candidate,
+              label: configuration.label,
+              config: { rule: configuration.rule },
+            }
+            return configured
+          }
+          configured = { ...candidate, label: configuration.label }
+          return configured
+        }),
+        edges: current.edges.map((edge) => {
+          const branchLabel = branchLabels.get(edge.id)
+          return branchLabel === undefined ? edge : { ...edge, label: branchLabel }
+        }),
+      }))
+      if (!configured) throw new Error(`Düğüm bulunamadı: ${input.nodeId}`)
+      return configured
+    },
+    validateWorkflow(workflow) {
+      return validateWorkflowGraph(workflow, state.roles)
+    },
+    validateRequestFormValues(workflowId, values) {
+      const workflow = workflowOrThrow(workflowId)
+      return validateFormValues(formFieldsOf(workflow), values)
+    },
+    previewComputedFormField(workflowId, fieldKey, values) {
+      const workflow = workflowOrThrow(workflowId)
+      const field = formFieldsOf(workflow).find((candidate) => candidate.key === fieldKey)
+      return field ? computedFormFieldValue(field, values) : null
+    },
+    submitRequest(input) {
+      const result = submitRequestEngine(state, input)
+      commit(result.state)
+      return result.request
+    },
+    approve(input) {
+      const result = approveExecution(state, input)
+      commit(result.state)
+      return result.execution
+    },
+    reject(input) {
+      const result = rejectExecution(state, input)
+      commit(result.state)
+      return result.execution
+    },
+    listPendingApprovals(role) {
+      return listPendingApprovals(state, role)
+    },
+    getRequestDetail(requestId) {
+      const request = state.requests.find((candidate) => candidate.id === requestId)
+      if (!request) return undefined
+      const execution = state.executions.find(
+        (candidate) => candidate.requestId === requestId,
+      )
+      return {
+        request,
+        execution,
+        workflow: state.workflows.find(
+          (candidate) => candidate.id === request.workflowId,
+        ),
+        currentNode: execution
+          ? nodeById(execution.workflowSnapshot, execution.currentNodeId)
+          : undefined,
+        submitter: requestSubmitter(state, requestId),
+        history: execution
+          ? state.historyEvents
+              .filter((event) => event.executionId === execution.id)
+              .sort((a, b) => a.seq - b.seq)
+          : [],
+      }
+    },
+  }
+}

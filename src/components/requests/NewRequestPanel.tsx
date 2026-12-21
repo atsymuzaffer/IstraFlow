@@ -1,0 +1,384 @@
+import { useMemo, useState, type ChangeEvent } from 'react'
+import { AlertTriangle, Check, Plus } from 'lucide-react'
+import type { FormField, FormValues, Persona, Workflow } from '../../domain/types'
+import { formFieldsOf } from '../../domain/engine'
+import { workflowService } from '../../domain/client'
+import type { ValidationIssue } from '../../domain/service'
+import { formatTryDetail } from '../../lib/format'
+import { requestTitle, requestTotal } from '../../lib/requests'
+import { nodeDisplayLabel } from '../../lib/workflowNodes'
+import { Button } from '../ui/Button'
+import { StatusBadge } from './StatusBadge'
+import { inputClass, NUMBER_INPUT_CLASS, textareaClass } from '../ui/controls'
+
+type Step = 'pick' | 'form' | 'success'
+
+interface NewRequestPanelProps {
+  workflows: Workflow[]
+  actor: Persona | undefined
+  onCancel: () => void
+  onCreated: (requestId: string) => void
+}
+
+function FieldControl({
+  field,
+  value,
+  error,
+  computedValue,
+  onChange,
+}: {
+  field: FormField
+  value: string
+  error?: string
+  /** Live-derived value for computed fields (read-only display). */
+  computedValue?: number | null
+  onChange: (value: string) => void
+}) {
+  const id = `field-${field.key}`
+  const errorId = `${id}-error`
+  const shared = {
+    id,
+    value,
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      onChange(e.target.value),
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? errorId : undefined,
+    'aria-required': field.required ? true : undefined,
+    className: `${field.type === 'textarea' ? textareaClass(!!error) : `${inputClass(!!error)} ${field.type === 'number' ? NUMBER_INPUT_CLASS : ''}`}`,
+  }
+
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="mb-1.5 block text-xs font-medium text-(--fg-2)"
+      >
+        {field.label}
+        {field.required && <span className="text-(--fg-3)"> *</span>}
+      </label>
+      {field.computed ? (
+        <input
+          id={id}
+          type="text"
+          readOnly
+          aria-readonly="true"
+          placeholder="Otomatik hesaplanır"
+          value={computedValue != null ? formatTryDetail(computedValue) : ''}
+          className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
+        />
+      ) : field.type === 'textarea' ? (
+        <textarea {...shared} />
+      ) : (
+        <input
+          {...shared}
+          type={field.type === 'number' ? 'number' : 'text'}
+          step={field.type === 'number' ? 'any' : undefined}
+          min={field.type === 'number' ? 0 : undefined}
+        />
+      )}
+      {error && !field.computed && (
+        <p id={errorId} className="mt-1 text-xs text-(--rejected)">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function WorkflowValidationNotice({
+  issues,
+  workflow,
+  blocking,
+}: {
+  issues: ValidationIssue[]
+  workflow: Workflow
+  blocking: boolean
+}) {
+  const nodesById = new Map(workflow.nodes.map((node) => [node.id, node]))
+  return (
+    <div
+      role={blocking ? 'alert' : 'status'}
+      className={`workflow-submit-validation ${blocking ? 'is-blocking' : 'is-warning'}`}
+    >
+      <div className="workflow-submit-validation-heading">
+        <AlertTriangle size={14} strokeWidth={2} aria-hidden="true" />
+        <p>
+          {blocking
+            ? 'Akış geçersiz; talep oluşturulmadı.'
+            : 'Akışta yürütme riski oluşturabilecek uyarılar var.'}
+        </p>
+      </div>
+      <ul>
+        {issues.map((issue, index) => {
+          const node = issue.nodeId ? nodesById.get(issue.nodeId) : undefined
+          return (
+            <li key={`${issue.nodeId ?? 'workflow'}-${index}`} className="workflow-submit-validation-issue">
+              {node && <span className="workflow-submit-validation-node">{nodeDisplayLabel(node)}:</span>}
+              {issue.message}
+            </li>
+          )
+        })}
+      </ul>
+      {blocking && (
+        <p className="workflow-submit-validation-guidance">
+          Akış Tasarımı görünümündeki doğrulama panelinden etkilenen düğümlere gidebilirsiniz.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * "Yeni Talep" creation flow — dedicated panel state (DESIGN.md §9), not a
+ * modal: workflow pick → form generated from Form node fields → validated
+ * submit → success feedback. All mutations go through the service layer.
+ */
+export function NewRequestPanel({
+  workflows,
+  actor,
+  onCancel,
+  onCreated,
+}: NewRequestPanelProps) {
+  const [step, setStep] = useState<Step>('pick')
+  const [workflowId, setWorkflowId] = useState<string | null>(
+    workflows[0]?.id ?? null,
+  )
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [createdId, setCreatedId] = useState<string | null>(null)
+
+  const workflow = useMemo(
+    () => workflows.find((w) => w.id === workflowId) ?? workflows[0],
+    [workflows, workflowId],
+  )
+  const fields = useMemo(
+    () => (workflow ? formFieldsOf(workflow) : []),
+    [workflow],
+  )
+  const workflowIssues = useMemo(
+    () => (workflow ? workflowService.validateWorkflow(workflow) : []),
+    [workflow],
+  )
+  const blockingWorkflowIssues = useMemo(
+    () => workflowIssues.filter((issue) => issue.severity === 'error'),
+    [workflowIssues],
+  )
+  const warningWorkflowIssues = useMemo(
+    () => workflowIssues.filter((issue) => issue.severity === 'warning'),
+    [workflowIssues],
+  )
+
+  function validate(): Record<string, string> {
+    return workflow ? workflowService.validateRequestFormValues(workflow.id, values) : {}
+  }
+
+  function handleSubmit() {
+    const found = validate()
+    setErrors(found)
+    setSubmitError(null)
+    if (Object.keys(found).length > 0 || !workflow) return
+    if (!actor) {
+      setSubmitError('Oturum açılmadığı için talep oluşturulamadı.')
+      return
+    }
+    if (blockingWorkflowIssues.length > 0) return
+
+    const formData: FormValues = {}
+    for (const field of fields) {
+      if (field.computed) continue // engine derives it — never client-supplied
+      const raw = (values[field.key] ?? '').trim()
+      if (raw === '') continue
+      formData[field.key] =
+        field.type === 'number' ? Number(raw) : raw
+    }
+
+    try {
+      const request = workflowService.submitRequest({
+        workflowId: workflow.id,
+        formData,
+        actor,
+      })
+      setCreatedId(request.id)
+      setStep('success')
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error ? error.message : 'Talep oluşturulamadı.',
+      )
+    }
+  }
+
+  if (step === 'success' && createdId) {
+    const request = workflowService
+      .getState()
+      .requests.find((r) => r.id === createdId)
+    const total = request ? requestTotal(request) : null
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+        <div className="flex size-11 items-center justify-center rounded-full bg-[rgba(16,185,129,0.12)] text-(--approved)">
+          <Check size={22} strokeWidth={1.5} aria-hidden="true" />
+        </div>
+        <div>
+          <p className="text-base font-semibold text-(--fg-1)">
+            Talebiniz oluşturuldu
+          </p>
+          <p className="mt-1 flex items-baseline justify-center gap-2 text-[13px] text-(--fg-2)">
+            <span>{request ? requestTitle(request) : ''}</span>
+            {total !== null && (
+              <span className="font-medium text-(--fg-1) tabular-nums">
+                {formatTryDetail(total)}
+              </span>
+            )}
+          </p>
+        </div>
+        {request && <StatusBadge status={request.status} />}
+        <Button
+          variant="primary"
+          className="mt-2"
+          onClick={() => onCreated(createdId)}
+        >
+          Talep listesine dön
+        </Button>
+      </div>
+    )
+  }
+
+  if (step === 'pick') {
+    return (
+      <div className="flex flex-col gap-4 px-6 py-6">
+        <div>
+          <h2 className="text-base font-semibold text-(--fg-1)">Yeni talep</h2>
+          <p className="mt-1 text-[13px] text-(--fg-2)">
+            Talebinize uygun iş akışını seçin.
+          </p>
+        </div>
+        <div role="radiogroup" aria-label="İş akışı" className="flex flex-col gap-2">
+          {workflows.map((w) => {
+            const selected = w.id === (workflow?.id ?? null)
+            return (
+              <button
+                key={w.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => setWorkflowId(w.id)}
+                className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors ${
+                  selected
+                    ? 'border-(--accent) bg-[rgba(99,102,241,0.12)]'
+                    : 'border-(--border) bg-(--surface) hover:border-(--fg-4)'
+                }`}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-semibold text-(--fg-1)">
+                    {w.name}
+                  </span>
+                  {w.description && (
+                    <span className="mt-0.5 block text-xs leading-5 text-(--fg-2)">
+                      {w.description}
+                    </span>
+                  )}
+                  <span className="mt-1.5 flex gap-3 text-[11px] text-(--fg-2)">
+                    <span>{w.nodes.length} düğüm</span>
+                    <span>{w.edges.length} bağlantı</span>
+                  </span>
+                </span>
+                {selected && (
+                  <Check
+                    size={16}
+                    strokeWidth={1.5}
+                    className="mt-0.5 flex-none text-(--accent)"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            )
+          })}
+        </div>
+        <div className="flex items-center justify-end gap-2">
+          <Button variant="ghost" onClick={onCancel}>
+            Vazgeç
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!workflow}
+            onClick={() => setStep('form')}
+          >
+            Devam et
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4 px-6 py-6">
+      <div>
+        <h2 className="text-base font-semibold text-(--fg-1)">
+          {workflow?.name ?? 'Yeni talep'}
+        </h2>
+        <p className="mt-1 text-[13px] text-(--fg-2)">
+          Formu doldurun, talebiniz onay akışına gönderilsin.
+        </p>
+      </div>
+
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          handleSubmit()
+        }}
+      >
+        {workflow && blockingWorkflowIssues.length > 0 && (
+          <WorkflowValidationNotice
+            issues={blockingWorkflowIssues}
+            workflow={workflow}
+            blocking
+          />
+        )}
+        {workflow && blockingWorkflowIssues.length === 0 && warningWorkflowIssues.length > 0 && (
+          <WorkflowValidationNotice
+            issues={warningWorkflowIssues}
+            workflow={workflow}
+            blocking={false}
+          />
+        )}
+        {fields.map((field) => (
+          <FieldControl
+            key={field.key}
+            field={field}
+            value={values[field.key] ?? ''}
+            error={errors[field.key]}
+            computedValue={
+              field.computed && workflow
+                ? workflowService.previewComputedFormField(workflow.id, field.key, values)
+                : undefined
+            }
+            onChange={(v) =>
+              setValues((prev) => ({ ...prev, [field.key]: v }))
+            }
+          />
+        ))}
+
+        {submitError && (
+          <p role="alert" className="text-[13px] text-(--rejected)">
+            {submitError}
+          </p>
+        )}
+
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <Button variant="ghost" onClick={onCancel}>
+            Vazgeç
+          </Button>
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={blockingWorkflowIssues.length > 0}
+          >
+            <Plus size={14} aria-hidden="true" />
+            Talebi Oluştur
+          </Button>
+        </div>
+      </form>
+    </div>
+  )
+}

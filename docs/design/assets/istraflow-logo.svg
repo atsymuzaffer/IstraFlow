@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 32" fill="none">
+  <g transform="translate(1.5 4)" stroke="#6366F1" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 15.5 C8.5 9.8 10.2 9.6 12 11.6 C13.8 13.6 15.5 13.4 19 8.8" fill="none"/>
+    <circle cx="5" cy="15.5" r="2.9" fill="#6366F1" stroke="none"/>
+    <circle cx="12" cy="11.6" r="2.9" fill="#6366F1" stroke="none"/>
+    <circle cx="19" cy="8.8" r="2.9" fill="#6366F1" stroke="none"/>
+  </g>
+  <text x="31" y="22.5" font-family="Geist Sans, Inter, system-ui, -apple-system, sans-serif" font-size="18" font-weight="600" letter-spacing="-0.3" fill="#FAFAFA">Istra<tspan fill="#6366F1">Flow</tspan></text>
+</svg>

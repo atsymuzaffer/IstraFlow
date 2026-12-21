@@ -1,0 +1,230 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, ClipboardList, Plus } from 'lucide-react'
+import { EmptyState } from '../components/ui/EmptyState'
+import { Button } from '../components/ui/Button'
+import { ViewHeader } from '../components/shell/ViewHeader'
+import { RequestRow } from '../components/requests/RequestRow'
+import { NewRequestPanel } from '../components/requests/NewRequestPanel'
+import { RequestDetail } from '../components/requests/RequestDetail'
+import { workflowService } from '../domain/client'
+import { useDomainState } from '../state/useDomainState'
+import { useSelectedPersona } from '../state/useSelectedPersona'
+import { useUiStore } from '../state/uiStore'
+import { requestStatusLabel } from '../lib/trLabels'
+import type { RequestStatus } from '../domain/types'
+
+type StatusFilter = 'all' | RequestStatus
+
+const STATUS_FILTERS: RequestStatus[] = ['in-progress', 'approved', 'rejected', 'failed']
+const FILTERS: { id: StatusFilter; label: string }[] = [
+  { id: 'all', label: 'Tümü' },
+  ...STATUS_FILTERS.map((id) => ({ id: id as StatusFilter, label: requestStatusLabel(id) })),
+]
+
+/**
+ * Requests view — master–detail per DESIGN.md §9: 320px list column
+ * (--bg-sidebar) + detail pane. "Yeni Talep" opens the creation flow as a
+ * dedicated panel state (not a modal). The detail pane renders the service
+ * read model exposed by the service; no workflow rules live in this view.
+ */
+export function RequestsView() {
+  const state = useDomainState()
+  const { requests, workflows } = state
+  const { persona } = useSelectedPersona()
+  const [mode, setMode] = useState<'browse' | 'new'>('browse')
+  const [filter, setFilter] = useState<StatusFilter>('all')
+  const selectedRequestId = useUiStore((s) => s.selectedRequestId)
+  const setSelectedRequestId = useUiStore((s) => s.setSelectedRequestId)
+  const syncSelectedRequestId = useUiStore((s) => s.syncSelectedRequestId)
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(() => selectedRequestId !== null)
+
+  const sorted = useMemo(
+    () => [...requests].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [requests],
+  )
+  const filtered = useMemo(
+    () => (filter === 'all' ? sorted : sorted.filter((r) => r.status === filter)),
+    [sorted, filter],
+  )
+  // An explicit selection survives status filtering: when it is filtered out
+  // the first visible row is only a display fallback and must not overwrite
+  // the store, so clearing the filter restores the user's original selection.
+  const explicitSelectionExists =
+    selectedRequestId !== null && sorted.some((r) => r.id === selectedRequestId)
+  const selected = filtered.find((r) => r.id === selectedRequestId) ?? filtered[0] ?? null
+  const selectedDetail = selected
+    ? workflowService.getRequestDetail(selected.id)
+    : undefined
+  const filterEmpty = filtered.length === 0 && requests.length > 0
+  const showMobileDetail = mode === 'new' || mobileDetailOpen || requests.length === 0
+  const workflowName = (id: string) =>
+    workflows.find((w) => w.id === id)?.name
+
+  const workflow = workflows[0]
+
+  useEffect(() => {
+    if (explicitSelectionExists) return
+    if (selected && selected.id !== selectedRequestId) {
+      syncSelectedRequestId(selected.id)
+    }
+  }, [selected, selectedRequestId, explicitSelectionExists, syncSelectedRequestId])
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ViewHeader
+        title="Talepler"
+        meta={
+          <span className="flex items-center gap-3 text-xs text-(--fg-2)">
+            {workflow && <span>{workflow.name}</span>}
+            <span>{requests.length} talep</span>
+          </span>
+        }
+        actions={
+          mode === 'browse' ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setMode('new')
+                setMobileDetailOpen(true)
+              }}
+            >
+              <Plus size={14} aria-hidden="true" />
+              Yeni Talep
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <div className="flex min-h-0 flex-1 max-[1023px]:flex-col">
+        {/* List column — 320px, --bg-sidebar (DESIGN.md §9). */}
+        <div
+          role="region"
+          aria-label="Talep listesi"
+          className={`flex w-[320px] flex-none flex-col border-r border-(--border) bg-(--bg-sidebar) max-[1279px]:w-[280px] max-[1023px]:w-full max-[1023px]:border-r-0 ${
+            showMobileDetail ? 'max-[1023px]:hidden' : ''
+          }`}
+        >
+          <div className="px-4 pt-3.5 pb-2.5">
+            <h2 className="text-[13px] font-semibold text-(--fg-1)">
+              Son talepler
+            </h2>
+          </div>
+          <div className="flex flex-wrap gap-1.5 px-4 pb-3" role="group" aria-label="Durum filtresi">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={filter === f.id}
+                onClick={() => setFilter(f.id)}
+                className={`inline-flex min-h-8 items-center rounded-sm border px-2 py-1 text-[11px] font-medium transition-colors ${
+                  filter === f.id
+                    ? 'border-(--fg-4) bg-(--surface) text-(--fg-1)'
+                    : 'border-(--border) bg-(--surface) text-(--fg-2) hover:text-(--fg-1)'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-1 flex-col gap-1.5 overflow-auto px-2 pb-3">
+            {filtered.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-(--fg-2)">
+                {requests.length === 0
+                  ? 'Henüz talep yok.'
+                  : 'Bu filtrede talep yok.'}
+              </p>
+            ) : (
+              filtered.map((request) => (
+                <RequestRow
+                  key={request.id}
+                  request={request}
+                  workflowName={workflowName(request.workflowId)}
+                  selected={mode === 'browse' && selected?.id === request.id}
+                  onSelect={() => {
+                    setSelectedRequestId(request.id)
+                    setMode('browse')
+                    setMobileDetailOpen(true)
+                  }}
+                />
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Detail pane — creation panel state or the request detail read model. */}
+        <div
+          role="region"
+          aria-label="Talep ayrıntısı"
+          className={`flex min-w-0 flex-1 flex-col ${
+            showMobileDetail ? '' : 'max-[1023px]:hidden'
+          }`}
+        >
+          {mode === 'browse' && mobileDetailOpen && selectedDetail && (
+            <div className="hidden flex-none items-center border-b border-(--border) px-2 py-1.5 max-[1023px]:flex">
+              <Button variant="ghost" size="sm" onClick={() => setMobileDetailOpen(false)}>
+                <ArrowLeft size={14} aria-hidden="true" />
+                Taleplere dön
+              </Button>
+            </div>
+          )}
+          <div className="min-h-0 flex-1 overflow-auto">
+            {mode === 'new' ? (
+              workflows.length === 0 ? (
+                <EmptyState icon={ClipboardList}>
+                  Başlatılabilecek iş akışı yok.
+                </EmptyState>
+              ) : (
+                <NewRequestPanel
+                  workflows={workflows}
+                  actor={persona}
+                  onCancel={() => {
+                    setMode('browse')
+                    setMobileDetailOpen(false)
+                  }}
+                  onCreated={(id) => {
+                    setSelectedRequestId(id)
+                    setMode('browse')
+                    setMobileDetailOpen(true)
+                  }}
+                />
+              )
+            ) : selectedDetail ? (
+              <RequestDetail detail={selectedDetail} personas={state.personas} />
+            ) : filterEmpty ? (
+              <EmptyState
+                icon={ClipboardList}
+                action={
+                  <Button variant="secondary" size="sm" onClick={() => setFilter('all')}>
+                    Filtreyi temizle
+                  </Button>
+                }
+              >
+                Bu filtrede talep yok; tüm talepler için filtreyi temizleyin.
+              </EmptyState>
+            ) : (
+              <EmptyState
+                icon={ClipboardList}
+                action={
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setMode('new')
+                      setMobileDetailOpen(true)
+                    }}
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                    Yeni Talep
+                  </Button>
+                }
+              >
+                Henüz talep yok; ilk talebinizi Yeni Talep ile oluşturun.
+              </EmptyState>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

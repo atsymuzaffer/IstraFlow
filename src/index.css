@@ -1,0 +1,841 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    "Geist Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Radius scale — DESIGN.md §5 values mapped onto Tailwind utilities. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-node: 10px;
+  --radius-full: 999px;
+
+  /* Elevation — DESIGN.md §6. */
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-float:
+    0 8px 24px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.4);
+  --shadow-ctrl: 0 4px 16px rgb(0 0 0 / 0.5);
+}
+
+/* DESIGN.md §2 — the whole color vocabulary lives here as CSS variables. */
+:root {
+  --bg: #09090b;
+  --bg-sidebar: #101012;
+  --surface: #18181b;
+  --border: #27272a;
+  --border-hover: #4b4b55;
+  --accent: #6366f1;
+
+  --fg-1: #fafafa;
+  --fg-2: #a1a1aa;
+  --fg-3: #71717a;
+  --fg-4: #52525b;
+
+  --pending: #f59e0b;
+  --approved: #10b981;
+  --rejected: #f43f5e;
+  --running: #6366f1;
+
+  /* Workflow node accents — DESIGN.md §2 (brief-fixed values). */
+  --node-start: #10b981;
+  --node-form: #3b82f6;
+  --node-condition: #f59e0b;
+  --node-approval: #8b5cf6;
+  --node-end: #f43f5e;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--fg-1);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+
+  /* Visible accent focus ring on every interactive element (DESIGN.md §12). */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+@utility bg-dotgrid {
+  background-color: var(--bg);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--border) 55%, transparent) 1px,
+    transparent 1.2px
+  );
+  background-size: 24px 24px;
+}
+
+@utility shadow-accent-ring {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Input focus: 1.5px accent ring with 1px offset (DESIGN.md §11). */
+@utility input-focus-ring {
+  box-shadow: 0 0 0 1px var(--bg), 0 0 0 2.5px var(--accent);
+}
+
+@utility input-focus-ring-error {
+  box-shadow: 0 0 0 1px var(--bg), 0 0 0 2.5px var(--rejected);
+}
+
+/* Toast feedback: 200ms fade + 4px rise (DESIGN.md §8), reduced-motion safe. */
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@layer components {
+  .toast-enter {
+    animation: toast-enter 200ms ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter {
+    animation: none;
+  }
+}
+
+/* Workflow designer — DESIGN.md §10 node anatomy, palette, edges and controls. */
+.workflow-node-accent-start {
+  --node-accent: var(--node-start);
+}
+.workflow-node-accent-form {
+  --node-accent: var(--node-form);
+}
+.workflow-node-accent-condition {
+  --node-accent: var(--node-condition);
+}
+.workflow-node-accent-approval {
+  --node-accent: var(--node-approval);
+}
+.workflow-node-accent-end {
+  --node-accent: var(--node-end);
+}
+
+.workflow-react-flow {
+  background: var(--bg);
+}
+
+.workflow-react-flow .react-flow__pane {
+  cursor: grab;
+}
+
+.workflow-react-flow .react-flow__pane.dragging {
+  cursor: grabbing;
+}
+
+.workflow-react-flow .react-flow__node {
+  cursor: grab;
+}
+
+.workflow-react-flow .react-flow__node.dragging {
+  cursor: grabbing;
+}
+
+.workflow-react-flow .react-flow__node:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: var(--radius-node);
+}
+
+.workflow-node-card,
+.workflow-node-condition,
+.workflow-node-pill {
+  color: var(--fg-1);
+  box-sizing: border-box;
+}
+
+.workflow-node-card {
+  position: relative;
+  width: 216px;
+  min-height: 76px;
+  padding: 9px 12px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-node);
+}
+
+.workflow-node-card:hover {
+  border-color: var(--border-hover);
+}
+
+.workflow-node-card.is-selected,
+.workflow-node-pill.is-selected {
+  border-width: 1.5px;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.workflow-node-card.is-invalid,
+.workflow-node-pill.is-invalid {
+  border-color: var(--rejected);
+}
+
+.workflow-node-card.is-warning,
+.workflow-node-pill.is-warning {
+  border-color: var(--pending);
+}
+
+.workflow-node-invalid-icon {
+  flex: none;
+  margin-left: auto;
+  color: var(--rejected);
+}
+
+.workflow-node-pill .workflow-node-invalid-icon {
+  margin-left: 2px;
+}
+
+.workflow-node-card.is-warning .workflow-node-invalid-icon,
+.workflow-node-pill.is-warning .workflow-node-invalid-icon,
+.workflow-node-condition.is-warning .workflow-node-invalid-icon {
+  color: var(--pending);
+}
+
+.workflow-node-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 5px;
+}
+
+.workflow-node-chip {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--node-accent);
+  background: color-mix(in srgb, var(--node-accent) 12%, transparent);
+  border-radius: var(--radius-sm);
+}
+
+.workflow-node-type {
+  overflow: hidden;
+  color: var(--node-accent);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workflow-node-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workflow-node-summary {
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--fg-2);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workflow-node-pill {
+  position: relative;
+  display: flex;
+  width: auto;
+  min-width: 120px;
+  height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+}
+
+.workflow-node-pill:hover {
+  border-color: var(--border-hover);
+}
+
+.workflow-node-pill-chip {
+  display: flex;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--node-accent);
+  background: color-mix(in srgb, var(--node-accent) 12%, transparent);
+  border-radius: 50%;
+}
+
+.workflow-node-pill-title {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workflow-node-condition {
+  position: relative;
+  width: 216px;
+  height: 86px;
+}
+
+.workflow-node-condition-frame {
+  position: absolute;
+  inset: 0;
+  background: var(--border);
+  clip-path: polygon(0 0, 206px 0, 216px 10px, 216px 76px, 10px 86px, 0 76px);
+}
+
+.workflow-node-condition-body {
+  position: absolute;
+  inset: 1px;
+  padding: 9px 12px 10px;
+  background: var(--surface);
+  clip-path: polygon(0 0, 205px 0, 214px 9px, 214px 75px, 9px 84px, 0 75px);
+}
+
+.workflow-node-condition:hover .workflow-node-condition-frame {
+  background: var(--border-hover);
+}
+
+.workflow-node-condition.is-selected {
+  filter: drop-shadow(
+    0 0 5px color-mix(in srgb, var(--accent) 40%, transparent)
+  );
+}
+
+.workflow-node-condition.is-selected .workflow-node-condition-frame {
+  background: var(--accent);
+}
+
+.workflow-node-condition.is-invalid .workflow-node-condition-frame {
+  background: var(--rejected);
+}
+
+.workflow-node-condition.is-warning .workflow-node-condition-frame {
+  background: var(--pending);
+}
+
+.workflow-react-flow .react-flow__handle.workflow-handle {
+  width: 8px;
+  min-width: 8px;
+  height: 8px;
+  min-height: 8px;
+  pointer-events: all;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+}
+
+.workflow-react-flow .react-flow__handle-left.workflow-handle:hover,
+.workflow-react-flow .react-flow__handle-left.workflow-handle.connectingto {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  transform: translate(-50%, -50%) scale(1.5);
+}
+
+.workflow-react-flow .react-flow__handle-right.workflow-handle:hover,
+.workflow-react-flow .react-flow__handle-right.workflow-handle.connectingto {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  transform: translate(50%, -50%) scale(1.5);
+}
+
+.workflow-edge-label {
+  position: absolute;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  pointer-events: none;
+  color: var(--fg-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.workflow-edge-label-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--node-condition);
+  border-radius: 50%;
+}
+
+.workflow-node-rail {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-ctrl);
+}
+
+.workflow-palette-button {
+  position: relative;
+  display: flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+}
+
+.workflow-palette-button:hover,
+.workflow-palette-button:focus-visible {
+  color: var(--fg-1);
+  background: var(--bg);
+}
+
+.workflow-palette-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  background: var(--node-accent);
+  border-radius: 50%;
+}
+
+.workflow-palette-tooltip {
+  position: absolute;
+  top: 50%;
+  left: 44px;
+  z-index: 40;
+  padding: 3px 8px;
+  pointer-events: none;
+  color: var(--fg-2);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease-out;
+}
+
+.workflow-palette-button:hover .workflow-palette-tooltip,
+.workflow-palette-button:focus-visible .workflow-palette-tooltip {
+  opacity: 1;
+}
+
+.workflow-canvas-controls {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-ctrl);
+}
+
+.workflow-canvas-controls button {
+  display: flex;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.workflow-canvas-controls button:hover,
+.workflow-canvas-controls button:focus-visible {
+  color: var(--fg-1);
+  background: var(--bg);
+}
+
+.workflow-canvas-control-separator {
+  height: 1px;
+  background: var(--border);
+}
+
+.workflow-canvas-zoom {
+  display: flex;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.workflow-validation-panel {
+  position: absolute;
+  bottom: 12px;
+  left: 56px;
+  z-index: 30;
+  display: flex;
+  width: 320px;
+  max-height: 280px;
+  overflow: hidden;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-ctrl);
+}
+
+.workflow-validation-panel.is-valid {
+  width: auto;
+  min-width: 232px;
+}
+
+.workflow-validation-header {
+  display: flex;
+  min-height: 36px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.workflow-validation-icon {
+  flex: none;
+  color: var(--pending);
+}
+
+.workflow-validation-panel.is-valid .workflow-validation-icon {
+  color: var(--approved);
+}
+
+.workflow-validation-panel.has-errors .workflow-validation-icon,
+.workflow-validation-panel.has-errors .workflow-validation-count {
+  color: var(--rejected);
+}
+
+.workflow-validation-panel.has-warnings .workflow-validation-icon,
+.workflow-validation-panel.has-warnings .workflow-validation-count {
+  color: var(--pending);
+}
+
+.workflow-validation-title {
+  flex: none;
+  margin: 0;
+  color: var(--fg-1);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.workflow-validation-valid,
+.workflow-validation-count {
+  margin-left: auto;
+  color: var(--fg-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.workflow-validation-valid {
+  color: var(--fg-2);
+}
+
+.workflow-validation-list {
+  display: flex;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px 8px;
+  overflow: auto;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+}
+
+.workflow-validation-issue button,
+.workflow-validation-static {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  color: var(--fg-2);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+}
+
+.workflow-validation-issue button {
+  cursor: pointer;
+}
+
+.workflow-validation-issue button:hover {
+  background: var(--bg);
+}
+
+.workflow-validation-issue-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workflow-validation-issue-meta {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.workflow-validation-severity {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.workflow-validation-node {
+  overflow: hidden;
+  color: var(--fg-1);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workflow-validation-message {
+  color: var(--fg-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.workflow-validation-issue.is-error .workflow-validation-node,
+.workflow-validation-issue.is-error .workflow-validation-severity {
+  color: var(--rejected);
+}
+
+.workflow-validation-issue.is-warning .workflow-validation-node,
+.workflow-validation-issue.is-warning .workflow-validation-severity {
+  color: var(--pending);
+}
+
+.workflow-react-flow .react-flow__minimap.workflow-minimap {
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-ctrl);
+}
+
+.workflow-react-flow .react-flow__minimap.workflow-minimap svg {
+  display: block;
+}
+
+.workflow-designer-canvas {
+  --workflow-minimap-bottom: 20px;
+}
+
+@media (max-width: 639px) {
+  .workflow-designer-canvas {
+    --workflow-minimap-bottom: 68px;
+  }
+}
+
+@keyframes panel-enter {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.panel-enter {
+  animation: panel-enter 160ms ease-out;
+}
+
+@media (max-width: 1023px) {
+  .workflow-node-inspector {
+    width: 100%;
+    border-left: 0;
+  }
+
+  .workflow-node-rail {
+    top: auto;
+    bottom: 12px;
+    left: 50%;
+    flex-direction: row;
+    transform: translateX(-50%);
+  }
+
+  .workflow-palette-tooltip {
+    top: auto;
+    bottom: 44px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .workflow-validation-panel {
+    top: 12px;
+    bottom: auto;
+    left: 12px;
+    width: min(320px, calc(100% - 24px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-enter {
+    animation: none;
+  }
+
+  .workflow-palette-tooltip {
+    transition: none;
+  }
+}
+
+.workflow-react-flow .react-flow__attribution {
+  color: var(--fg-4);
+  background: color-mix(in srgb, var(--bg-sidebar) 88%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm) 0 0 0;
+}
+
+.workflow-react-flow .react-flow__attribution a {
+  color: var(--fg-3);
+}
+
+.workflow-palette-button svg {
+  color: var(--node-accent);
+}
+
+.persistence-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rejected) 42%, var(--border));
+  background: color-mix(in srgb, var(--rejected) 12%, var(--surface));
+  color: var(--fg-1);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.persistence-alert svg {
+  flex: none;
+  color: var(--rejected);
+}
+
+.workflow-submit-validation {
+  padding: 12px;
+  background: color-mix(in srgb, var(--rejected) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--rejected) 42%, var(--border));
+  border-radius: var(--radius-lg);
+}
+
+.workflow-submit-validation.is-warning {
+  background: color-mix(in srgb, var(--rejected) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--pending) 42%, var(--border));
+}
+
+.workflow-submit-validation-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--rejected);
+}
+
+.workflow-submit-validation.is-warning .workflow-submit-validation-heading {
+  color: var(--pending);
+}
+
+.workflow-submit-validation-heading svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.workflow-submit-validation-heading p {
+  margin: 0;
+  color: var(--fg-1);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.workflow-submit-validation ul {
+  display: flex;
+  margin: 8px 0 0;
+  padding: 0 0 0 22px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.workflow-submit-validation-issue {
+  color: var(--fg-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.workflow-submit-validation-node {
+  margin-right: 4px;
+  color: var(--fg-1);
+  font-weight: 600;
+}
+
+.workflow-submit-validation-guidance {
+  margin: 8px 0 0;
+  padding-left: 22px;
+  color: var(--fg-2);
+  font-size: 12px;
+  line-height: 16px;
+}

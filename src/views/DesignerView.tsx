@@ -1,0 +1,413 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Background,
+  BackgroundVariant,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  useEdgesState,
+  useNodesState,
+  useReactFlow,
+  type EdgeTypes,
+  type NodeTypes,
+  type OnConnect,
+  type OnEdgesChange,
+  type OnNodesChange,
+} from '@xyflow/react'
+import { Workflow as WorkflowIcon } from 'lucide-react'
+import { Button } from '../components/ui/Button'
+import { EmptyState } from '../components/ui/EmptyState'
+import { Toast } from '../components/ui/Toast'
+import { ViewHeader } from '../components/shell/ViewHeader'
+import { CanvasControls } from '../components/designer/CanvasControls'
+import { FIT_VIEW_OPTIONS } from '../components/designer/fitViewOptions'
+import { IstraEdge } from '../components/designer/IstraEdge'
+import { IstraNode } from '../components/designer/IstraNode'
+import { NodeConfigPanel } from '../components/designer/NodeConfigPanel'
+import { NodePalette } from '../components/designer/NodePalette'
+import { ValidationPanel } from '../components/designer/ValidationPanel'
+import {
+  branchKeyForSourceHandle,
+  withEdgeMarkerColor,
+  workflowToFlowEdges,
+  workflowToFlowNodes,
+} from '../components/designer/flowMapping'
+import type { IstraFlowEdge, IstraFlowNode } from '../components/designer/flowTypes'
+import { workflowService } from '../domain/client'
+import type { NodeType, Role, Workflow } from '../domain/types'
+import { errorMessage } from '../lib/errors'
+import { nodeTypeShortLabel } from '../lib/workflowNodes'
+import { useDomainState, usePersistenceDegraded } from '../state/useDomainState'
+import { useUiStore } from '../state/uiStore'
+
+const nodeTypes: NodeTypes = {
+  start: IstraNode,
+  form: IstraNode,
+  condition: IstraNode,
+  approval: IstraNode,
+  end: IstraNode,
+}
+
+const edgeTypes: EdgeTypes = {
+  istra: IstraEdge,
+}
+
+const MINIMAP_NODE_COLORS: Record<NodeType, { fill: string; stroke: string }> = {
+  start: {
+    fill: 'color-mix(in srgb, var(--node-start) 34%, var(--surface))',
+    stroke: 'var(--node-start)',
+  },
+  form: {
+    fill: 'color-mix(in srgb, var(--node-form) 34%, var(--surface))',
+    stroke: 'var(--node-form)',
+  },
+  condition: {
+    fill: 'color-mix(in srgb, var(--node-condition) 34%, var(--surface))',
+    stroke: 'var(--node-condition)',
+  },
+  approval: {
+    fill: 'color-mix(in srgb, var(--node-approval) 34%, var(--surface))',
+    stroke: 'var(--node-approval)',
+  },
+  end: {
+    fill: 'color-mix(in srgb, var(--node-end) 34%, var(--surface))',
+    stroke: 'var(--node-end)',
+  },
+}
+
+type ToastState = { kind: 'success' | 'error'; message: string } | null
+
+function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[] }) {
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const [toast, setToast] = useState<ToastState>(null)
+  const validationIssues = useMemo(
+    () => workflowService.validateWorkflow(workflow),
+    [workflow],
+  )
+  const validationSeverityByNode = useMemo(() => {
+    const severityByNode = new Map<string, 'error' | 'warning'>()
+    for (const issue of validationIssues) {
+      if (!issue.nodeId) continue
+      if (issue.severity === 'error' || severityByNode.get(issue.nodeId) !== 'error') {
+        severityByNode.set(issue.nodeId, issue.severity)
+      }
+    }
+    return severityByNode
+  }, [validationIssues])
+  const [nodes, setNodes, applyNodeChanges] = useNodesState<IstraFlowNode>(
+    workflowToFlowNodes(workflow, [], validationSeverityByNode),
+  )
+  const [edges, setEdges] = useEdgesState<IstraFlowEdge>(workflowToFlowEdges(workflow))
+  const { screenToFlowPosition, setCenter } = useReactFlow()
+  const selectedDesignerNodeId = useUiStore((state) => state.selectedDesignerNodeId)
+  const setSelectedDesignerNodeId = useUiStore((state) => state.setSelectedDesignerNodeId)
+
+  const syncCanvasToWorkflow = useCallback(() => {
+    setNodes((current) => workflowToFlowNodes(workflow, current, validationSeverityByNode))
+    setEdges((current) => workflowToFlowEdges(workflow, current))
+  }, [workflow, validationSeverityByNode, setNodes, setEdges])
+
+  useEffect(() => {
+    syncCanvasToWorkflow()
+  }, [syncCanvasToWorkflow])
+
+  useEffect(() => {
+    if (!toast) return
+    const timeout = window.setTimeout(() => setToast(null), 4000)
+    return () => window.clearTimeout(timeout)
+  }, [toast])
+
+  useEffect(() => {
+    const reactFlowSelectedNodeId = nodes.find((node) => node.selected)?.id ?? null
+    if (reactFlowSelectedNodeId !== selectedDesignerNodeId) {
+      setSelectedDesignerNodeId(reactFlowSelectedNodeId)
+    }
+  }, [nodes, selectedDesignerNodeId, setSelectedDesignerNodeId])
+
+  const runGraphMutation = useCallback(
+    (mutate: () => void) => {
+      try {
+        mutate()
+      } catch (error) {
+        syncCanvasToWorkflow()
+        setToast({ kind: 'error', message: errorMessage(error, 'İşlem tamamlanamadı.') })
+      }
+    },
+    [syncCanvasToWorkflow],
+  )
+
+  const handleNodesChange: OnNodesChange<IstraFlowNode> = useCallback(
+    (changes) => {
+      applyNodeChanges(changes)
+
+      for (const change of changes.getByType('position')) {
+        if (!change.dragging && change.position) {
+          const position = { x: change.position.x, y: change.position.y }
+          runGraphMutation(() =>
+            workflowService.moveWorkflowNode({
+              workflowId: workflow.id,
+              nodeId: change.id,
+              position,
+            }),
+          )
+        }
+      }
+
+      for (const change of changes.getByType('remove')) {
+        runGraphMutation(() =>
+          workflowService.removeWorkflowNode({
+            workflowId: workflow.id,
+            nodeId: change.id,
+          }),
+        )
+      }
+    },
+    [applyNodeChanges, runGraphMutation, workflow.id],
+  )
+
+  const handleEdgesChange: OnEdgesChange<IstraFlowEdge> = useCallback(
+    (changes) => {
+      setEdges((current) => changes.applyTo(current).map(withEdgeMarkerColor))
+
+      for (const change of changes.getByType('remove')) {
+        runGraphMutation(() =>
+          workflowService.removeWorkflowEdge({
+            workflowId: workflow.id,
+            edgeId: change.id,
+          }),
+        )
+      }
+    },
+    [runGraphMutation, setEdges, workflow.id],
+  )
+
+  const handleConnect: OnConnect = useCallback(
+    (connection) => {
+      if (!connection.source || !connection.target) return
+      runGraphMutation(() =>
+        workflowService.addWorkflowEdge({
+          workflowId: workflow.id,
+          sourceNodeId: connection.source,
+          targetNodeId: connection.target,
+          label: branchKeyForSourceHandle(connection.sourceHandle),
+        }),
+      )
+    },
+    [runGraphMutation, workflow.id],
+  )
+
+  const handleAddNode = useCallback(
+    (type: NodeType) => {
+      const rect = canvasRef.current?.getBoundingClientRect()
+      const screenPoint = rect
+        ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+        : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+      const center = screenToFlowPosition(screenPoint)
+      const stagger = (workflow.nodes.length % 5) * 28
+      const width = type === 'start' || type === 'end' ? 120 : 216
+      const height = type === 'start' || type === 'end' ? 32 : 76
+
+      try {
+        const node = workflowService.addWorkflowNode({
+          workflowId: workflow.id,
+          type,
+          position: {
+            x: center.x - width / 2 + stagger,
+            y: center.y - height / 2 + stagger,
+          },
+        })
+        const committedWorkflow = workflowService
+          .getState()
+          .workflows.find((candidate) => candidate.id === workflow.id)
+        if (committedWorkflow) {
+          setNodes((current) =>
+            workflowToFlowNodes(committedWorkflow, current, validationSeverityByNode).map((candidate) => ({
+              ...candidate,
+              selected: candidate.id === node.id,
+            })),
+          )
+        }
+        setToast({
+          kind: 'success',
+          message: `${nodeTypeShortLabel({ type })} düğümü eklendi.`,
+        })
+      } catch (error) {
+        setToast({ kind: 'error', message: errorMessage(error, 'İşlem tamamlanamadı.') })
+      }
+    },
+    [screenToFlowPosition, workflow, setNodes, validationSeverityByNode],
+  )
+
+  const closeInspector = useCallback(() => {
+    setNodes((current) =>
+      current.map((node) => (node.selected ? { ...node, selected: false } : node)),
+    )
+    setEdges((current) =>
+      current.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)),
+    )
+    setSelectedDesignerNodeId(null)
+  }, [setEdges, setNodes, setSelectedDesignerNodeId])
+
+  const selectNode = useCallback(
+    (nodeId: string) => {
+      setNodes((current) =>
+        current.map((node) => ({ ...node, selected: node.id === nodeId })),
+      )
+      setEdges((current) =>
+        current.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)),
+      )
+      setSelectedDesignerNodeId(nodeId)
+      const target = nodes.find((node) => node.id === nodeId)
+      if (target) {
+        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+        setCenter(target.position.x + 108, target.position.y + 43, {
+          zoom: 1,
+          duration: reducedMotion ? 0 : 200,
+        })
+      }
+    },
+    [nodes, setCenter, setEdges, setNodes, setSelectedDesignerNodeId],
+  )
+
+  const selectedNode = nodes.find((node) => node.id === selectedDesignerNodeId)?.data.workflowNode
+  const selectedBranchTopology = selectedNode?.type === 'condition'
+    ? workflow.edges
+        .filter((edge) => edge.sourceNodeId === selectedNode.id)
+        .map((edge) => edge.id)
+        .join('|')
+    : ''
+
+  return (
+    <div ref={canvasRef} className="workflow-designer-canvas relative min-h-0 flex-1 overflow-hidden">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={handleNodesChange}
+        onEdgesChange={handleEdgesChange}
+        onConnect={handleConnect}
+        onPaneClick={closeInspector}
+        fitView
+        fitViewOptions={FIT_VIEW_OPTIONS}
+        minZoom={0.5}
+        maxZoom={1.5}
+        nodesDraggable
+        nodesFocusable
+        edgesFocusable
+        elementsSelectable
+        deleteKeyCode={['Backspace', 'Delete']}
+        connectionLineStyle={{ stroke: 'var(--accent)', strokeWidth: 1.75 }}
+        className="workflow-react-flow"
+      >
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={24}
+          size={1}
+          color="color-mix(in srgb, var(--border) 55%, transparent)"
+          bgColor="transparent"
+        />
+        <CanvasControls />
+        <MiniMap
+          className="workflow-minimap"
+          width={160}
+          height={104}
+          pannable
+          zoomable
+          ariaLabel="Akış mini haritası"
+          bgColor="var(--surface)"
+          maskColor="color-mix(in srgb, var(--bg) 74%, transparent)"
+          maskStrokeColor="var(--accent)"
+          maskStrokeWidth={1}
+          nodeBorderRadius={4}
+          nodeStrokeWidth={1.5}
+          nodeColor={(node) => {
+            if (node.data?.validationSeverity === 'error') return 'var(--rejected)'
+            if (node.data?.validationSeverity === 'warning') return 'var(--pending)'
+            return MINIMAP_NODE_COLORS[node.type as NodeType]?.fill ?? 'var(--surface)'
+          }}
+          nodeStrokeColor={(node) => {
+            if (node.data?.validationSeverity === 'error') return 'var(--rejected)'
+            if (node.data?.validationSeverity === 'warning') return 'var(--pending)'
+            return MINIMAP_NODE_COLORS[node.type as NodeType]?.stroke ?? 'var(--border)'
+          }}
+          style={{ bottom: 'var(--workflow-minimap-bottom, 20px)' }}
+        />
+      </ReactFlow>
+      {workflow.nodes.length === 0 && (
+        <div
+          role="region"
+          aria-label="Boş tuval"
+          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+        >
+          <div className="pointer-events-auto">
+            <EmptyState
+              icon={WorkflowIcon}
+              action={
+                <Button variant="primary" onClick={() => handleAddNode('start')}>
+                  Başlangıç düğümü ekle
+                </Button>
+              }
+            >
+              Tuval boş; ilk düğümü ekleyerek akışı yeniden kurun.
+            </EmptyState>
+          </div>
+        </div>
+      )}
+      <NodePalette onAddNode={handleAddNode} />
+      <ValidationPanel issues={validationIssues} workflow={workflow} onSelectNode={selectNode} />
+      {selectedNode && (
+        <NodeConfigPanel
+          key={`${selectedNode.id}:${selectedBranchTopology}`}
+          node={selectedNode}
+          workflow={workflow}
+          roles={roles}
+          onClose={closeInspector}
+          onSaved={(message) => setToast({ kind: 'success', message })}
+        />
+      )}
+      {toast && <Toast kind={toast.kind} message={toast.message} />}
+    </div>
+  )
+}
+
+/** Visual workflow designer: React Flow canvas over the framework-free graph service. */
+export function DesignerView() {
+  const { workflows, roles } = useDomainState()
+  const persistenceDegraded = usePersistenceDegraded()
+  const workflow = workflows[0]
+
+  if (!workflow) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ViewHeader title="Akış Tasarımı" />
+        <div className="relative flex-1 overflow-hidden">
+          <div className="bg-dotgrid absolute inset-0" />
+          <div className="absolute inset-0 flex items-center justify-center">
+            <EmptyState icon={WorkflowIcon}>
+              Henüz düzenlenebilir bir akış bulunmuyor.
+            </EmptyState>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ViewHeader
+        title={workflow.name}
+        meta={
+          <span className="flex items-center gap-3 text-xs text-(--fg-2)">
+            <span>{workflow.nodes.length} düğüm</span>
+            <span>{workflow.edges.length} bağlantı</span>
+            <span>{persistenceDegraded ? 'Depolamaya yazılamıyor' : 'Otomatik kaydediliyor'}</span>
+          </span>
+        }
+      />
+      <ReactFlowProvider>
+        <DesignerCanvas key={workflow.id} workflow={workflow} roles={roles} />
+      </ReactFlowProvider>
+    </div>
+  )
+}

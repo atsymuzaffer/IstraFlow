@@ -1,0 +1,188 @@
+/**
+ * IstraFlow domain model — spec §Domain model, GLOSSARY.md.
+ *
+ * Framework-free: no React, no DOM APIs. The service layer and UI adapters
+ * consume these types; a real backend can replace the service later (ADR-0001).
+ */
+
+export type NodeType = 'start' | 'form' | 'condition' | 'approval' | 'end'
+
+export interface Position {
+  x: number
+  y: number
+}
+
+interface NodeBase {
+  id: string
+  position: Position
+  label?: string
+}
+
+export interface StartNode extends NodeBase {
+  type: 'start'
+}
+
+export interface EndNode extends NodeBase {
+  type: 'end'
+}
+
+export type FormFieldType = 'text' | 'number' | 'textarea'
+
+/**
+ * Derivation rule for a computed form field: the engine calculates the value
+ * from other fields and never trusts a manually supplied one. `multiply`
+ * uses exact decimal arithmetic (kuruş precision, no float drift).
+ */
+export interface ComputedFieldRule {
+  op: 'multiply'
+  /** Keys of the two number fields multiplied into this field's value. */
+  operands: [string, string]
+}
+
+export interface FormField {
+  key: string
+  label: string
+  type: FormFieldType
+  required: boolean
+  /** When set, the field is derived by the engine and read-only in the UI. */
+  computed?: ComputedFieldRule
+}
+
+export interface FormNode extends NodeBase {
+  type: 'form'
+  config: { fields: FormField[] }
+}
+
+export type ConditionOperator =
+  | 'eq'
+  | 'neq'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'contains'
+
+export interface ConditionRule {
+  field: string
+  operator: ConditionOperator
+  value: string | number
+}
+
+export interface ConditionNode extends NodeBase {
+  type: 'condition'
+  config: { rule: ConditionRule }
+}
+
+export interface ApprovalNode extends NodeBase {
+  type: 'approval'
+  /** Role name this node targets (e.g. "Manager"). */
+  config: { role: string }
+}
+
+export type WorkflowNode =
+  | StartNode
+  | FormNode
+  | ConditionNode
+  | ApprovalNode
+  | EndNode
+
+/**
+ * Edge between two nodes. `label` is the branch key for Condition outgoing
+ * edges ('match' | 'otherwise' | custom branch keys).
+ */
+export interface Edge {
+  id: string
+  sourceNodeId: string
+  targetNodeId: string
+  label?: string
+}
+
+export interface Workflow {
+  id: string
+  name: string
+  description?: string
+  nodes: WorkflowNode[]
+  edges: Edge[]
+  createdAt: string
+}
+
+export type FormValues = Record<string, string | number>
+
+/**
+ * Mirrors the owning Execution's lifecycle: `in-progress` while running,
+ * `approved`/`rejected` on a decision outcome, `failed` when the execution
+ * dies of a system error (no matching branch, transition cap) rather than
+ * a human decision.
+ */
+export type RequestStatus = 'in-progress' | 'approved' | 'rejected' | 'failed'
+
+export interface Request {
+  id: string
+  workflowId: string
+  formData: FormValues
+  status: RequestStatus
+  createdAt: string
+}
+
+export type ExecutionStatus = 'running' | 'approved' | 'rejected' | 'failed'
+
+/** Immutable copy of the workflow graph taken at submission time. */
+export interface WorkflowSnapshot {
+  nodes: WorkflowNode[]
+  edges: Edge[]
+}
+
+export interface Execution {
+  id: string
+  requestId: string
+  workflowId: string
+  workflowSnapshot: WorkflowSnapshot
+  currentNodeId: string | null
+  /** Ordered ids of completed nodes. */
+  steps: string[]
+  status: ExecutionStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Role {
+  id: string
+  name: string
+}
+
+/** Demo-only stand-in for an authenticated user; `role` is the Role name. */
+export interface Persona {
+  id: string
+  name: string
+  role: string
+}
+
+export type HistoryEventType =
+  | 'submitted'
+  | 'node-entered'
+  | 'approved'
+  | 'rejected'
+  | 'completed'
+  | 'failed'
+
+export interface HistoryEvent {
+  id: string
+  executionId: string
+  seq: number
+  type: HistoryEventType
+  nodeId?: string
+  /** Persona name or 'system'. */
+  actor: string
+  data?: Record<string, unknown>
+  at: string
+}
+
+/** Persisted domain state — single source of truth lives in the service layer. */
+export interface AppState {
+  workflows: Workflow[]
+  requests: Request[]
+  executions: Execution[]
+  personas: Persona[]
+  roles: Role[]
+  historyEvents: HistoryEvent[]
+}

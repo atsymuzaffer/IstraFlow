@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ChevronDown, Plus, Trash2, X } from 'lucide-react'
+import { FormStudio } from './FormStudio'
 import { SqlEditor } from './SqlEditor'
 import { formFieldsOf } from '../../domain/engine'
 import { team, api, actions, workflowService } from '../../domain/client'
@@ -82,6 +83,7 @@ const FIELD_TYPE_OPTIONS: { value: FormFieldType; label: string }[] = [
 
 if (team) FIELD_TYPE_OPTIONS.push(
   {value:'date',label:'Tarih'}, {value:'time',label:'Saat'}, {value:'email',label:'E-posta'},
+  {value:'multi',label:'Çoklu seçim'}, {value:'lines',label:'Detay tablosu'},
   {value:'tel',label:'Telefon'}, {value:'checkbox',label:'Onay kutusu'},
   {value:'select',label:'Seçim listesi'}, {value:'lookup',label:'SQL listesi'},
 )
@@ -169,6 +171,7 @@ function configurationFromDraft(
           label: field.label,
           type: field.type,
           required: field.required,
+          section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf,
           lookupId: field.lookupId,
           choices: field.choices,
           computed: copyComputedRule(field.computed),
@@ -308,6 +311,7 @@ export function NodeConfigPanel({
 }: NodeConfigPanelProps) {
   const idPrefix = useId()
   const Icon = NODE_TYPE_ICONS[node.type]
+  const [studio, expand] = useState(false)
   const [draft, setDraft] = useState<PanelDraft>(() => createDraft(node, workflow))
   const [baseline, setBaseline] = useState<PanelDraft>(() => createDraft(node, workflow))
   const [error, setError] = useState<string | null>(null)
@@ -562,11 +566,12 @@ export function NodeConfigPanel({
       ref={panelRef}
       tabIndex={-1}
       aria-label="Düğüm yapılandırması"
-      className="workflow-node-inspector panel-enter absolute inset-y-0 right-0 z-40 flex w-[320px] flex-col border-l border-(--border) bg-(--bg-sidebar) shadow-float max-[1279px]:w-[300px]"
+      className={studio?'workflow-node-inspector absolute inset-0 z-40 flex flex-col bg-(--bg-sidebar)':"workflow-node-inspector panel-enter absolute inset-y-0 right-0 z-40 flex w-[320px] flex-col border-l border-(--border) bg-(--bg-sidebar) shadow-float max-[1279px]:w-[300px]"}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()
-          closePanel()
+          if (studio) expand(false)
+          else closePanel()
           return
         }
         const target = event.target
@@ -581,6 +586,7 @@ export function NodeConfigPanel({
         // see key presses that originate here. Keep the canvas Delete/Backspace
         // shortcut alive by routing it to the same service-backed deletion the
         // panel's own delete button uses.
+        if (studio) return
         if (event.key === 'Delete' || event.key === 'Backspace') {
           event.preventDefault()
           event.stopPropagation()
@@ -603,6 +609,7 @@ export function NodeConfigPanel({
             {nodeTypeLabel(node)}
           </p>
         </div>
+        {team && draft.type==='form' && <Button size="sm" onClick={()=>expand(!studio)}>{studio?'Daralt':'Form tasarla'}</Button>}
         <button
           type="button"
           aria-label="Yapılandırma panelini kapat"
@@ -628,7 +635,9 @@ export function NodeConfigPanel({
               <InlineIssue id={`${nameInputId}-error`} issue={labelIssue} />
             </Control>
 
-            {draft.type === 'form' && (
+            {studio && draft.type==='form' && <FormStudio fields={draft.fields} update={fields=>setDraft({...draft,fields})}/>}
+            {studio && validationIssues.map((issue,i)=><p role="alert" key={i} className="text-xs text-(--rejected)">{issue.message}</p>)}
+            {!studio && draft.type === 'form' && (
               <section aria-labelledby={`${idPrefix}-form-fields`}>
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <h3 id={`${idPrefix}-form-fields`} className="text-xs font-medium text-(--fg-2)">
@@ -746,7 +755,7 @@ export function NodeConfigPanel({
                             className="col-span-3"
                           />
                         </div>
-                        {field.type==='select' && <label className="block text-xs text-(--fg-2)">Seçenekler (her satıra bir tane)
+                        {(field.type==='select'||field.type==='multi') && <label className="block text-xs text-(--fg-2)">Seçenekler (her satıra bir tane)
                           <textarea className={inputClass()+' min-h-20'} value={field.choices?.join('\n')??''} onChange={e=>updateFormField(field.draftId,{choices:e.target.value.split('\n')})}/>
                         </label>}
                         {field.type==='lookup' && <LookupSelect value={field.lookupId} select={lookupId=>updateFormField(field.draftId,{lookupId})}/>}

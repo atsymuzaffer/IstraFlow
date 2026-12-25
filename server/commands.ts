@@ -18,6 +18,8 @@ const label = z.string().max(200)
 const key = id.refine(value => !(value.trim() in Object.prototype) && value.trim() !== 'prototype')
 const field = z.object({
   key, label, required: z.boolean(), type: z.enum(FIELD_TYPES),
+  section:label.optional(), half:z.boolean().optional(), money:z.boolean().optional(),
+  visibleIf:z.object({key,value:label}).optional(),
   choices: z.array(z.string().max(160)).max(100).optional(), lookupId: id.optional(),
   computed: z.object({ op: z.literal('multiply'), operands: z.tuple([key, key]) }).optional(),
 })

@@ -5,6 +5,7 @@ import { formFieldsOf, nodeById } from '../../domain/engine'
 import type { HistoryEvent } from '../../domain/types'
 import type { InboxItem } from '../../lib/inbox'
 import { formatRequestTime } from '../../lib/format'
+import { fieldVisible } from '../../domain/fields'
 import { ExecutionTimeline } from '../requests/ExecutionTimeline'
 import { FieldControl } from '../requests/NewRequestPanel'
 import { useDomainState } from '../../state/useDomainState'
@@ -44,7 +45,7 @@ export function ApprovalDetail({
   const history=historyEvents.filter(h=>h.executionId===item.execution.id)
   const [comment, setComment] = useState('')
   const [commentError, setCommentError] = useState<string | null>(null)
-  const fields = formFieldsOf(item.execution.workflowSnapshot)
+  const fields = formFieldsOf(item.execution.workflowSnapshot).filter(f=>fieldVisible(f,{...item.request.formData,...edits}))
   const waitingLabel = english ? 'Awaiting approval' : `${item.node.label ?? 'Onay'} bekliyor`
 
   function submitDecision(decision: 'approve' | 'reject' | 'return') {

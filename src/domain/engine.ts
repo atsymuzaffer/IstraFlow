@@ -1,4 +1,4 @@
-import { inputIssue } from './fields.ts'
+import { fieldVisible, inputIssue } from './fields.ts'
 import type {
   AppState,
   Persona,
@@ -485,7 +485,7 @@ export function validateFormValues(
   const errors: Record<string, string> = {}
   const operandKeys = computedOperandKeys(fields)
   for (const field of fields) {
-    if (field.computed) continue
+    if (field.computed || !fieldVisible(field,values)) continue
     const raw = (values[field.key] ?? '').trim()
     if (field.type === 'number') {
       if (raw === '') {
@@ -493,7 +493,8 @@ export function validateFormValues(
         continue
       }
       const parsed = toNumber(raw)
-      if (parsed === null) {
+      if (field.money && !/^\d+(\.\d{1,2})?$/.test(raw)) errors[field.key]='En fazla iki ondalık basamak girin.'
+      else if (parsed === null) {
         errors[field.key] = `${field.label} geçerli bir sayı olmalı.`
       } else if (parsed < 0) {
         errors[field.key] = `${field.label} negatif olamaz.`
@@ -541,7 +542,7 @@ export function normalizeFormData(
 
   // Pass 1: plain (non-computed) fields.
   for (const field of fields) {
-    if (field.computed) continue
+    if (field.computed || !fieldVisible(field,input)) continue
     const raw = input[field.key]
     const empty =
       raw === undefined ||
@@ -554,7 +555,7 @@ export function normalizeFormData(
         continue
       }
       const num = toNumber(raw)
-      if (num === null || num < 0) {
+      if (num === null || num < 0 || (field.money && !/^\d+(\.\d{1,2})?$/.test(String(raw)))) {
         problems.push(`${field.key} geçerli bir sayı olmalıdır`)
         continue
       }

@@ -1,3 +1,4 @@
+import { cents,readLines,selections } from '../domain/fields'
 import { toNumber } from '../domain/engine'
 import type { FormField } from '../domain/types'
 import { formatTryDetail } from './format'
@@ -20,12 +21,18 @@ export function formatNumericValue(value: number): string {
  */
 export function formatFormFieldValue(field: FormField, value: unknown, displayLabel?: string): string {
   if (value === undefined || value === null || value === '') return 'Belirtilmedi'
+  if (field.type==='multi') return selections(String(value)).join(', ')
+  if (field.type==='lines') {
+    const rows=readLines(String(value))
+    const total=rows.reduce((sum,r)=>sum+(cents(r)??0),0)
+    return [...rows.map(r=>r.name+' × '+r.units+' / '+formatTryDetail((cents(r)??0)/100)),'Toplam '+formatTryDetail(total/100)].join(' • ')
+  }
   if (field.type === 'lookup' && displayLabel) return displayLabel
   if (field.type === 'checkbox') return '✓'
   if (field.type === 'number') {
     const numeric = toNumber(value)
     if (numeric === null) return String(value)
-    if (isMonetaryFieldKey(field.key)) {
+    if (field.money || isMonetaryFieldKey(field.key)) {
       return formatTryDetail(numeric)
     }
     return formatNumericValue(numeric)

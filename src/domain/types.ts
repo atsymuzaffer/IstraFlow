@@ -40,6 +40,10 @@ export interface ComputedFieldRule {
 }
 
 export interface FormField {
+  section?: string
+  half?: boolean
+  money?: boolean
+  visibleIf?: {key:string;value:string}
   choices?: string[]
   lookupId?: string
   key: string

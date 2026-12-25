@@ -1,3 +1,5 @@
+import { LineEditor } from './LineEditor'
+import { fieldVisible, selections } from '../../domain/fields'
 import { countLabel, t } from '../../lib/i18n'
 import type { LookupOption } from '../../domain/lookup'
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
@@ -61,7 +63,7 @@ export function FieldControl({
         htmlFor={id}
         className="mb-1.5 block text-xs font-medium text-(--fg-2)"
       >
-        {field.label}
+        {field.label}{field.money?' (₺)':''}
         {field.required && <span className="text-(--fg-3)"> *</span>}
       </label>
       {field.computed ? (
@@ -74,6 +76,16 @@ export function FieldControl({
           value={computedValue != null ? formatTryDetail(computedValue) : ''}
           className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
         />
+      ) : field.type==='lines' ? (
+        <LineEditor value={value} onChange={onChange}/>
+      ) : field.type==='multi' ? (
+        <div className="flex flex-wrap gap-3">{field.choices?.map(choice=><label key={choice}>
+          <input type="checkbox" checked={selections(value).includes(choice)} onChange={e=>{
+            const choices=selections(value)
+            const next=e.target.checked?[...choices,choice]:choices.filter(c=>c!==choice)
+            onChange(next.length?JSON.stringify(next):'')
+          }}/> {choice}
+        </label>)}</div>
       ) : field.type === 'checkbox' ? (
         <input type="checkbox" id={id} checked={value==='yes'} onChange={e=>onChange(e.target.checked?'yes':'')} />
       ) : field.type==='lookup' || field.type==='select' ? (
@@ -401,7 +413,10 @@ export function NewRequestPanel({
           <span role="status" className="text-xs text-(--fg-2)">{draftMsg}</span>
         </div>}
         {lookup && lookupError && <p role="alert">{lookupError} <Button onClick={()=>retry(n=>n+1)}>Tekrar dene</Button></p>}
-        {fields.map((field) => (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {fields.filter(f=>fieldVisible(f,values)).map((field,i,visible) => (
+          <div key={field.key} className={field.half?'min-w-0':'min-w-0 sm:col-span-2'}>
+          {field.section && field.section!==visible[i-1]?.section && <h3 className="mb-3 border-b border-(--border) pb-2 font-semibold">{field.section}</h3>}
           <FieldControl
             key={field.key} options={field.lookupId ? options[field.lookupId] : undefined}
             field={field}
@@ -416,7 +431,9 @@ export function NewRequestPanel({
               setValues((prev) => ({ ...prev, [field.key]: v }))
             }
           />
+          </div>
         ))}
+        </div>
 
         {submitError && (
           <p role="alert" className="text-[13px] text-(--rejected)">

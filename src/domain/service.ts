@@ -276,7 +276,7 @@ function isFormField(value: unknown): boolean {
     typeof value.type === 'string' &&
     FORM_FIELD_TYPES.has(value.type) &&
     (value.type !== 'lookup' || typeof value.lookupId === 'string') &&
-    (value.type !== 'select' || (Array.isArray(value.choices) && value.choices.every(item => typeof item === 'string'))) &&
+    ((value.type !== 'select' && value.type !== 'multi') || (Array.isArray(value.choices) && value.choices.every(item => typeof item === 'string'))) &&
     typeof value.required === 'boolean' &&
     (value.computed === undefined || isComputedRule(value.computed))
   )
@@ -576,7 +576,18 @@ function analyzeFormFields(input: FormConfigurationInput): {
       type: field.type,
       required: field.required === true,
     }
-    if (field.type === 'select') {
+    if (field.half) normalized.half=true
+    if (field.money && field.type==='number') normalized.money=true
+    if (field.section?.trim()) normalized.section=field.section.trim()
+    if (field.visibleIf) {
+      const controller=input.fields.find(f=>f.key.trim()===field.visibleIf?.key)
+      if (!controller || controller===field || controller.visibleIf || field.computed || field.type==='lookup' ||
+          !(controller.type==='checkbox' ? field.visibleIf.value==='yes' : controller.type==='select' && controller.choices?.includes(field.visibleIf.value))) {
+        issues.push({target:'form-field-type',index,message:'Görünürlük koşulunu kontrol edin.'})
+      }
+      normalized.visibleIf=field.visibleIf
+    }
+    if (field.type === 'select' || field.type==='multi') {
       const choices = field.choices?.map(s => s.trim()).filter(Boolean) ?? []
       if (!choices.length || new Set(choices).size !== choices.length) {
         issues.push({ target: 'form-field-type', index, message: 'Benzersiz seçenekler girin.' })
@@ -621,7 +632,7 @@ function analyzeFormFields(input: FormConfigurationInput): {
     if (!field.computed) continue
     const sourcesValid = field.computed.operands.every((operand) => {
       const source = fieldsByKey.get(operand)
-      return source?.type === 'number' && !source.computed
+      return source?.type === 'number' && !source.computed && !source.visibleIf
     })
     if (!sourcesValid) {
       issues.push({

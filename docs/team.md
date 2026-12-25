@@ -209,3 +209,19 @@ approve twice in the same parallel step or approve their own request. Review
 roles must have enough distinct members. Parallel reviews do not support
 editing or delegation. Deadlines use elapsed hours and are checked when
 loading a queue. They never automatically approve or reject.
+
+## Form studio
+
+Select a form on a draft canvas and choose **Form tasarla**. Click or drag
+a control into the central layout. The inspector edits the selected field.
+Use the arrows to reorder without dragging, clone a field or undo local edits.
+**Formu dene** checks test input without submitting or invoking write nodes.
+Live lookups need the published form. Use **Uygula** to persist the layout.
+
+A field may share a row on wider screens or start a named section. Visibility
+can depend on an unconditional checkbox or a single-choice selection. Hiding
+a field omits its value on the server. Conditional layout is presentation
+logic, not an access boundary. Detail rows contain a description, positive
+integer quantity and unit price with up to two decimal places. Totals are
+computed in cents. Detail and multi-select values use JSON strings, subject
+to the 4096-character per-field limit. The total is a display value.

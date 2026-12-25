@@ -1,3 +1,4 @@
+import { fieldVisible } from '../../domain/fields'
 import { countLabel, english, t } from '../../lib/i18n'
 import { AlertTriangle, CircleDot, Clock3, GitFork, ShieldCheck } from 'lucide-react'
 import type { RequestDetailReadModel } from '../../domain/service'
@@ -48,7 +49,7 @@ interface RequestDetailProps {
 export function RequestDetail({ detail, personas }: RequestDetailProps) {
   const { request, execution, workflow, currentNode, submitter, history } = detail
   const total = requestTotal(request)
-  const fields = execution ? formFieldsOf(execution.workflowSnapshot) : []
+  const fields = execution ? formFieldsOf(execution.workflowSnapshot).filter(f=>fieldVisible(f,request.formData)) : []
   const correcting=execution?.returned && execution.status==='running'
   const pending=currentNode?.type==='approval' ? [currentNode.config.role,...currentNode.config.parallel??[]]
     .filter(r=>!execution?.votes?.some(v=>v.role===r)).map(roleLabel) : []

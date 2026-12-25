@@ -48,3 +48,11 @@ active version of that workflow atomically. **Arşivle** removes a version from
 new submissions. Requests retain the original workflow ID and graph snapshot.
 Each family has at most one open draft. Archived versions remain available for
 inspection and as sources for new versions.
+
+## Request operations
+
+Owners and current approvers can add comments from the request detail while a
+request runs. Owners can withdraw a running request. A rejected, withdrawn or
+failed request can be edited and submitted once more as a new request linked
+to the original. The new form uses the current published version in the same
+family. The original history is immutable. A withdrawn request cannot be approved.

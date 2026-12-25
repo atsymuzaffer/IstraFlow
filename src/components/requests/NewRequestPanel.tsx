@@ -1,6 +1,6 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
 import { AlertTriangle, Check, Plus } from 'lucide-react'
-import type { FormField, FormValues, Persona, Workflow } from '../../domain/types'
+import type { FormField, FormValues, Persona, Request, Workflow } from '../../domain/types'
 import { formFieldsOf } from '../../domain/engine'
 import { actions, workflowService } from '../../domain/client'
 import type { ValidationIssue } from '../../domain/service'
@@ -14,6 +14,7 @@ import { inputClass, NUMBER_INPUT_CLASS, textareaClass } from '../ui/controls'
 type Step = 'pick' | 'form' | 'success'
 
 interface NewRequestPanelProps {
+  source?: Request
   workflows: Workflow[]
   actor: Persona | undefined
   onCancel: () => void
@@ -134,22 +135,26 @@ function WorkflowValidationNotice({
  * submit → success feedback. All mutations go through the service layer.
  */
 export function NewRequestPanel({
+  source,
   workflows,
   actor,
   onCancel,
   onCreated,
 }: NewRequestPanelProps) {
-  const [step, setStep] = useState<Step>('pick')
+  const [step, setStep] = useState<Step>(source ? 'form' : 'pick')
   const [workflowId, setWorkflowId] = useState<string | null>(
     workflows[0]?.id ?? null,
   )
-  const [values, setValues] = useState<Record<string, string>>({})
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(source?.formData ?? {}).map(([k, v]) => [k, String(v)])),
+  )
+  const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [createdId, setCreatedId] = useState<string | null>(null)
 
   const workflow = useMemo(
-    () => workflows.find((w) => w.id === workflowId) ?? workflows[0],
+    () => workflows.find((w) => w.id === workflowId),
     [workflows, workflowId],
   )
   const fields = useMemo(
@@ -194,7 +199,9 @@ export function NewRequestPanel({
     }
 
     try {
+      setBusy(true)
       const request = await actions.submitRequest({
+        sourceId: source?.id,
         workflowId: workflow.id,
         formData,
         actor,
@@ -205,6 +212,8 @@ export function NewRequestPanel({
       setSubmitError(
         error instanceof Error ? error.message : 'Talep oluşturulamadı.',
       )
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -372,7 +381,7 @@ export function NewRequestPanel({
           <Button
             variant="primary"
             type="submit"
-            disabled={blockingWorkflowIssues.length > 0}
+            disabled={busy || blockingWorkflowIssues.length > 0}
           >
             <Plus size={14} aria-hidden="true" />
             Talebi Oluştur

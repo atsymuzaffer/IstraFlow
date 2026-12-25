@@ -94,6 +94,7 @@ export interface ConfigurationIssue {
 }
 
 export interface SubmitRequestInput {
+  sourceId?: string
   workflowId: string
   formData: FormValues
   actor: Persona
@@ -227,9 +228,11 @@ interface PersistedEnvelope {
 }
 
 const FORM_FIELD_TYPES = new Set(['text', 'number', 'textarea'])
-const REQUEST_STATUSES = new Set(['in-progress', 'approved', 'rejected', 'failed'])
-const EXECUTION_STATUSES = new Set(['running', 'approved', 'rejected', 'failed'])
+const REQUEST_STATUSES = new Set(['in-progress', 'approved', 'rejected', 'failed', 'cancelled'])
+const EXECUTION_STATUSES = new Set(['running', 'approved', 'rejected', 'failed', 'cancelled'])
 const HISTORY_EVENT_TYPES = new Set([
+  'commented',
+  'cancelled',
   'submitted',
   'node-entered',
   'approved',

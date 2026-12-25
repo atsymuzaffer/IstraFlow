@@ -117,10 +117,11 @@ export type FormValues = Record<string, string | number>
  * dies of a system error (no matching branch, transition cap) rather than
  * a human decision.
  */
-export type RequestStatus = 'in-progress' | 'approved' | 'rejected' | 'failed'
+export type RequestStatus = 'in-progress' | 'approved' | 'rejected' | 'failed' | 'cancelled'
 
 export interface Request {
   ownerId?: string
+  sourceId?: string
   id: string
   workflowId: string
   formData: FormValues
@@ -128,7 +129,7 @@ export interface Request {
   createdAt: string
 }
 
-export type ExecutionStatus = 'running' | 'approved' | 'rejected' | 'failed'
+export type ExecutionStatus = 'running' | 'approved' | 'rejected' | 'failed' | 'cancelled'
 
 /** Immutable copy of the workflow graph taken at submission time. */
 export interface WorkflowSnapshot {
@@ -162,6 +163,8 @@ export interface Persona {
 }
 
 export type HistoryEventType =
+  | 'cancelled'
+  | 'commented'
   | 'submitted'
   | 'node-entered'
   | 'approved'

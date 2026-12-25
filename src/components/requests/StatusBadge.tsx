@@ -4,6 +4,7 @@ import { requestStatusLabel } from '../../lib/trLabels'
 const STYLES: Record<RequestStatus, string> = {
   // Execution in progress — accent "running" treatment (DESIGN.md §2, preview).
   'in-progress': 'text-(--accent) bg-[rgba(99,102,241,0.12)]',
+  cancelled: 'text-(--fg-2) bg-(--surface)',
   approved: 'text-(--approved) bg-[rgba(16,185,129,0.12)]',
   rejected: 'text-(--rejected) bg-[rgba(244,63,94,0.12)]',
   // System failure shares the destructive rose token — the text label

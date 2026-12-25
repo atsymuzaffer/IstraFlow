@@ -75,3 +75,37 @@ test('sessions, request isolation, routing, concurrent decisions and persistence
   assert.equal(readWorkspace(db).state.requests[0].status, 'approved')
   assert.equal(db.prepare('SELECT * FROM audit').all().length, 3)
 })
+
+test('only owners can withdraw and resubmit, history remains linked and append-only', async t => {
+  const { dispatch } = await import('./commands.ts')
+  const db = openDatabase(':memory:')
+  t.after(() => db.close())
+  const owner = { name: 'Ece', role: 'Requester', id: 'owner' }
+  const manager = { name: 'Ada', role: 'Manager', id: 'manager' }
+  const other = { name: 'Ece', role: 'Requester', id: 'other' }
+  for (const actor of [owner, other, manager]) {
+    db.prepare("INSERT INTO users VALUES (?,?,?,?, '', x'00')").run(actor.id, actor.id, actor.name, actor.role)
+  }
+  const run = (command: object, actor = owner) => dispatch(db, actor, {
+    command, userId: actor.id, revision: readWorkspace(db).revision,
+  })
+  const submit = { action: 'submitRequest', workflowId: 'wf-purchase-approval',
+    formData: { product: 'Desk', quantity: 2, unitPrice: 12 } }
+  const first = run(submit).state
+  const requestId = first.requests[0].id
+  const cancel = { action: 'cancel', requestId }
+  const comment = { action: 'comment', requestId, comment: 'Check' }
+  const retry = { ...submit, sourceId: requestId }
+  assert.throws(() => run(cancel, manager), { status: 403 })
+  assert.throws(() => run(comment, other), { status: 403 })
+  assert.throws(() => run(retry), { status: 422 })
+  assert.equal(run(comment, manager).state.historyEvents.at(-1)?.type, 'commented')
+  const cancelled = run(cancel).state
+  assert.equal(cancelled.requests[0].status, 'cancelled')
+  assert.throws(() => run({ action: 'approve', executionId: first.executions[0].id }, manager), { status: 403 })
+  assert.throws(() => run(retry, other), { status: 403 })
+  const resubmitted = run(retry).state
+  assert.equal(resubmitted.requests.find(r => r.sourceId === requestId)?.status, 'in-progress')
+  assert.deepEqual(resubmitted.historyEvents.slice(0, cancelled.historyEvents.length), cancelled.historyEvents)
+  assert.throws(() => run(retry), { status: 422 })
+})

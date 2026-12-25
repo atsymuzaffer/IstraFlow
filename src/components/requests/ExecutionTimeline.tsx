@@ -42,7 +42,7 @@ function eventColor(event: HistoryEvent, execution: Execution): string {
 
 function actorLabel(event: HistoryEvent, personas: Persona[]): string {
   if (event.actor === 'system') return 'sistem'
-  const persona = personas.find((candidate) => candidate.name === event.actor)
+  const persona = personas.find((candidate) => event.actorId ? candidate.id === event.actorId : candidate.name === event.actor)
   return persona ? `${event.actor} (${roleLabel(persona.role)})` : event.actor
 }
 
@@ -89,6 +89,10 @@ function conditionExplanation(event: HistoryEvent, execution: Execution): string
 function eventTitle(event: HistoryEvent, execution: Execution): string {
   const label = nodeLabel(execution, event.nodeId)
   switch (event.type) {
+    case 'cancelled':
+      return 'Talep geri çekildi'
+    case 'commented':
+      return 'Yorum eklendi'
     case 'submitted':
       return 'Talep oluşturuldu'
     case 'node-entered': {
@@ -137,7 +141,7 @@ export function ExecutionTimeline({
   history,
   personas,
 }: ExecutionTimelineProps) {
-  const lastSeq = history.at(-1)?.seq ?? 0
+  const lastSeq = history.filter(e => e.type === 'node-entered').at(-1)?.seq ?? 0
 
   if (history.length === 0) {
     return (
@@ -184,7 +188,7 @@ export function ExecutionTimeline({
               </time>
             </div>
             {detail && (
-              <p className="mt-1 max-w-[75ch] text-xs leading-5 text-(--fg-2)">
+              <p className="mt-1 max-w-[75ch] wrap-anywhere text-xs leading-5 text-(--fg-2)">
                 {detail}
               </p>
             )}

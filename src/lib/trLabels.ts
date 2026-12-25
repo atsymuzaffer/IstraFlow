@@ -13,6 +13,7 @@ export function roleLabel(role: string): string {
 
 const REQUEST_STATUS_LABELS: Record<string, string> = {
   'in-progress': 'Devam ediyor',
+  cancelled: 'Geri çekildi',
   approved: 'Onaylandı',
   rejected: 'Reddedildi',
   failed: 'Süreç Hatası',

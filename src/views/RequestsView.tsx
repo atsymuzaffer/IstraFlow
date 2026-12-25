@@ -5,6 +5,7 @@ import { Button } from '../components/ui/Button'
 import { ViewHeader } from '../components/shell/ViewHeader'
 import { RequestRow } from '../components/requests/RequestRow'
 import { NewRequestPanel } from '../components/requests/NewRequestPanel'
+import { RequestActions } from '../components/requests/RequestActions'
 import { RequestDetail } from '../components/requests/RequestDetail'
 import { team, workflowService } from '../domain/client'
 import { useDomainState } from '../state/useDomainState'
@@ -16,6 +17,7 @@ import type { RequestStatus } from '../domain/types'
 type StatusFilter = 'all' | RequestStatus
 
 const STATUS_FILTERS: RequestStatus[] = ['in-progress', 'approved', 'rejected', 'failed']
+if (team) STATUS_FILTERS.push('cancelled')
 const FILTERS: { id: StatusFilter; label: string }[] = [
   { id: 'all', label: 'Tümü' },
   ...STATUS_FILTERS.map((id) => ({ id: id as StatusFilter, label: requestStatusLabel(id) })),
@@ -32,7 +34,7 @@ export function RequestsView() {
   const { requests, workflows } = state
   const { persona } = useSelectedPersona()
   const canSubmit = !team || persona?.role === 'Requester'
-  const [mode, setMode] = useState<'browse' | 'new'>('browse')
+  const [mode, setMode] = useState<'browse' | 'new' | 'retry'>('browse')
   const [filter, setFilter] = useState<StatusFilter>('all')
   const selectedRequestId = useUiStore((s) => s.selectedRequestId)
   const setSelectedRequestId = useUiStore((s) => s.setSelectedRequestId)
@@ -57,11 +59,16 @@ export function RequestsView() {
     ? workflowService.getRequestDetail(selected.id)
     : undefined
   const filterEmpty = filtered.length === 0 && requests.length > 0
-  const showMobileDetail = mode === 'new' || mobileDetailOpen || requests.length === 0
+  const showMobileDetail = mode !== 'browse' || mobileDetailOpen || requests.length === 0
   const workflowName = (id: string) =>
     workflows.find((w) => w.id === id)?.name
 
-  const available = workflows.filter(w => !w.lifecycle || w.lifecycle === 'active')
+  const family = selectedDetail?.workflow?.familyId ?? selected?.workflowId
+  const active = workflows.filter(w => !w.lifecycle || w.lifecycle === 'active')
+  const related = active.filter(w => (w.familyId ?? w.id) === family)
+  const available = mode === 'retry' ? related : active
+  const retryable = selected && ['cancelled','rejected','failed'].includes(selected.status)
+    && related.length === 1 && !requests.some(r => r.sourceId === selected.id)
   const workflow = available.length === 1 ? available[0] : undefined
 
   useEffect(() => {
@@ -171,13 +178,14 @@ export function RequestsView() {
             </div>
           )}
           <div className="min-h-0 flex-1 overflow-auto">
-            {mode === 'new' ? (
+            {mode !== 'browse' ? (
               available.length === 0 ? (
                 <EmptyState icon={ClipboardList}>
                   Başlatılabilecek iş akışı yok.
                 </EmptyState>
               ) : (
                 <NewRequestPanel
+                  source={mode === 'retry' ? selected : undefined}
                   workflows={available}
                   actor={persona}
                   onCancel={() => {
@@ -185,6 +193,7 @@ export function RequestsView() {
                     setMobileDetailOpen(false)
                   }}
                   onCreated={(id) => {
+                    setFilter('all')
                     setSelectedRequestId(id)
                     setMode('browse')
                     setMobileDetailOpen(true)
@@ -192,7 +201,19 @@ export function RequestsView() {
                 />
               )
             ) : selectedDetail ? (
-              <RequestDetail detail={selectedDetail} personas={state.personas} />
+              <>
+                {team && persona && (
+                  <RequestActions key={selected.id} request={selected}
+                    owner={selected.ownerId === persona.id}
+                    assigned={workflowService.listPendingApprovals(persona.role).some(p => p.requestId === selected.id)}
+                    retry={retryable && selected.ownerId === persona.id ? () => {
+                      setMode('retry')
+                      setMobileDetailOpen(true)
+                    } : undefined}
+                  />
+                )}
+                <RequestDetail detail={selectedDetail} personas={state.personas} />
+              </>
             ) : filterEmpty ? (
               <EmptyState
                 icon={ClipboardList}

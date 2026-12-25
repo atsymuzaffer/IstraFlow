@@ -21,6 +21,7 @@ function statusSummary(
     if (currentLabel) return `${currentLabel} adımında akış devam ediyor.`
     return 'Akış devam ediyor.'
   }
+  if (status === 'cancelled') return 'Talep sahibi talebi geri çekti.'
   if (status === 'approved') return 'Talep tüm onay adımlarını tamamladı.'
   if (status === 'rejected') return 'Talep bir onay kararıyla reddedildi ve akış sonlandı.'
   return 'Talep sistem hatasıyla durdu; yeni karar verilemez.'
@@ -60,6 +61,7 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--fg-2)">
             <span title={request.id}>Talep #{request.id.slice(-6)}</span>
             {workflow && <span>{workflow.name}</span>}
+            {request.sourceId && <span>Önceki talep #{request.sourceId.slice(-6)}</span>}
             {submitter && <span>{submitter}</span>}
             <time dateTime={request.createdAt}>{formatDateTime(request.createdAt)}</time>
           </div>

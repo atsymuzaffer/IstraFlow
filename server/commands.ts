@@ -1,3 +1,4 @@
+import { checkResubmission, updateRequest } from './requests.ts'
 import { findWorkflow, isActive, manageWorkflow } from './workflows.ts'
 import { z } from 'zod'
 import type { DatabaseSync } from 'node:sqlite'
@@ -21,7 +22,9 @@ const config = { ...node, label }
 const decision = { executionId: id, comment: z.string().max(2000).optional() }
 const command = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['copy','version','publish','archive']), ...graph, name: z.string().trim().min(1).max(80).optional() }),
-  z.object({ action: z.literal('submitRequest'), ...graph, formData: z.record(key, scalar) }),
+  z.object({ action: z.literal('cancel'), requestId: id }),
+  z.object({ action: z.literal('comment'), requestId: id, comment: z.string().trim().min(1).max(2000) }),
+  z.object({ action: z.literal('submitRequest'), sourceId: id.optional(), ...graph, formData: z.record(key, scalar) }),
   z.object({ action: z.enum(['approve', 'reject']), ...decision }),
   z.object({ action: z.literal('addWorkflowNode'), ...graph, position,
     type: z.enum(['start', 'end', 'form', 'approval', 'condition']) }),
@@ -45,7 +48,7 @@ export function visibleState(state: AppState, actor: Persona): AppState {
   const pending = listPendingApprovals(state, actor.role)
   const allowed = new Set(pending.map(item => item.executionId))
   for (const event of state.historyEvents) {
-    if (event.actorId === actor.id) allowed.add(event.executionId)
+    if (event.actorId === actor.id && event.type !== 'commented') allowed.add(event.executionId)
   }
   const executions = state.executions.filter(e => allowed.has(e.id))
   const requests = new Set(executions.map(e => e.requestId))
@@ -69,11 +72,14 @@ function execute(state: AppState, actor: Persona, input: z.infer<typeof command>
   const action = input.action
   let result
   let target
+  if ('requestId' in input) return updateRequest(state, actor, input)
   if (input.action === 'submitRequest') {
     requireAccess(actor.role === 'Requester')
     requireAccess(state.workflows.some(w => w.id === input.workflowId && isActive(w)))
+    if (input.sourceId) checkResubmission(state, actor, input.sourceId, findWorkflow(state, input.workflowId))
     result = service.submitRequest({ ...input, actor })
     result.ownerId = actor.id
+    result.sourceId = input.sourceId
     target = result.id
   } else if ('executionId' in input) {
     requireAccess(service.listPendingApprovals(actor.role).some(p => p.executionId === input.executionId))

@@ -13,7 +13,7 @@ import { useDomainState } from '../state/useDomainState'
 import { useSelectedPersona } from '../state/useSelectedPersona'
 import { useUiStore } from '../state/uiStore'
 import { requestStatusLabel } from '../lib/trLabels'
-import type { RequestStatus } from '../domain/types'
+import type { Request, RequestStatus } from '../domain/types'
 
 type StatusFilter = 'all' | RequestStatus
 
@@ -35,7 +35,7 @@ export function RequestsView() {
   const { requests, workflows } = state
   const { persona } = useSelectedPersona()
   const canSubmit = !team || persona?.role === 'Requester'
-  const [mode, setMode] = useState<'browse' | 'new' | 'retry'>('browse')
+  const [mode, setMode] = useState<'browse' | 'new' | Request>('browse')
   const [filter, setFilter] = useState<StatusFilter>('all')
   const selectedRequestId = useUiStore((s) => s.selectedRequestId)
   const setSelectedRequestId = useUiStore((s) => s.setSelectedRequestId)
@@ -64,10 +64,14 @@ export function RequestsView() {
   const workflowName = (id: string) =>
     workflows.find((w) => w.id === id)?.name
 
-  const family = selectedDetail?.workflow?.familyId ?? selected?.workflowId
+  // A list filter can change the selected row while the editor is open.
+  // Keep the source request fixed until this resubmission is finished.
+  const source = typeof mode === 'object' ? mode : undefined
+  const workflowId = source?.workflowId ?? selected?.workflowId
+  const family = workflows.find(w => w.id === workflowId)?.familyId ?? workflowId
   const active = workflows.filter(w => !w.lifecycle || w.lifecycle === 'active')
   const related = active.filter(w => (w.familyId ?? w.id) === family)
-  const available = mode === 'retry' ? related : active
+  const available = source ? related : active
   const retryable = selected && ['cancelled','rejected','failed'].includes(selected.status)
     && related.length === 1 && !requests.some(r => r.sourceId === selected.id)
   const workflow = available.length === 1 ? available[0] : undefined
@@ -180,27 +184,21 @@ export function RequestsView() {
           )}
           <div className="min-h-0 flex-1 overflow-auto">
             {mode !== 'browse' ? (
-              available.length === 0 ? (
-                <EmptyState icon={ClipboardList}>
-                  {t('Başlatılabilecek iş akışı yok.')}
-                </EmptyState>
-              ) : (
-                <NewRequestPanel
-                  source={mode === 'retry' ? selected : undefined}
-                  workflows={available}
-                  actor={persona}
-                  onCancel={() => {
-                    setMode('browse')
-                    setMobileDetailOpen(false)
-                  }}
-                  onCreated={(id) => {
-                    setFilter('all')
-                    setSelectedRequestId(id)
-                    setMode('browse')
-                    setMobileDetailOpen(true)
-                  }}
-                />
-              )
+              <NewRequestPanel
+                source={source}
+                workflows={available}
+                actor={persona}
+                onCancel={() => {
+                  setMode('browse')
+                  setMobileDetailOpen(false)
+                }}
+                onCreated={(id) => {
+                  setFilter('all')
+                  setSelectedRequestId(id)
+                  setMode('browse')
+                  setMobileDetailOpen(true)
+                }}
+              />
             ) : selectedDetail ? (
               <>
                 {team && persona && (
@@ -208,7 +206,7 @@ export function RequestsView() {
                     owner={selected.ownerId === persona.id}
                     assigned={workflowService.listPendingApprovals(persona.role, persona.id).some(p => p.requestId === selected.id)}
                     retry={retryable && selected.ownerId === persona.id ? () => {
-                      setMode('retry')
+                      setMode(selected)
                       setMobileDetailOpen(true)
                     } : undefined}
                   />

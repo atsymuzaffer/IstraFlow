@@ -1,6 +1,7 @@
 import { countLabel, t } from '../../lib/i18n'
 import { useMemo, useState, type ChangeEvent } from 'react'
-import { AlertTriangle, Check, Plus } from 'lucide-react'
+import { EmptyState } from '../ui/EmptyState'
+import { AlertTriangle, Check, ClipboardList, Plus } from 'lucide-react'
 import type { FormField, FormValues, Persona, Request, Workflow } from '../../domain/types'
 import { formFieldsOf } from '../../domain/engine'
 import { actions, workflowService } from '../../domain/client'
@@ -250,6 +251,16 @@ export function NewRequestPanel({
           {t('Talep listesine dön')}
         </Button>
       </div>
+    )
+  }
+
+  if (!workflow && (step === 'form' || workflows.length === 0)) {
+    return (
+      <EmptyState icon={ClipboardList} action={<Button onClick={onCancel}>{t('Talep listesine dön')}</Button>}>
+        {workflows.length === 0
+          ? t('Başlatılabilecek iş akışı yok.')
+          : t('Bu sürüm artık yayında değil. Güncel sürümle yeni bir talep başlatın.')}
+      </EmptyState>
     )
   }
 

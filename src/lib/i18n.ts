@@ -3,6 +3,7 @@ export const english = import.meta.env.MODE === 'team' && typeof window !== 'und
   && new URLSearchParams(window.location.search).get('lang') === 'en'
 
 const en = {
+  'Bu sürüm artık yayında değil. Güncel sürümle yeni bir talep başlatın.': 'This version is no longer available. Start a new request with the latest version.',
   'Kullanıcı adı veya parola hatalı.': 'Incorrect username or password.',
   'Bir dakika sonra tekrar deneyin.': 'Try again in one minute.',
   'Bu işlem için yetkiniz yok.': 'You do not have permission to do that.',

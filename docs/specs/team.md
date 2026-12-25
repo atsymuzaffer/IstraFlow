@@ -22,3 +22,12 @@ ASP.NET remain possible future targets. No migration of untrusted browser data.
    and actionable updates within the signed-in user's scope.
 6. Delivery and localization. Automate checks, provide reproducible setup, isolate
    new UI strings for translation. Check desktop and mobile interaction.
+
+### Request operations extension
+
+Delegate one pending step to a different account with the same role, without
+changing the snapshot. At 24 elapsed hours waiting, raise priority and reopen
+delegated work to the entire original role. This is a pilot policy and never
+auto-approves a request. Allow owners to add up to five PDF/PNG files per
+running request (1 MiB each). Store the bytes separately and authorize each
+download against current visibility. Never render uploaded files inline.

@@ -205,7 +205,7 @@ export function RequestsView() {
                 {team && persona && (
                   <RequestActions key={selected.id} request={selected}
                     owner={selected.ownerId === persona.id}
-                    assigned={workflowService.listPendingApprovals(persona.role).some(p => p.requestId === selected.id)}
+                    assigned={workflowService.listPendingApprovals(persona.role, persona.id).some(p => p.requestId === selected.id)}
                     retry={retryable && selected.ownerId === persona.id ? () => {
                       setMode('retry')
                       setMobileDetailOpen(true)

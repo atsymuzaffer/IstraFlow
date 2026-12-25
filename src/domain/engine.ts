@@ -867,9 +867,12 @@ function beginDecision(
       `${input.actor.name} bu onayı veremez: düğüm ${node.config.role} rolünü gerektiriyor.`,
     )
   }
+  if (execution.delegateId && execution.delegateId !== input.actor.id && !overdue(execution.updatedAt)) {
+    throw new Error('Bu onay başka bir kullanıcıya devredildi.')
+  }
   return {
     node,
-    nextExecution: { ...execution, steps: [...execution.steps] },
+    nextExecution: { ...execution, delegateId: undefined, steps: [...execution.steps] },
     nextRequest: { ...request },
     historyEvents: [...state.historyEvents],
     seq: eventSequencer(state.historyEvents, execution.id),
@@ -968,10 +971,15 @@ export function rejectExecution(
   return commitDecision(state, ctx)
 }
 
+export function overdue(parkedAt: string, now = Date.now()) {
+  return now - Date.parse(parkedAt) >= 24 * 60 * 60 * 1000
+}
+
 /** Pending approvals derived from running Executions parked on Approval nodes. */
 export function listPendingApprovals(
   state: AppState,
   role?: string,
+  actorId?: string,
 ): PendingApproval[] {
   const pending: PendingApproval[] = []
   for (const execution of state.executions) {
@@ -979,6 +987,7 @@ export function listPendingApprovals(
     const node = nodeById(execution.workflowSnapshot, execution.currentNodeId)
     if (!node || node.type !== 'approval') continue
     if (role !== undefined && node.config.role !== role) continue
+    if (actorId && execution.delegateId && execution.delegateId !== actorId && !overdue(execution.updatedAt)) continue
     pending.push({
       executionId: execution.id,
       requestId: execution.requestId,
@@ -988,7 +997,8 @@ export function listPendingApprovals(
       parkedAt: execution.updatedAt,
     })
   }
-  return pending
+  const now = Date.now()
+  return pending.sort((a, b) => Number(overdue(b.parkedAt, now)) - Number(overdue(a.parkedAt, now)))
 }
 
 /** Name of the persona who submitted a request (its `submitted` event actor). */

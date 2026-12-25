@@ -91,6 +91,10 @@ function eventTitle(event: HistoryEvent, execution: Execution): string {
   switch (event.type) {
     case 'cancelled':
       return 'Talep geri çekildi'
+    case 'attached':
+      return 'Dosya eklendi'
+    case 'delegated':
+      return 'Onay devredildi (' + event.data?.recipient + ')'
     case 'commented':
       return 'Yorum eklendi'
     case 'submitted':
@@ -187,6 +191,12 @@ export function ExecutionTimeline({
                 {formatDateTime(event.at)}
               </time>
             </div>
+            {event.type === 'attached' && typeof event.data?.fileId === 'string' && (
+              <a className="wrap-anywhere text-xs underline" download
+                href={'/api/files/' + encodeURIComponent(event.data.fileId)}>
+                {String(event.data.name)}
+              </a>
+            )}
             {detail && (
               <p className="mt-1 max-w-[75ch] wrap-anywhere text-xs leading-5 text-(--fg-2)">
                 {detail}

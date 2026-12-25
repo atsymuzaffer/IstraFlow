@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { Paperclip } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { sendCommand } from '../../domain/client'
 import type { Request } from '../../domain/types'
 import { Button } from '../ui/Button'
@@ -10,16 +11,28 @@ export function RequestActions({ request, owner, assigned, retry }: {
   assigned: boolean
   retry?: () => void
 }) {
+  const file = useRef<HTMLInputElement>(null)
+  const [login, setLogin] = useState('')
   const [comment, setComment] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  async function run(action: 'comment' | 'cancel') {
+  async function run(action: 'comment' | 'cancel' | 'attach' | 'delegate', attachment?: File) {
     if (action === 'cancel' && !window.confirm('Talebi geri çekmek istiyor musunuz? Onay süreci sona erecek.')) return
     setBusy(true)
     setError('')
     try {
-      await sendCommand({ action, requestId: request.id, comment })
-      setComment('')
+      if (attachment) {
+        if (attachment.size > 1048576) throw new Error('Dosya boyutu 1 MB sınırını aşıyor.')
+        const bytes = new Uint8Array(await attachment.arrayBuffer())
+        let binary = ''
+        for (let i = 0; i < bytes.length; i += 8192) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
+        }
+        await sendCommand({ action, requestId: request.id, name: attachment.name, content: btoa(binary) })
+      } else {
+        await sendCommand({ action, requestId: request.id, comment, login })
+        if (action === 'comment') setComment('')
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Talep güncellenemedi.')
     } finally {
@@ -34,11 +47,33 @@ export function RequestActions({ request, owner, assigned, retry }: {
         <Button onClick={retry}>Düzenle ve yeniden gönder</Button>
       ) : (
         <>
-          <form className="flex min-w-0 flex-1 gap-2" onSubmit={e => { e.preventDefault(); run('comment') }}>
+          <form className="flex min-w-0 grow basis-64 gap-2" onSubmit={e => { e.preventDefault(); run('comment') }}>
             <input aria-label="Yorum" className={inputClass() + ' min-w-0'} maxLength={2000}
               value={comment} onChange={e => setComment(e.target.value)} placeholder="Yorum yazın" />
             <Button type="submit" disabled={busy || !comment.trim()}>Yorum ekle</Button>
           </form>
+          {assigned && (
+            <form className="flex min-w-0 grow basis-64 gap-2" onSubmit={e => {
+              e.preventDefault()
+              if (window.confirm('Bu onay aynı roldeki kullanıcıya devredilsin mi?')) run('delegate')
+            }}>
+              <input aria-label="Devralacak kullanıcı adı" className={inputClass() + ' min-w-0'}
+                value={login} onChange={e => setLogin(e.target.value)} placeholder="Devralacak kullanıcı adı" />
+              <Button type="submit" disabled={busy || !login.trim()}>Devret</Button>
+            </form>
+          )}
+          {owner && (
+            <>
+              <input hidden ref={file} type="file" accept=".pdf,.png" onChange={e => {
+                const chosen = e.target.files?.[0]
+                if (chosen) run('attach', chosen)
+                e.target.value = ''
+              }} />
+              <Button onClick={() => file.current?.click()} disabled={busy} title="PDF veya PNG, en fazla 1 MB">
+                <Paperclip size={14} aria-hidden />Dosya ekle
+              </Button>
+            </>
+          )}
           {owner && (
             <Button variant="danger" disabled={busy} onClick={() => run('cancel')}>Geri çek</Button>
           )}

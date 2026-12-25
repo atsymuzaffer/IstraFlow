@@ -26,7 +26,7 @@ export function Sidebar() {
   useDomainState()
   const { persona } = useSelectedPersona()
   const pendingApprovalCount = persona
-    ? workflowService.listPendingApprovals(persona.role).length
+    ? workflowService.listPendingApprovals(persona.role, persona.id).length
     : 0
 
   return (

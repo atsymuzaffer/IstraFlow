@@ -56,3 +56,15 @@ request runs. Owners can withdraw a running request. A rejected, withdrawn or
 failed request can be edited and submitted once more as a new request linked
 to the original. The new form uses the current published version in the same
 family. The original history is immutable. A withdrawn request cannot be approved.
+
+From **Taleplerde aç**, a current approver can use **Devret** with the login of
+another user with the same role. Delegation is exclusive to that person for
+the current step. After 24 elapsed hours from entering the step, it returns to
+the role and moves to the front of the queue on refresh. No decision is automatic.
+
+Owners may upload up to five PNG or PDF attachments per running request, each
+up to 1 MiB. Use a simple name consisting of letters, numbers, spaces, dashes,
+parentheses or underscores followed by the extension. Files are separate BLOBs
+in SQLite schema v2 and only download through authorized history entries. The
+server checks signatures and size but does not scan for malware. Treat files
+as untrusted. Back up the database before migrating a v1 installation.

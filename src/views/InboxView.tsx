@@ -57,7 +57,7 @@ export function InboxView() {
   const [toast, setToast] = useState<ToastState>(null)
 
   const pendingApprovals = persona
-    ? workflowService.listPendingApprovals(persona.role)
+    ? workflowService.listPendingApprovals(persona.role, persona.id)
     : []
   const items = buildInboxItems(state, pendingApprovals)
   const selected =

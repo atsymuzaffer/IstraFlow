@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AppState, Persona, Workflow } from '../src/domain/types.ts'
-import { listPendingApprovals } from '../src/domain/engine.ts'
+import type { DatabaseSync } from 'node:sqlite'
+import { listPendingApprovals, overdue } from '../src/domain/engine.ts'
 import { Problem } from './database.ts'
 import { findWorkflow } from './workflows.ts'
 
@@ -15,23 +16,50 @@ export function checkResubmission(state: AppState, actor: Persona, sourceId: str
   }
 }
 
-export function updateRequest(state: AppState, actor: Persona, input:
-  { action: 'comment'; requestId: string; comment: string } | { action: 'cancel'; requestId: string }) {
+type Operation =
+  | { action: 'comment'; requestId: string; comment: string }
+  | { action: 'cancel'; requestId: string }
+  | { action: 'delegate'; requestId: string; login: string }
+  | { action: 'attach'; requestId: string; name: string; content: string }
+
+const events = { cancel: 'cancelled', comment: 'commented', delegate: 'delegated', attach: 'attached' } as const
+
+export function updateRequest(db: DatabaseSync, state: AppState, actor: Persona, input: Operation) {
   const request = state.requests.find(r => r.id === input.requestId)
   const execution = state.executions.find(e => e.requestId === input.requestId)
   const owner = request?.ownerId === actor.id
-  const assigned = listPendingApprovals(state, actor.role).some(p => p.requestId === input.requestId)
-  if (!request || !execution || (!owner && (input.action === 'cancel' || !assigned))) {
-    throw new Problem(403, 'Bu işlem için yetkiniz yok.')
-  }
+  const assigned = listPendingApprovals(state, actor.role, actor.id).some(p => p.requestId === input.requestId)
+  const allowed = input.action === 'delegate' ? assigned : owner || (input.action === 'comment' && assigned)
+  if (!request || !execution || !allowed) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
   if (execution.status !== 'running') throw new Problem(422, 'Talep zaten sonuçlandı.')
   const at = new Date().toISOString()
+  let data: Record<string, unknown> = {}
+  if (input.action === 'comment') data = { comment: input.comment }
+  if (input.action === 'delegate') {
+    if (overdue(execution.updatedAt)) throw new Problem(422, 'Geciken onaylar tüm role açıktır.')
+    const user = db.prepare('SELECT id, name FROM users WHERE login=? AND role=? AND id<>?')
+      .get(input.login, actor.role, actor.id)
+    if (!user) throw new Problem(422, 'Aynı rolde başka bir kullanıcı adı girin.')
+    execution.delegateId = String(user.id)
+    data = { recipient: user.name, recipientId: user.id }
+  }
+  if (input.action === 'attach') {
+    const bytes = Buffer.from(input.content, 'base64')
+    const signature = input.name.toLowerCase().endsWith('.pdf')
+      ? Buffer.from('%PDF-') : Buffer.from('89504e470d0a1a0a', 'hex')
+    if (bytes.length > 1048576 || !bytes.subarray(0, signature.length).equals(signature)) {
+      throw new Problem(422, 'En fazla 1 MB boyutunda PDF veya PNG dosyası seçin.')
+    }
+    const count = db.prepare('SELECT count(*) AS n FROM files WHERE request_id=?').get(request.id)
+    if (Number(count?.n) >= 5) throw new Problem(422, 'En fazla beş dosya ekleyebilirsiniz.')
+    const fileId = randomUUID()
+    db.prepare('INSERT INTO files VALUES (?,?,?,?)').run(fileId, request.id, input.name, bytes)
+    data = { fileId, name: input.name }
+  }
   state.historyEvents.push({
     id: randomUUID(), executionId: execution.id, actorId: actor.id, actor: actor.name,
     seq: 1 + state.historyEvents.filter(e => e.executionId === execution.id).length,
-    type: input.action === 'cancel' ? 'cancelled' : 'commented', at,
-    nodeId: execution.currentNodeId ?? undefined,
-    ...(input.action === 'comment' ? { data: { comment: input.comment } } : {}),
+    type: events[input.action], at, nodeId: execution.currentNodeId ?? undefined, data,
   })
   if (input.action === 'cancel') {
     execution.status = request.status = 'cancelled'

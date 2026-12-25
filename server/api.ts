@@ -21,7 +21,12 @@ export function createApp(db: DatabaseSync) {
       throw new Problem(403, 'Geçersiz istek.')
     }
     next()
-  }, express.json({ limit: '64kb', inflate: false }))
+  })
+  app.use('/api/files', (req, _res, next) => {
+    currentUser(db, token(req))
+    next()
+  }, express.json({ limit: '1400kb', inflate: false }))
+  app.use('/api', express.json({ limit: '64kb', inflate: false }))
 
   const secure = process.env.ISTRA_SECURE === '1'
   const cookie = secure ? '__Host-istra' : 'istra'
@@ -56,6 +61,20 @@ export function createApp(db: DatabaseSync) {
     const actor = currentUser(db, token(req))
     const { state, revision } = readWorkspace(db)
     res.json({ revision, state: visibleState(state, actor) })
+  })
+  app.get('/api/files/:id', (req, res) => {
+    const actor = currentUser(db, token(req))
+    const state = visibleState(readWorkspace(db).state, actor)
+    if (!state.historyEvents.some(e => e.type === 'attached' && e.data?.fileId === req.params.id)) {
+      throw new Problem(404, 'Dosya bulunamadı.')
+    }
+    const file = db.prepare('SELECT name,content FROM files WHERE id=?').get(req.params.id)
+    if (!file) throw new Problem(404, 'Dosya bulunamadı.')
+    res.attachment(String(file.name)).type('application/octet-stream').send(Buffer.from(file.content as Uint8Array))
+  })
+  app.post('/api/files', (req, res) => {
+    if (req.body?.command?.action !== 'attach') throw new Problem(400, 'Dosya bekleniyor.')
+    res.json(dispatch(db, currentUser(db, token(req)), req.body))
   })
   app.post('/api/commands', (req, res) => {
     res.json(dispatch(db, currentUser(db, token(req)), req.body))

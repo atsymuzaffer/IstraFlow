@@ -77,7 +77,7 @@ export async function refresh() {
 }
 
 export async function sendCommand<T>(command: object): Promise<T> {
-  const data = await api('commands', { userId, revision, command })
+  const data = await api('action' in command && command.action === 'attach' ? 'files' : 'commands', { userId, revision, command })
   if (!data) throw new Error('Oturum açın.')
   adopt(data)
   return data.result

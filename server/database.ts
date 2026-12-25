@@ -28,31 +28,41 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get()?.user_version
-    if (version === 1) return
-    if (version !== 0) throw new Error('Unsupported database version')
+    if (version === 2) return
+    if (version !== 0 && version !== 1) throw new Error('Unsupported database version')
+    if (version === 0) initialize(db)
     db.exec(`
-      CREATE TABLE users (
-        id TEXT PRIMARY KEY, login TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
-        role TEXT NOT NULL, salt TEXT NOT NULL, hash BLOB NOT NULL
+      CREATE TABLE files (
+        id TEXT PRIMARY KEY, request_id TEXT NOT NULL, name TEXT NOT NULL, content BLOB NOT NULL
       ) STRICT;
-      CREATE TABLE sessions (
-        digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
-        expires INTEGER NOT NULL
-      ) STRICT;
-      CREATE TABLE workspace (
-        id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER NOT NULL, state TEXT NOT NULL
-      ) STRICT;
-      CREATE TABLE audit (
-        revision INTEGER PRIMARY KEY, actor TEXT NOT NULL REFERENCES users(id),
-        action TEXT NOT NULL, target TEXT NOT NULL, at TEXT NOT NULL
-      ) STRICT;
-      PRAGMA user_version=1;
+      PRAGMA user_version=2;
     `)
-    db.prepare('INSERT INTO workspace VALUES (1,0,?)').run(
-      JSON.stringify({ ...seedAppState(), personas: [] }),
-    )
   })
   return db
+}
+
+function initialize(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE users (
+      id TEXT PRIMARY KEY, login TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+      role TEXT NOT NULL, salt TEXT NOT NULL, hash BLOB NOT NULL
+    ) STRICT;
+    CREATE TABLE sessions (
+      digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+      expires INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE workspace (
+      id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER NOT NULL, state TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE audit (
+      revision INTEGER PRIMARY KEY, actor TEXT NOT NULL REFERENCES users(id),
+      action TEXT NOT NULL, target TEXT NOT NULL, at TEXT NOT NULL
+    ) STRICT;
+    PRAGMA user_version=1;
+  `)
+  db.prepare('INSERT INTO workspace VALUES (1,0,?)').run(
+    JSON.stringify({ ...seedAppState(), personas: [] }),
+  )
 }
 
 export function readWorkspace(db: DatabaseSync) {

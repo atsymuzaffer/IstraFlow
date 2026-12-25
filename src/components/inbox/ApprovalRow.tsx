@@ -1,3 +1,5 @@
+import { overdue } from '../../domain/engine'
+import { team } from '../../domain/client'
 import type { InboxItem } from '../../lib/inbox'
 import { formatRequestTime, formatTryCompact } from '../../lib/format'
 import { requestTitle, requestTotal } from '../../lib/requests'
@@ -22,6 +24,9 @@ export function ApprovalRow({ item, selected, onSelect }: ApprovalRowProps) {
         selected ? 'bg-(--surface) shadow-[inset_2px_0_0_var(--accent)]' : ''
       }`}
     >
+      {team && overdue(item.approval.parkedAt) && (
+        <span className="text-xs font-medium text-(--pending)">24 saati geçti, öncelikli</span>
+      )}
       <span className="flex items-baseline gap-2">
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-(--fg-1)">
           {requestTitle(item.request)}

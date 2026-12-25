@@ -109,3 +109,51 @@ test('only owners can withdraw and resubmit, history remains linked and append-o
   assert.deepEqual(resubmitted.historyEvents.slice(0, cancelled.historyEvents.length), cancelled.historyEvents)
   assert.throws(() => run(retry), { status: 422 })
 })
+
+test('files follow delegation visibility and overdue approval returns to the role', async t => {
+  const { dispatch, visibleState } = await import('./commands.ts')
+  const { digest } = await import('./auth.ts')
+  const { overdue } = await import('../src/domain/engine.ts')
+  const db = openDatabase(':memory:')
+  const server = createApp(db).listen(0, '127.0.0.1')
+  t.after(() => { server.close(); db.close() })
+  await once(server, 'listening')
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  const owner = { name: 'Ece', role: 'Requester', id: 'owner' }
+  const manager = { name: 'Ada', role: 'Manager', id: 'manager' }
+  const backup = { name: 'Ali', role: 'Manager', id: 'backup' }
+  for (const actor of [owner, manager, backup]) {
+    db.prepare("INSERT INTO users VALUES (?,?,?,?, '', x'00')").run(actor.id, actor.id, actor.name, actor.role)
+    db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(actor.id), actor.id, Date.now()+60000)
+  }
+  const run = (command: object, actor = owner) => dispatch(db, actor, {
+    command, userId: actor.id, revision: readWorkspace(db).revision,
+  })
+  const { state } = run({ action: 'submitRequest', workflowId: 'wf-purchase-approval',
+    formData: { product: 'Desk', quantity: 2, unitPrice: 12 } })
+  const requestId = state.requests[0].id
+  const bytes = Buffer.from('%PDF-1.4\n%%EOF')
+  const file = { requestId, action: 'attach', name: 'fiş.pdf', content: bytes.toString('base64') }
+  assert.throws(() => run(file, manager), { status: 403 })
+  assert.throws(() => run({ ...file, name: 'test.png' }), { status: 422 })
+  const id = run(file).state.historyEvents.at(-1)?.data?.fileId
+  const download = (user: string) => fetch('http://127.0.0.1:' + address.port + '/api/files/' + id, {
+    headers: { cookie: (process.env.ISTRA_SECURE === '1' ? '__Host-istra=' : 'istra=') + user },
+  })
+  const delegate = { requestId, action: 'delegate', login: 'backup' }
+  assert.throws(() => run({ ...delegate, login: 'owner' }, manager), { status: 422 })
+  run(delegate, manager)
+  assert.equal((await download('manager')).status, 404)
+  const result = await download('backup')
+  assert.match(result.headers.get('content-disposition')!, /attachment/)
+  assert.deepEqual(Buffer.from(await result.arrayBuffer()), bytes)
+  const approve = { action: 'approve', executionId: state.executions[0].id }
+  assert.throws(() => run(approve, manager), { status: 403 })
+  const current = readWorkspace(db).state
+  current.executions[0].updatedAt = new Date(0).toISOString()
+  assert.equal(overdue(current.executions[0].updatedAt, 86400000 - 1), false)
+  assert.equal(overdue(current.executions[0].updatedAt, 86400000), true)
+  assert.equal(visibleState(current, manager).requests.length, 1)
+  assert.equal(run(approve, backup).state.requests[0].status, 'approved')
+})

@@ -215,7 +215,7 @@ export interface WorkflowService {
   approve(input: DecisionInput): Execution
   reject(input: DecisionInput): Execution
   /** Pending approvals derived from Executions parked on Approval nodes. */
-  listPendingApprovals(role?: string): PendingApproval[]
+  listPendingApprovals(role?: string, actorId?: string): PendingApproval[]
   /** Request detail read model, or undefined when the request does not exist. */
   getRequestDetail(requestId: string): RequestDetailReadModel | undefined
 }
@@ -231,6 +231,8 @@ const FORM_FIELD_TYPES = new Set(['text', 'number', 'textarea'])
 const REQUEST_STATUSES = new Set(['in-progress', 'approved', 'rejected', 'failed', 'cancelled'])
 const EXECUTION_STATUSES = new Set(['running', 'approved', 'rejected', 'failed', 'cancelled'])
 const HISTORY_EVENT_TYPES = new Set([
+  'attached',
+  'delegated',
   'commented',
   'cancelled',
   'submitted',
@@ -1149,8 +1151,8 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
       commit(result.state)
       return result.execution
     },
-    listPendingApprovals(role) {
-      return listPendingApprovals(state, role)
+    listPendingApprovals(role, actorId) {
+      return listPendingApprovals(state, role, actorId)
     },
     getRequestDetail(requestId) {
       const request = state.requests.find((candidate) => candidate.id === requestId)

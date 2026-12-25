@@ -138,6 +138,7 @@ export interface WorkflowSnapshot {
 }
 
 export interface Execution {
+  delegateId?: string
   id: string
   requestId: string
   workflowId: string
@@ -164,6 +165,8 @@ export interface Persona {
 
 export type HistoryEventType =
   | 'cancelled'
+  | 'delegated'
+  | 'attached'
   | 'commented'
   | 'submitted'
   | 'node-entered'

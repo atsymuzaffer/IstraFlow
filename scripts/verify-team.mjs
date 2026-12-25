@@ -52,6 +52,8 @@ try {
   await owner.getByLabel('Yorum', { exact: true }).fill('Öncelikli')
   await button(owner, 'Yorum ekle').click()
   await owner.getByText('Yorum eklendi').waitFor()
+  await owner.locator('input[type=file]').setInputFiles({ name: 'fatura.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+  await owner.getByRole('link', { name: 'fatura.pdf' }).waitFor()
   owner.once('dialog', dialog => dialog.accept())
   await button(owner, 'Geri çek').click()
   await button(owner, 'Düzenle ve yeniden gönder').click()

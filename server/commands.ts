@@ -22,6 +22,8 @@ const config = { ...node, label }
 const decision = { executionId: id, comment: z.string().max(2000).optional() }
 const command = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['copy','version','publish','archive']), ...graph, name: z.string().trim().min(1).max(80).optional() }),
+  z.object({ action: z.literal('delegate'), requestId: id, login: z.string().trim().toLowerCase().max(96) }),
+  z.object({ action: z.literal('attach'), requestId: id, name: z.string().max(140).regex(/^[\p{L}\p{N} _()-]+\.(pdf|png)$/iu), content: z.base64().max(1398104) }),
   z.object({ action: z.literal('cancel'), requestId: id }),
   z.object({ action: z.literal('comment'), requestId: id, comment: z.string().trim().min(1).max(2000) }),
   z.object({ action: z.literal('submitRequest'), sourceId: id.optional(), ...graph, formData: z.record(key, scalar) }),
@@ -45,10 +47,10 @@ const command = z.discriminatedUnion('action', [
 const envelope = z.object({ revision: z.int().nonnegative(), userId: id, command })
 
 export function visibleState(state: AppState, actor: Persona): AppState {
-  const pending = listPendingApprovals(state, actor.role)
+  const pending = listPendingApprovals(state, actor.role, actor.id)
   const allowed = new Set(pending.map(item => item.executionId))
   for (const event of state.historyEvents) {
-    if (event.actorId === actor.id && event.type !== 'commented') allowed.add(event.executionId)
+    if (event.actorId === actor.id && ['submitted','approved','rejected'].includes(event.type)) allowed.add(event.executionId)
   }
   const executions = state.executions.filter(e => allowed.has(e.id))
   const requests = new Set(executions.map(e => e.requestId))
@@ -67,12 +69,12 @@ function requireAccess(allowed: boolean) {
   if (!allowed) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
 }
 
-function execute(state: AppState, actor: Persona, input: z.infer<typeof command>) {
+function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.infer<typeof command>) {
   const service = createWorkflowService(null, state)
   const action = input.action
   let result
   let target
-  if ('requestId' in input) return updateRequest(state, actor, input)
+  if ('requestId' in input) return updateRequest(db, state, actor, input)
   if (input.action === 'submitRequest') {
     requireAccess(actor.role === 'Requester')
     requireAccess(state.workflows.some(w => w.id === input.workflowId && isActive(w)))
@@ -82,7 +84,7 @@ function execute(state: AppState, actor: Persona, input: z.infer<typeof command>
     result.sourceId = input.sourceId
     target = result.id
   } else if ('executionId' in input) {
-    requireAccess(service.listPendingApprovals(actor.role).some(p => p.executionId === input.executionId))
+    requireAccess(service.listPendingApprovals(actor.role, actor.id).some(p => p.executionId === input.executionId))
     result = service[input.action]({ ...input, actor })
     target = result.id
   } else {
@@ -126,7 +128,7 @@ export function dispatch(db: DatabaseSync, actor: Persona, body: unknown) {
     }
     let change
     try {
-      change = execute(state, actor, input.command)
+      change = execute(db, state, actor, input.command)
     } catch (error) {
       if (error instanceof Problem) throw error
       throw new Problem(422, error instanceof Error ? error.message : 'İşlem geçersiz.')

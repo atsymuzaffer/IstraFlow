@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { formFieldsOf } from '../../domain/engine'
-import { workflowService } from '../../domain/client'
+import { actions, workflowService } from '../../domain/client'
 import type {
   ConfigurationIssue,
   ConfigureWorkflowNodeInput,
@@ -493,7 +493,7 @@ export function NodeConfigPanel({
     setError(null)
   }
 
-  function applyDraft(event: FormEvent) {
+  async function applyDraft(event: FormEvent) {
     event.preventDefault()
     setError(null)
     if (validationIssues.length > 0) {
@@ -501,7 +501,7 @@ export function NodeConfigPanel({
       return
     }
     try {
-      workflowService.configureWorkflowNode(configurationFromDraft(draft, workflow.id, node.id))
+      await actions.configureWorkflowNode(configurationFromDraft(draft, workflow.id, node.id))
       const refreshedWorkflow = workflowService
         .getState()
         .workflows.find((candidate) => candidate.id === workflow.id)
@@ -517,10 +517,10 @@ export function NodeConfigPanel({
     }
   }
 
-  function deleteNode() {
+  async function deleteNode() {
     setError(null)
     try {
-      workflowService.removeWorkflowNode({ workflowId: workflow.id, nodeId: node.id })
+      await actions.removeWorkflowNode({ workflowId: workflow.id, nodeId: node.id })
       onSaved(`${nodeDisplayLabel(node)} düğümü silindi.`)
       // The panel unmounts with the deleted node; keep keyboard users oriented
       // by moving focus back onto the canvas instead of dropping it to <body>.

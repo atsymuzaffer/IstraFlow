@@ -25,15 +25,91 @@ function resolveStorage(): StorageLike {
   }
 }
 
-/**
- * App-wide service singleton. `loadState()` runs once at boot: it rehydrates
- * domain state from localStorage or falls back to the seeded demo state.
- */
-export const workflowService = createWorkflowService(resolveStorage())
-workflowService.loadState()
+export const team = import.meta.env.MODE === 'team'
+export const workflowService = createWorkflowService(team ? null : resolveStorage())
 
-if (typeof window !== 'undefined') {
+if (!team && typeof window !== 'undefined') {
+  workflowService.loadState()
   window.addEventListener('storage', (event) => {
     if (event.key === STORAGE_KEY) workflowService.syncFromStorage()
   })
+}
+
+let revision = -1
+let userId = ''
+
+export async function api(route: string, body?: unknown) {
+  const response = await fetch('/api/' + route, body === undefined ? {} : {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Istra': '1' },
+    body: JSON.stringify(body),
+  })
+  if (response.status === 401 && route !== 'login') {
+    if (userId) location.reload()
+    return null
+  }
+  if (response.status === 204) return
+  const data = await response.json()
+  if (!response.ok) {
+    if (response.status === 409) await refresh()
+    throw new Error(data.error || 'İşlem tamamlanamadı.')
+  }
+  return data
+}
+
+function adopt(data: { revision: number; state: import('./types').AppState }) {
+  const id = data.state.personas[0].id
+  if (userId && userId !== id) {
+    location.reload()
+    return
+  }
+  if (data.revision <= revision) return
+  revision = data.revision
+  userId = id
+  workflowService.saveState(data.state)
+}
+
+export async function refresh() {
+  const data = await api('state')
+  if (!data) return false
+  adopt(data)
+  return true
+}
+
+export async function sendCommand<T>(command: object): Promise<T> {
+  const data = await api('commands', { userId, revision, command })
+  if (!data) throw new Error('Oturum açın.')
+  adopt(data)
+  return data.result
+}
+
+// A canvas gesture can emit multiple ordered edge and node changes.
+// Abort any remaining writes in the group on conflict.
+let edits: Promise<unknown> | undefined
+function edit<T extends object, R>(action: string, local: (input: T) => R) {
+  return (input: T) => {
+    if (!team) return local(input)
+    const command = action === 'configureWorkflowNode' ? { action, config: input } : { action, ...input }
+    const next = (edits ?? Promise.resolve()).then(() => sendCommand<R>(command))
+    edits = next
+    return next.finally(() => { if (edits === next) edits = undefined })
+  }
+}
+
+function intent<T extends { actor: unknown }, R>(action: string, local: (input: T) => R) {
+  return (input: T) => team
+    ? sendCommand<R>({ ...input, actor: undefined, action })
+    : local(input)
+}
+
+export const actions = {
+  addWorkflowNode: edit('addWorkflowNode', workflowService.addWorkflowNode),
+  removeWorkflowNode: edit('removeWorkflowNode', workflowService.removeWorkflowNode),
+  moveWorkflowNode: edit('moveWorkflowNode', workflowService.moveWorkflowNode),
+  configureWorkflowNode: edit('configureWorkflowNode', workflowService.configureWorkflowNode),
+  addWorkflowEdge: edit('addWorkflowEdge', workflowService.addWorkflowEdge),
+  removeWorkflowEdge: edit('removeWorkflowEdge', workflowService.removeWorkflowEdge),
+  submitRequest: intent('submitRequest', workflowService.submitRequest),
+  approve: intent('approve', workflowService.approve),
+  reject: intent('reject', workflowService.reject),
 }

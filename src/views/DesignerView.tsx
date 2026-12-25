@@ -33,7 +33,7 @@ import {
   workflowToFlowNodes,
 } from '../components/designer/flowMapping'
 import type { IstraFlowEdge, IstraFlowNode } from '../components/designer/flowTypes'
-import { workflowService } from '../domain/client'
+import { actions, workflowService } from '../domain/client'
 import type { NodeType, Role, Workflow } from '../domain/types'
 import { errorMessage } from '../lib/errors'
 import { nodeTypeShortLabel } from '../lib/workflowNodes'
@@ -125,9 +125,9 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
   }, [nodes, selectedDesignerNodeId, setSelectedDesignerNodeId])
 
   const runGraphMutation = useCallback(
-    (mutate: () => void) => {
+    async (mutate: () => unknown) => {
       try {
-        mutate()
+        await mutate()
       } catch (error) {
         syncCanvasToWorkflow()
         setToast({ kind: 'error', message: errorMessage(error, 'İşlem tamamlanamadı.') })
@@ -144,7 +144,7 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
         if (!change.dragging && change.position) {
           const position = { x: change.position.x, y: change.position.y }
           runGraphMutation(() =>
-            workflowService.moveWorkflowNode({
+            actions.moveWorkflowNode({
               workflowId: workflow.id,
               nodeId: change.id,
               position,
@@ -155,7 +155,7 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
 
       for (const change of changes.getByType('remove')) {
         runGraphMutation(() =>
-          workflowService.removeWorkflowNode({
+          actions.removeWorkflowNode({
             workflowId: workflow.id,
             nodeId: change.id,
           }),
@@ -171,7 +171,7 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
 
       for (const change of changes.getByType('remove')) {
         runGraphMutation(() =>
-          workflowService.removeWorkflowEdge({
+          actions.removeWorkflowEdge({
             workflowId: workflow.id,
             edgeId: change.id,
           }),
@@ -185,7 +185,7 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
     (connection) => {
       if (!connection.source || !connection.target) return
       runGraphMutation(() =>
-        workflowService.addWorkflowEdge({
+        actions.addWorkflowEdge({
           workflowId: workflow.id,
           sourceNodeId: connection.source,
           targetNodeId: connection.target,
@@ -197,7 +197,7 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
   )
 
   const handleAddNode = useCallback(
-    (type: NodeType) => {
+    async (type: NodeType) => {
       const rect = canvasRef.current?.getBoundingClientRect()
       const screenPoint = rect
         ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
@@ -208,7 +208,7 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
       const height = type === 'start' || type === 'end' ? 32 : 76
 
       try {
-        const node = workflowService.addWorkflowNode({
+        const node = await actions.addWorkflowNode({
           workflowId: workflow.id,
           type,
           position: {

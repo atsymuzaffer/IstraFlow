@@ -5,7 +5,9 @@ import { PersonaSwitcher } from './PersonaSwitcher'
 import { useUiStore, type ViewId } from '../../state/uiStore'
 import { useDomainState } from '../../state/useDomainState'
 import { useSelectedPersona } from '../../state/useSelectedPersona'
-import { workflowService } from '../../domain/client'
+import { Account } from './Account'
+import { canNavigate } from '../../lib/navigation'
+import { team, workflowService } from '../../domain/client'
 
 const NAV_ITEMS: { id: ViewId; label: string; icon: LucideIcon }[] = [
   { id: 'designer', label: 'Akış Tasarımı', icon: Workflow },
@@ -37,7 +39,7 @@ export function Sidebar() {
         aria-label="Ana gezinme"
         className="flex flex-col gap-0.5 max-[1023px]:flex-1 max-[1023px]:flex-row max-[1023px]:justify-center max-[1023px]:gap-1"
       >
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+        {NAV_ITEMS.filter(item => canNavigate(item.id, persona?.role)).map(({ id, label, icon: Icon }) => {
           const active = view === id
           const showPendingBadge = id === 'inbox' && pendingApprovalCount > 0
           return (
@@ -80,10 +82,12 @@ export function Sidebar() {
       </nav>
 
       <div className="mt-auto max-[1023px]:mt-0 max-[1023px]:flex-none">
+        {team ? <Account /> : <>
         <p className="px-2.5 pb-1.5 text-[11px] font-medium text-(--fg-2) max-[1279px]:hidden">
           Demo personaları
         </p>
         <PersonaSwitcher />
+        </>}
       </div>
     </aside>
   )

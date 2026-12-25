@@ -1,6 +1,7 @@
 /** Domain values → Turkish UI labels (sentence case, plain language). */
 
 const ROLE_LABELS: Record<string, string> = {
+  Designer: 'Akış tasarımcısı',
   Requester: 'Talep Sahibi',
   Manager: 'Yönetici',
   'Finance Manager': 'Finans Yöneticisi',

@@ -102,7 +102,7 @@ export const useUiStore = create<UiState>()(
       }
     },
     {
-      name: 'istraflow:ui:v1',
+      name: import.meta.env.MODE === 'team' ? 'istraflow:team:ui' : 'istraflow:ui:v1',
       partialize: (state) => ({
         view: state.view,
         personaId: state.personaId,

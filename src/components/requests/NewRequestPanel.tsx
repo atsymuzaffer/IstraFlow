@@ -2,7 +2,7 @@ import { useMemo, useState, type ChangeEvent } from 'react'
 import { AlertTriangle, Check, Plus } from 'lucide-react'
 import type { FormField, FormValues, Persona, Workflow } from '../../domain/types'
 import { formFieldsOf } from '../../domain/engine'
-import { workflowService } from '../../domain/client'
+import { actions, workflowService } from '../../domain/client'
 import type { ValidationIssue } from '../../domain/service'
 import { formatTryDetail } from '../../lib/format'
 import { requestTitle, requestTotal } from '../../lib/requests'
@@ -173,7 +173,7 @@ export function NewRequestPanel({
     return workflow ? workflowService.validateRequestFormValues(workflow.id, values) : {}
   }
 
-  function handleSubmit() {
+  async function handleSubmit() {
     const found = validate()
     setErrors(found)
     setSubmitError(null)
@@ -194,7 +194,7 @@ export function NewRequestPanel({
     }
 
     try {
-      const request = workflowService.submitRequest({
+      const request = await actions.submitRequest({
         workflowId: workflow.id,
         formData,
         actor,

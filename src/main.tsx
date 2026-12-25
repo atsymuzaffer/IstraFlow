@@ -6,10 +6,11 @@ import '@fontsource/geist-sans/600.css'
 import '@xyflow/react/dist/style.css'
 import './index.css'
 import App from './App'
-import './domain/client'
+import { team } from './domain/client'
+import { TeamGate } from './components/shell/TeamGate'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {team ? <TeamGate><App /></TeamGate> : <App />}
   </StrictMode>,
 )

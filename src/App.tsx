@@ -7,8 +7,14 @@ import { useUiStore } from './state/uiStore'
 import { useViewHistory } from './state/useViewHistory'
 import { usePersistenceDegraded } from './state/useDomainState'
 
+import { canNavigate } from './lib/navigation'
+import { useSelectedPersona } from './state/useSelectedPersona'
+
 export default function App() {
-  const view = useUiStore((s) => s.view)
+  const requested = useUiStore((s) => s.view)
+  const { persona } = useSelectedPersona()
+  const view = canNavigate(requested, persona?.role) ? requested
+    : persona?.role === 'Designer' ? 'designer' : 'requests'
   const persistenceDegraded = usePersistenceDegraded()
   useViewHistory()
 

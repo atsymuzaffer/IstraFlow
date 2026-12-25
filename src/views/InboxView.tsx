@@ -6,7 +6,7 @@ import { Toast } from '../components/ui/Toast'
 import { ViewHeader } from '../components/shell/ViewHeader'
 import { ApprovalRow } from '../components/inbox/ApprovalRow'
 import { ApprovalDetail } from '../components/inbox/ApprovalDetail'
-import { workflowService } from '../domain/client'
+import { actions, workflowService } from '../domain/client'
 import { buildInboxItems, decisionEvents } from '../lib/inbox'
 import { useDomainState } from '../state/useDomainState'
 import { useSelectedPersona } from '../state/useSelectedPersona'
@@ -77,7 +77,7 @@ export function InboxView() {
     return () => window.clearTimeout(timeout)
   }, [toast])
 
-  function handleDecision(decision: 'approve' | 'reject', comment?: string) {
+  async function handleDecision(decision: 'approve' | 'reject', comment?: string) {
     if (!selected || !persona) return
     const input = {
       executionId: selected.approval.executionId,
@@ -88,8 +88,8 @@ export function InboxView() {
     try {
       const execution =
         decision === 'approve'
-          ? workflowService.approve(input)
-          : workflowService.reject(input)
+          ? await actions.approve(input)
+          : await actions.reject(input)
       setToast({
         kind: execution.status === 'failed' ? 'error' : 'success',
         message: decisionMessage(decision, execution),

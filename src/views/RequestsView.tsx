@@ -6,7 +6,7 @@ import { ViewHeader } from '../components/shell/ViewHeader'
 import { RequestRow } from '../components/requests/RequestRow'
 import { NewRequestPanel } from '../components/requests/NewRequestPanel'
 import { RequestDetail } from '../components/requests/RequestDetail'
-import { workflowService } from '../domain/client'
+import { team, workflowService } from '../domain/client'
 import { useDomainState } from '../state/useDomainState'
 import { useSelectedPersona } from '../state/useSelectedPersona'
 import { useUiStore } from '../state/uiStore'
@@ -31,6 +31,7 @@ export function RequestsView() {
   const state = useDomainState()
   const { requests, workflows } = state
   const { persona } = useSelectedPersona()
+  const canSubmit = !team || persona?.role === 'Requester'
   const [mode, setMode] = useState<'browse' | 'new'>('browse')
   const [filter, setFilter] = useState<StatusFilter>('all')
   const selectedRequestId = useUiStore((s) => s.selectedRequestId)
@@ -80,7 +81,7 @@ export function RequestsView() {
           </span>
         }
         actions={
-          mode === 'browse' ? (
+          canSubmit && mode === 'browse' ? (
             <Button
               variant="primary"
               size="sm"
@@ -202,6 +203,8 @@ export function RequestsView() {
               >
                 Bu filtrede talep yok; tüm talepler için filtreyi temizleyin.
               </EmptyState>
+            ) : !canSubmit ? (
+              <EmptyState icon={ClipboardList}>Henüz görüntüleyebileceğiniz talep yok.</EmptyState>
             ) : (
               <EmptyState
                 icon={ClipboardList}

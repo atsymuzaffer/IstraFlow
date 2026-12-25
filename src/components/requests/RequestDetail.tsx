@@ -1,3 +1,4 @@
+import { countLabel, english, t } from '../../lib/i18n'
 import { AlertTriangle, CircleDot, Clock3, GitFork, ShieldCheck } from 'lucide-react'
 import type { RequestDetailReadModel } from '../../domain/service'
 import { formFieldsOf } from '../../domain/engine'
@@ -17,13 +18,14 @@ function statusSummary(
   role: string | null,
 ): string {
   if (status === 'in-progress') {
+    if (english && currentLabel) return role ? `Waiting for ${roleLabel(role)} at ${currentLabel}.` : `Current step: ${currentLabel}.`
     if (role && currentLabel) return `${currentLabel} adımında ${roleLabel(role)} kararı bekleniyor.`
     if (currentLabel) return `${currentLabel} adımında akış devam ediyor.`
-    return 'Akış devam ediyor.'
+    return t('Akış devam ediyor.')
   }
-  if (status === 'cancelled') return 'Talep sahibi talebi geri çekti.'
-  if (status === 'approved') return 'Talep tüm onay adımlarını tamamladı.'
-  if (status === 'rejected') return 'Talep bir onay kararıyla reddedildi ve akış sonlandı.'
+  if (status === 'cancelled') return t('Talep sahibi talebi geri çekti.')
+  if (status === 'approved') return t('Talep tüm onay adımlarını tamamladı.')
+  if (status === 'rejected') return t('Talep bir onay kararıyla reddedildi ve akış sonlandı.')
   return 'Talep sistem hatasıyla durdu; yeni karar verilemez.'
 }
 
@@ -59,9 +61,9 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
             {requestTitle(request)}
           </h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--fg-2)">
-            <span title={request.id}>Talep #{request.id.slice(-6)}</span>
+            <span title={request.id}>{t('Talep')} #{request.id.slice(-6)}</span>
             {workflow && <span>{workflow.name}</span>}
-            {request.sourceId && <span>Önceki talep #{request.sourceId.slice(-6)}</span>}
+            {request.sourceId && <span>{t('Önceki talep')} #{request.sourceId.slice(-6)}</span>}
             {submitter && <span>{submitter}</span>}
             <time dateTime={request.createdAt}>{formatDateTime(request.createdAt)}</time>
           </div>
@@ -91,7 +93,7 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
         <div className="bg-(--surface) px-4 py-3">
           <div className="mb-0.5 flex items-center gap-1.5 text-xs text-(--fg-2)">
             <CircleDot size={14} strokeWidth={2} aria-hidden="true" />
-            Durum
+            {t('Durum')}
           </div>
           <div className="text-[13px] font-medium text-(--fg-1)">
             {requestStatusLabel(request.status)}
@@ -99,7 +101,7 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
         </div>
         {total !== null && (
           <div className="bg-(--surface) px-4 py-3">
-            <div className="mb-0.5 text-xs text-(--fg-2)">Toplam</div>
+            <div className="mb-0.5 text-xs text-(--fg-2)">{t('Toplam')}</div>
             <div className="text-[13px] font-semibold text-(--fg-1) tabular-nums">
               {formatTryDetail(total)}
             </div>
@@ -108,10 +110,10 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
         <div className="bg-(--surface) px-4 py-3">
           <div className="mb-0.5 flex items-center gap-1.5 text-xs text-(--fg-2)">
             <Clock3 size={14} strokeWidth={2} aria-hidden="true" />
-            Akıştaki konum
+            {t('Akıştaki konum')}
           </div>
           <div className="text-[13px] font-medium text-(--fg-1)">
-            {currentLabel ?? 'Konum kaydı yok'}
+            {currentLabel ?? t('Konum kaydı yok')}
           </div>
           <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-(--fg-2)">
             <span>{nodeTypeLabel(currentNode)}</span>
@@ -121,19 +123,19 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
         <div className="bg-(--surface) px-4 py-3">
           <div className="mb-0.5 flex items-center gap-1.5 text-xs text-(--fg-2)">
             <GitFork size={14} strokeWidth={2} aria-hidden="true" />
-            Akış kopyası
+            {t('Akış kopyası')}
           </div>
           <div className="text-[13px] font-medium text-(--fg-1)">
             {!execution
               ? 'Yürütme kaydı yok'
               : execution.status === 'running'
-                ? 'Gönderim anındaki akışla yürütülüyor'
-                : 'Gönderim anındaki akışa göre işlendi'}
+                ? t('Gönderim anındaki akışla yürütülüyor')
+                : t('Gönderim anındaki akışa göre işlendi')}
           </div>
           {execution && (
             <div className="mt-0.5 flex gap-2 text-xs text-(--fg-2) tabular-nums">
-              <span>{execution.workflowSnapshot.nodes.length} düğüm</span>
-              <span>{execution.workflowSnapshot.edges.length} bağlantı</span>
+              <span>{countLabel(execution.workflowSnapshot.nodes.length, 'düğüm')}</span>
+              <span>{countLabel(execution.workflowSnapshot.edges.length, 'bağlantı')}</span>
             </div>
           )}
         </div>
@@ -152,7 +154,7 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
               {statusSummary(request.status, currentLabel, role)}
             </p>
             <p className="mt-0.5 text-xs leading-5 text-(--fg-2)">
-              Tasarımcıda yapılan sonraki değişiklikler bu talebi etkilemez; bu talep gönderim anındaki değişmez akış kopyasına bağlıdır.
+              {t('Tasarımcıda yapılan sonraki değişiklikler bu talebi etkilemez; bu talep gönderim anındaki değişmez akış kopyasına bağlıdır.')}
             </p>
           </div>
         </div>
@@ -160,7 +162,7 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
 
       <section className="mb-6" aria-labelledby="request-form-data">
         <h3 id="request-form-data" className="mb-2.5 text-[13px] font-semibold text-(--fg-1)">
-          Gönderilen form bilgileri
+          {t('Gönderilen form bilgileri')}
         </h3>
         {fields.length === 0 ? (
           <div className="rounded-lg border border-dashed border-(--border) px-5 py-8 text-center">
@@ -192,10 +194,10 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
       <section aria-labelledby="request-history">
         <div className="mb-2.5 flex items-baseline justify-between gap-3">
           <h3 id="request-history" className="text-[13px] font-semibold text-(--fg-1)">
-            İşlem geçmişi
+            {t('İşlem geçmişi')}
           </h3>
           <span className="text-[11px] font-medium text-(--fg-3) tabular-nums">
-            {history.length} kayıt
+            {countLabel(history.length, 'kayıt')}
           </span>
         </div>
         {execution ? (

@@ -1,3 +1,4 @@
+import { english, t } from '../../lib/i18n'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, refresh, workflowService } from '../../domain/client'
 import { useUiStore } from '../../state/uiStore'
@@ -25,7 +26,7 @@ export function TeamGate({ children }: { children: ReactNode }) {
     }).catch(() => {
       if (!active) return
       setStatus('login')
-      setError('Sunucuya bağlanılamadı. Bağlantınızı kontrol edin.')
+      setError(t('Sunucuya bağlanılamadı. Bağlantınızı kontrol edin.'))
     })
     return () => { active = false; channel.close() }
   }, [])
@@ -39,29 +40,35 @@ export function TeamGate({ children }: { children: ReactNode }) {
       new BroadcastChannel('istra-session').postMessage('login')
       location.reload()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Giriş yapılamadı.')
+      setError(cause instanceof Error ? cause.message : t('Giriş yapılamadı.'))
       setBusy(false)
     }
   }
 
   if (status === 'ready') return children
-  if (status === 'loading') return <p role="status" className="p-6">Oturum kontrol ediliyor…</p>
+  if (status === 'loading') return <p role="status" className="p-6">{t('Oturum kontrol ediliyor…')}</p>
   return (
     <main className="flex min-h-dvh items-center justify-center bg-(--bg) p-4">
       <form onSubmit={login} className="flex w-full max-w-sm flex-col gap-4 rounded-lg border border-(--border) bg-(--bg-sidebar) p-6">
-        <LogoLockup />
-        <h1 className="text-xl font-semibold">Ekibinize giriş yapın</h1>
+        <div className="flex items-center justify-between gap-3">
+          <LogoLockup />
+          <a className="rounded-md px-2 py-2 text-xs text-(--fg-2) hover:bg-(--surface)"
+            href={english ? '?lang=tr' : '?lang=en'} lang={english ? 'tr' : 'en'}>
+            {english ? 'Türkçe' : 'English (preview)'}
+          </a>
+        </div>
+        <h1 className="text-xl font-semibold">{t('Ekibinize giriş yapın')}</h1>
         <label className="flex flex-col gap-1.5 text-xs text-(--fg-2)">
-          Kullanıcı adı
+          {t('Kullanıcı adı')}
           <input className={inputClass()} required name="login" autoComplete="username" />
         </label>
         <label className="flex flex-col gap-1.5 text-xs text-(--fg-2)">
-          Parola
+          {t('Parola')}
           <input className={inputClass()} required name="password" type="password" autoComplete="current-password" />
         </label>
         {error && <p role="alert" className="text-xs text-(--rejected)">{error}</p>}
         <Button type="submit" variant="primary" size="lg" disabled={busy}>
-          {busy ? 'Giriş yapılıyor…' : 'Giriş yap'}
+          {busy ? t('Giriş yapılıyor…') : t('Giriş yap')}
         </Button>
       </form>
     </main>

@@ -87,3 +87,36 @@ in-memory database. Set CHROMIUM_PATH to the system Chromium executable when
 Chrome/Edge is unavailable. For the demo, run `npm run preview -- --port 4173`
 and `npm run verify:e2e -- http://localhost:4173`. The GitHub verification
 workflow performs both browser runs without accessing a live database.
+
+## Language
+
+Turkish is the default. Use **English (preview)** before signing in or open the
+team edition with `?lang=en`. Sign-in, navigation, the activity overview and
+core request and decision actions use a typed catalog in `src/lib/i18n.ts`.
+Stored workflow names, labels, comments and historical data keep their original
+language. Advanced designer controls and some validation text remain Turkish.
+The standalone demo stays in Turkish.
+
+## Container deployment
+
+Use Docker Compose v2 in the repository root. The team service listens on
+loopback port 3100 on the host and stores the SQLite file in the named data
+volume. Account provisioning works from Bash as follows.
+
+```bash
+docker compose up --build -d --wait
+read -rs -p 'New password: ' password
+printf '%s' "$password" | docker compose exec -T team node server/user.ts alice "Alice" Requester
+unset password
+docker compose ps
+```
+
+Provision the other roles separately. Stop the service with `docker compose down`.
+Keep the data volume and back it up before upgrades. Set ISTRA_SECURE=1
+when using an HTTPS proxy. The runtime uses a non-root account.
+
+On machines with a private HTTPS proxy, BuildKit can mount a trusted CA bundle
+for npm during build only. With the default project name in the IstraFlow folder,
+run `docker build --secret id=npm_ca,src=/etc/ssl/certs/ca-certificates.crt -t istraflow-team .`
+and then `docker compose up -d --no-build --wait`. The certificate bundle is
+not copied into the image.

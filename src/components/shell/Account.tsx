@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n'
 import { useState } from 'react'
 import { LogOut, RefreshCw } from 'lucide-react'
 import { api, refresh } from '../../domain/client'
@@ -17,7 +18,7 @@ export function Account() {
       new BroadcastChannel('istra-session').postMessage('logout')
       location.reload()
     } catch {
-      setError(logout ? 'Çıkış yapılamadı. Tekrar deneyin.' : 'Veriler alınamadı. Tekrar deneyin.')
+      setError(logout ? t('Çıkış yapılamadı. Tekrar deneyin.') : t('Veriler alınamadı. Tekrar deneyin.'))
     }
   }
   return (
@@ -26,11 +27,11 @@ export function Account() {
         <p className="truncate font-medium">{persona?.name}</p>
         <p className="text-xs text-(--fg-2)">{roleLabel(persona?.role ?? '')}</p>
       </div>
-      <Button variant="ghost" aria-label="Yenile" title="Yenile" onClick={() => run(false)}>
-        <RefreshCw size={16} aria-hidden /> <span className="max-[1279px]:hidden">Yenile</span>
+      <Button variant="ghost" aria-label={t('Yenile')} title={t('Yenile')} onClick={() => run(false)}>
+        <RefreshCw size={16} aria-hidden /> <span className="max-[1279px]:hidden">{t('Yenile')}</span>
       </Button>
-      <Button variant="ghost" aria-label="Çıkış yap" title="Çıkış yap" onClick={() => run(true)}>
-        <LogOut size={16} aria-hidden /> <span className="max-[1279px]:hidden">Çıkış</span>
+      <Button variant="ghost" aria-label={t('Çıkış yap')} title={t('Çıkış yap')} onClick={() => run(true)}>
+        <LogOut size={16} aria-hidden /> <span className="max-[1279px]:hidden">{t('Çıkış')}</span>
       </Button>
       {error && <Toast kind="error" message={error} />}
     </div>

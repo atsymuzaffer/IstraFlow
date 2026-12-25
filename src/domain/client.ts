@@ -1,3 +1,4 @@
+import { serverMessage } from '../lib/i18n'
 import { createWorkflowService, STORAGE_KEY, type StorageLike } from './service'
 
 /**
@@ -52,7 +53,7 @@ export async function api(route: string, body?: unknown) {
   const data = await response.json()
   if (!response.ok) {
     if (response.status === 409) await refresh()
-    throw new Error(data.error || 'İşlem tamamlanamadı.')
+    throw new Error(serverMessage(data.error || 'İşlem tamamlanamadı.'))
   }
   return data
 }
@@ -63,7 +64,7 @@ function adopt(data: { revision: number; state: import('./types').AppState }) {
     location.reload()
     return
   }
-  if (data.revision <= revision) return
+  if (data.revision < revision) return
   revision = data.revision
   userId = id
   workflowService.saveState(data.state)

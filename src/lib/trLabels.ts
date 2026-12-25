@@ -1,10 +1,11 @@
+import { t } from './i18n'
 /** Domain values → Turkish UI labels (sentence case, plain language). */
 
 const ROLE_LABELS: Record<string, string> = {
-  Designer: 'Akış tasarımcısı',
-  Requester: 'Talep Sahibi',
-  Manager: 'Yönetici',
-  'Finance Manager': 'Finans Yöneticisi',
+  Designer: t('Akış tasarımcısı'),
+  Requester: t('Talep Sahibi'),
+  Manager: t('Yönetici'),
+  'Finance Manager': t('Finans Yöneticisi'),
 }
 
 export function roleLabel(role: string): string {
@@ -12,11 +13,11 @@ export function roleLabel(role: string): string {
 }
 
 const REQUEST_STATUS_LABELS: Record<string, string> = {
-  'in-progress': 'Devam ediyor',
-  cancelled: 'Geri çekildi',
-  approved: 'Onaylandı',
-  rejected: 'Reddedildi',
-  failed: 'Süreç Hatası',
+  'in-progress': t('Devam ediyor'),
+  cancelled: t('Geri çekildi'),
+  approved: t('Onaylandı'),
+  rejected: t('Reddedildi'),
+  failed: t('Süreç Hatası'),
 }
 
 export function requestStatusLabel(status: string): string {

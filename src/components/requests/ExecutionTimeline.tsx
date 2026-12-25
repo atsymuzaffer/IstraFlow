@@ -1,3 +1,4 @@
+import { english, t } from '../../lib/i18n'
 import type {
   ConditionOperator,
   Execution,
@@ -23,13 +24,13 @@ const NODE_DOT_VARS: Record<WorkflowNode['type'], string> = {
 }
 
 const OPERATOR_LABELS: Record<ConditionOperator, string> = {
-  eq: 'eşittir',
-  neq: 'eşit değildir',
-  gt: 'büyüktür',
-  gte: 'büyük veya eşittir',
-  lt: 'küçüktür',
-  lte: 'küçük veya eşittir',
-  contains: 'içerir',
+  eq: t('eşittir'),
+  neq: t('eşit değildir'),
+  gt: t('büyüktür'),
+  gte: t('büyük veya eşittir'),
+  lt: t('küçüktür'),
+  lte: t('küçük veya eşittir'),
+  contains: t('içerir'),
 }
 
 function eventColor(event: HistoryEvent, execution: Execution): string {
@@ -41,7 +42,7 @@ function eventColor(event: HistoryEvent, execution: Execution): string {
 }
 
 function actorLabel(event: HistoryEvent, personas: Persona[]): string {
-  if (event.actor === 'system') return 'sistem'
+  if (event.actor === 'system') return t('sistem')
   const persona = personas.find((candidate) => event.actorId ? candidate.id === event.actorId : candidate.name === event.actor)
   return persona ? `${event.actor} (${roleLabel(persona.role)})` : event.actor
 }
@@ -77,6 +78,10 @@ function conditionExplanation(event: HistoryEvent, execution: Execution): string
             candidate.sourceNodeId === node.id && candidate.label === branchLabel,
         )
   const target = nodeById(execution.workflowSnapshot, edge?.targetNodeId ?? null)
+  if (english) {
+    const result = matched ? 'Condition met' : 'Condition not met'
+    return `${result} (${fieldLabel} ${operator} ${expected}).${target?.label ? ' Next step: ' + target.label : ''}`
+  }
   const targetText = target?.label
     ? ` Akış ${target.label} adımına yönlendi.`
     : branchLabel === null
@@ -90,32 +95,32 @@ function eventTitle(event: HistoryEvent, execution: Execution): string {
   const label = nodeLabel(execution, event.nodeId)
   switch (event.type) {
     case 'cancelled':
-      return 'Talep geri çekildi'
+      return t('Talep geri çekildi')
     case 'attached':
-      return 'Dosya eklendi'
+      return t('Dosya eklendi')
     case 'delegated':
-      return 'Onay devredildi (' + event.data?.recipient + ')'
+      return t('Onay devredildi') + ' (' + event.data?.recipient + ')'
     case 'commented':
-      return 'Yorum eklendi'
+      return t('Yorum eklendi')
     case 'submitted':
-      return 'Talep oluşturuldu'
+      return t('Talep oluşturuldu')
     case 'node-entered': {
       const node = nodeById(execution.workflowSnapshot, event.nodeId ?? null)
       if (!node) return 'Akış ilerledi'
-      if (node.type === 'start') return 'Akış başlatıldı'
-      if (node.type === 'form') return 'Form bilgileri işlendi'
-      if (node.type === 'condition') return `${label} değerlendirildi`
-      if (node.type === 'approval') return `${label} bekleniyor`
-      return 'Bitiş düğümüne ulaşıldı'
+      if (node.type === 'start') return t('Akış başlatıldı')
+      if (node.type === 'form') return t('Form bilgileri işlendi')
+      if (node.type === 'condition') return english ? `${label} evaluated` : `${label} değerlendirildi`
+      if (node.type === 'approval') return english ? `${label} pending` : `${label} bekleniyor`
+      return t('Bitiş düğümüne ulaşıldı')
     }
     case 'approved':
-      return `${label} kararı: onaylandı`
+      return english ? `${label} approved` : `${label} kararı: onaylandı`
     case 'rejected':
-      return `${label} kararı: reddedildi`
+      return english ? `${label} rejected` : `${label} kararı: reddedildi`
     case 'completed':
-      return 'Akış tamamlandı'
+      return t('Akış tamamlandı')
     case 'failed':
-      return 'Süreç hatası'
+      return t('Süreç hatası')
   }
 }
 
@@ -125,7 +130,7 @@ function eventDetail(event: HistoryEvent, execution: Execution): string | null {
   const comment = event.data?.comment
   if (typeof comment === 'string' && comment.trim() !== '') return `“${comment}”`
   if (event.type === 'node-entered') return conditionExplanation(event, execution)
-  if (event.type === 'completed') return 'Talep tüm onay adımlarını tamamladı.'
+  if (event.type === 'completed') return t('Talep tüm onay adımlarını tamamladı.')
   return null
 }
 

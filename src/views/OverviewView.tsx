@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Clock3, Search } from 'lucide-react'
 import { ViewHeader } from '../components/shell/ViewHeader'
@@ -12,10 +13,10 @@ import { overdue } from '../domain/engine'
 import type { HistoryEventType } from '../domain/types'
 
 const labels: Record<HistoryEventType, string> = {
-  submitted: 'Talep oluşturuldu', approved: 'Onay verildi', rejected: 'Reddedildi',
-  cancelled: 'Geri çekildi', failed: 'Süreç hatası', commented: 'Yorum eklendi',
-  delegated: 'Devredildi', attached: 'Dosya eklendi', completed: 'Tamamlandı',
-  'node-entered': 'Adıma geçildi',
+  submitted: t('Talep oluşturuldu'), approved: t('Onay verildi'), rejected: t('Reddedildi'),
+  cancelled: t('Geri çekildi'), failed: t('Süreç hatası'), commented: t('Yorum eklendi'),
+  delegated: t('Devredildi'), attached: t('Dosya eklendi'), completed: t('Tamamlandı'),
+  'node-entered': t('Adıma geçildi'),
 }
 
 export function OverviewView() {
@@ -31,13 +32,13 @@ export function OverviewView() {
   const { queues, pending, late } = overview(state, now)
   const results = useMemo(() => searchHistory(state, query), [state, query])
   const stats = [
-    ['Görünen talepler', state.requests.length],
-    ['Bekleyen onaylar', pending],
-    ['24 saati geçenler', late],
+    [t('Görünen talepler'), state.requests.length],
+    [t('Bekleyen onaylar'), pending],
+    [t('24 saati geçenler'), late],
   ]
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ViewHeader title="Genel bakış" />
+      <ViewHeader title={t('Genel bakış')} />
       <div className="min-h-0 overflow-auto">
         <div className="mx-auto flex max-w-[880px] flex-col gap-6 px-4 py-6">
           <dl className="flex flex-wrap gap-x-12 gap-y-4">
@@ -49,27 +50,27 @@ export function OverviewView() {
             ))}
           </dl>
           <section>
-            <h2 className="mb-2 text-base font-semibold">Onay süreleri</h2>
-            {!queues.length && <p className="text-(--fg-2)">Bekleyen onay yok.</p>}
+            <h2 className="mb-2 text-base font-semibold">{t('Onay süreleri')}</h2>
+            {!queues.length && <p className="text-(--fg-2)">{t('Bekleyen onay yok.')}</p>}
             {queues.map(queue => (
               <div key={queue.role} className="flex flex-wrap items-center gap-2 border-t border-(--border) py-3">
                 <Clock3 size={16} aria-hidden />
                 <span>{roleLabel(queue.role)}</span>
-                <span className="text-xs text-(--fg-2)">{queue.count} bekliyor</span>
-                <span className="ml-auto text-xs text-(--fg-2)">En eski kayıt {formatRequestTime(queue.oldest, now)}</span>
-                {overdue(queue.oldest, now) && <span className="text-xs text-(--pending)">Gecikme var</span>}
+                <span className="text-xs text-(--fg-2)">{queue.count} {t('bekliyor')}</span>
+                <span className="ml-auto text-xs text-(--fg-2)">{t('En eski kayıt')} {formatRequestTime(queue.oldest, now)}</span>
+                {overdue(queue.oldest, now) && <span className="text-xs text-(--pending)">{t('Gecikme var')}</span>}
               </div>
             ))}
           </section>
           <section>
-            <h2 className="mb-3 text-base font-semibold">İşlem geçmişi</h2>
+            <h2 className="mb-3 text-base font-semibold">{t('İşlem geçmişi')}</h2>
             <label className="relative mb-3 block">
               <Search size={16} className="absolute top-2.5 left-3 text-(--fg-2)" aria-hidden />
               <input className={inputClass() + ' pl-10!'} value={query} type="search"
-                aria-label="Geçmişte ara" placeholder="Talep, kişi, yorum veya dosya ara"
+                aria-label={t('Geçmişte ara')} placeholder={t('Talep, kişi, yorum veya dosya ara')}
                 onChange={e => { setQuery(e.target.value); setLimit(30) }} />
             </label>
-            {results.length === 0 && <p className="text-(--fg-2)">{query ? 'Eşleşen işlem yok.' : 'Henüz işlem yok.'}</p>}
+            {results.length === 0 && <p className="text-(--fg-2)">{query ? t('Eşleşen işlem yok.') : t('Henüz işlem yok.')}</p>}
             {results.slice(0, limit).map(({ event, request, title }) => (
               <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-(--border) px-2 py-3 text-left hover:bg-(--surface)"
                 key={event.id} onClick={() => openRequest(request.id)}>
@@ -79,7 +80,7 @@ export function OverviewView() {
                 {!!event.data?.comment && <span className="basis-full truncate text-xs text-(--fg-2)">{String(event.data.comment)}</span>}
               </button>
             ))}
-            {results.length > limit && <Button onClick={() => setLimit(limit + 30)}>Daha fazla göster</Button>}
+            {results.length > limit && <Button onClick={() => setLimit(limit + 30)}>{t('Daha fazla göster')}</Button>}
           </section>
         </div>
       </div>

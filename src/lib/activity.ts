@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { listPendingApprovals, overdue } from '../domain/engine'
 import type { AppState } from '../domain/types'
 import { requestTitle } from './requests'
@@ -43,12 +44,12 @@ export function changes(before: AppState, after: AppState) {
   const previous = new Map(before.requests.map(r => [r.id, r.status]))
   const oldEvents = new Set(before.historyEvents.map(e => e.id))
   const notices = []
-  if (pending(after).some(key => !oldQueue.has(key))) notices.push('Yeni bir onay bekliyor.')
+  if (pending(after).some(key => !oldQueue.has(key))) notices.push(t('Yeni bir onay bekliyor.'))
   if (after.requests.some(r => r.ownerId === actor.id && previous.get(r.id) === 'in-progress'
-    && r.status !== 'in-progress')) notices.push('Talebiniz sonuçlandı.')
+    && r.status !== 'in-progress')) notices.push(t('Talebiniz sonuçlandı.'))
   if (after.historyEvents.some(e => e.type === 'commented' && !oldEvents.has(e.id))) {
-    notices.push('Yeni yorum var.')
+    notices.push(t('Yeni yorum var.'))
   }
-  if (!notices.length && JSON.stringify(before) !== JSON.stringify(after)) notices.push('Kayıtlar güncellendi.')
+  if (!notices.length && JSON.stringify(before) !== JSON.stringify(after)) notices.push(t('Kayıtlar güncellendi.'))
   return notices.join(' ')
 }

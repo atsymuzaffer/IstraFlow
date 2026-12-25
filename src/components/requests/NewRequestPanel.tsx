@@ -1,3 +1,4 @@
+import { countLabel, t } from '../../lib/i18n'
 import { useMemo, useState, type ChangeEvent } from 'react'
 import { AlertTriangle, Check, Plus } from 'lucide-react'
 import type { FormField, FormValues, Persona, Request, Workflow } from '../../domain/types'
@@ -63,7 +64,7 @@ function FieldControl({
           type="text"
           readOnly
           aria-readonly="true"
-          placeholder="Otomatik hesaplanır"
+          placeholder={t('Otomatik hesaplanır')}
           value={computedValue != null ? formatTryDetail(computedValue) : ''}
           className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
         />
@@ -229,7 +230,7 @@ export function NewRequestPanel({
         </div>
         <div>
           <p className="text-base font-semibold text-(--fg-1)">
-            Talebiniz oluşturuldu
+            {t('Talebiniz oluşturuldu')}
           </p>
           <p className="mt-1 flex items-baseline justify-center gap-2 text-[13px] text-(--fg-2)">
             <span>{request ? requestTitle(request) : ''}</span>
@@ -246,7 +247,7 @@ export function NewRequestPanel({
           className="mt-2"
           onClick={() => onCreated(createdId)}
         >
-          Talep listesine dön
+          {t('Talep listesine dön')}
         </Button>
       </div>
     )
@@ -256,12 +257,12 @@ export function NewRequestPanel({
     return (
       <div className="flex flex-col gap-4 px-6 py-6">
         <div>
-          <h2 className="text-base font-semibold text-(--fg-1)">Yeni talep</h2>
+          <h2 className="text-base font-semibold text-(--fg-1)">{t('Yeni talep')}</h2>
           <p className="mt-1 text-[13px] text-(--fg-2)">
-            Talebinize uygun iş akışını seçin.
+            {t('Talebinize uygun iş akışını seçin.')}
           </p>
         </div>
-        <div role="radiogroup" aria-label="İş akışı" className="flex flex-col gap-2">
+        <div role="radiogroup" aria-label={t('İş akışı')} className="flex flex-col gap-2">
           {workflows.map((w) => {
             const selected = w.id === (workflow?.id ?? null)
             return (
@@ -287,8 +288,8 @@ export function NewRequestPanel({
                     </span>
                   )}
                   <span className="mt-1.5 flex gap-3 text-[11px] text-(--fg-2)">
-                    <span>{w.nodes.length} düğüm</span>
-                    <span>{w.edges.length} bağlantı</span>
+                    <span>{countLabel(w.nodes.length, 'düğüm')}</span>
+                    <span>{countLabel(w.edges.length, 'bağlantı')}</span>
                   </span>
                 </span>
                 {selected && (
@@ -305,14 +306,14 @@ export function NewRequestPanel({
         </div>
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" onClick={onCancel}>
-            Vazgeç
+            {t('Vazgeç')}
           </Button>
           <Button
             variant="primary"
             disabled={!workflow}
             onClick={() => setStep('form')}
           >
-            Devam et
+            {t('Devam et')}
           </Button>
         </div>
       </div>
@@ -323,10 +324,10 @@ export function NewRequestPanel({
     <div className="flex flex-col gap-4 px-6 py-6">
       <div>
         <h2 className="text-base font-semibold text-(--fg-1)">
-          {workflow?.name ?? 'Yeni talep'}
+          {workflow?.name ?? t('Yeni talep')}
         </h2>
         <p className="mt-1 text-[13px] text-(--fg-2)">
-          Formu doldurun, talebiniz onay akışına gönderilsin.
+          {t('Formu doldurun, talebiniz onay akışına gönderilsin.')}
         </p>
       </div>
 
@@ -376,7 +377,7 @@ export function NewRequestPanel({
 
         <div className="flex items-center justify-end gap-2 pt-1">
           <Button variant="ghost" onClick={onCancel}>
-            Vazgeç
+            {t('Vazgeç')}
           </Button>
           <Button
             variant="primary"
@@ -384,7 +385,7 @@ export function NewRequestPanel({
             disabled={busy || blockingWorkflowIssues.length > 0}
           >
             <Plus size={14} aria-hidden="true" />
-            Talebi Oluştur
+            {t('Talebi Oluştur')}
           </Button>
         </div>
       </form>

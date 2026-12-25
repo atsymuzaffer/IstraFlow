@@ -1,3 +1,4 @@
+import { english, t } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Inbox } from 'lucide-react'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -21,10 +22,10 @@ type ToastState = {
 
 function decisionMessage(decision: 'approve' | 'reject', execution: Execution): string {
   if (decision === 'reject') {
-    return 'Red kararı kaydedildi. Talep reddedildi.'
+    return t('Red kararı kaydedildi. Talep reddedildi.')
   }
   if (execution.status === 'approved') {
-    return 'Onay kaydedildi. Talep onaylandı.'
+    return t('Onay kaydedildi. Talep onaylandı.')
   }
   if (execution.status === 'failed') {
     return 'Onay kaydedildi ancak akış hata verdi; talep ayrıntısından nedeni inceleyin.'
@@ -33,9 +34,10 @@ function decisionMessage(decision: 'approve' | 'reject', execution: Execution): 
     (candidate) => candidate.id === execution.currentNodeId,
   )
   if (node?.type === 'approval') {
+    if (english) return `Approval recorded. Next step: ${roleLabel(node.config.role)}.`
     return `Onay kaydedildi. Sıradaki onay: ${roleLabel(node.config.role)}.`
   }
-  return 'Onay kaydedildi. Talep akışta ilerledi.'
+  return t('Onay kaydedildi. Talep akışta ilerledi.')
 }
 
 /**
@@ -105,10 +107,10 @@ export function InboxView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ViewHeader
-        title="Onaylar"
+        title={t('Onaylar')}
         meta={
           <span className="text-xs text-(--fg-2) tabular-nums">
-            {items.length} bekleyen onay
+            {items.length} {t('bekleyen onay')}
           </span>
         }
       />
@@ -116,17 +118,17 @@ export function InboxView() {
       <div className="flex min-h-0 flex-1 max-[1023px]:flex-col">
         <div
           role="region"
-          aria-label="Onay listesi"
+          aria-label={t('Onay listesi')}
           className={`flex w-[380px] flex-none flex-col border-r border-(--border) bg-(--bg-sidebar) max-[1279px]:w-[320px] max-[1023px]:w-full max-[1023px]:border-r-0 ${
             showMobileDetail ? 'max-[1023px]:hidden' : ''
           }`}
         >
           <div className="flex-none px-4 pt-3.5 pb-2.5">
             <h2 className="text-[13px] font-semibold text-(--fg-1)">
-              Bekleyen onaylar
+              {t('Bekleyen onaylar')}
             </h2>
             <p className="mt-0.5 text-xs text-(--fg-2)">
-              Rolünüz: {persona ? roleLabel(persona.role) : 'Bilinmiyor'}
+              {t('Rolünüz')}: {persona ? roleLabel(persona.role) : t('Bilinmiyor')}
             </p>
           </div>
           <div className="flex flex-1 flex-col gap-1.5 overflow-auto px-2 pb-3">
@@ -146,7 +148,7 @@ export function InboxView() {
 
         <div
           role="region"
-          aria-label="Onay ayrıntısı"
+          aria-label={t('Onay ayrıntısı')}
           className={`flex min-w-0 flex-1 flex-col ${
             showMobileDetail ? '' : 'max-[1023px]:hidden'
           }`}
@@ -155,7 +157,7 @@ export function InboxView() {
             <div className="hidden flex-none items-center border-b border-(--border) px-2 py-1.5 max-[1023px]:flex">
               <Button variant="ghost" size="sm" onClick={() => setMobileDetailOpen(false)}>
                 <ArrowLeft size={14} aria-hidden="true" />
-                Onaylara dön
+                {t('Onaylara dön')}
               </Button>
             </div>
           )}
@@ -174,11 +176,11 @@ export function InboxView() {
                   icon={Inbox}
                   action={
                     <Button variant="secondary" size="sm" onClick={() => setView('requests')}>
-                      Talepleri görüntüle
+                      {t('Talepleri görüntüle')}
                     </Button>
                   }
                 >
-                  {persona
+                  {english ? 'No pending approvals. Open requests to check their progress.' : persona
                     ? `${roleLabel(persona.role)} rolünüz için onay bekleyen talep yok; talepleri görüntüleyerek süreç durumunu kontrol edin.`
                     : 'Onay bekleyen talep yok; talepleri görüntüleyerek süreç durumunu kontrol edin.'}
                 </EmptyState>

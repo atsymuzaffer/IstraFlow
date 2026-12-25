@@ -1,10 +1,11 @@
+import { english, t } from './i18n'
 /**
  * Display formatting helpers — currency and timestamps per DESIGN.md §3/§11.
  * tr-TR conventions: "." thousands, "," decimals, "₺" symbol.
  */
 
-const intFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 })
-const decFmt = new Intl.NumberFormat('tr-TR', {
+const intFmt = new Intl.NumberFormat(english ? 'en-GB' : 'tr-TR', { maximumFractionDigits: 0 })
+const decFmt = new Intl.NumberFormat(english ? 'en-GB' : 'tr-TR', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
@@ -22,16 +23,16 @@ export function formatTryDetail(amount: number): string {
   return `${decFmt.format(amount)} ₺`
 }
 
-const timeFmt = new Intl.DateTimeFormat('tr-TR', {
+const timeFmt = new Intl.DateTimeFormat(english ? 'en-GB' : 'tr-TR', {
   hour: '2-digit',
   minute: '2-digit',
 })
-const dayFmt = new Intl.DateTimeFormat('tr-TR', {
+const dayFmt = new Intl.DateTimeFormat(english ? 'en-GB' : 'tr-TR', {
   day: 'numeric',
   month: 'short',
 })
 
-const dateTimeFmt = new Intl.DateTimeFormat('tr-TR', {
+const dateTimeFmt = new Intl.DateTimeFormat(english ? 'en-GB' : 'tr-TR', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
@@ -56,9 +57,10 @@ export function formatRequestTime(iso: string, now: number = Date.now()): string
   const time = new Date(iso).getTime()
   if (Number.isNaN(time)) return ''
   const diff = now - time
-  if (diff < 60_000) return 'az önce'
+  if (diff < 60_000) return t('az önce')
+  if (english && diff < 3_600_000) return new Intl.RelativeTimeFormat('en', { style: 'short' }).format(-Math.floor(diff / 60000), 'minute')
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} dk önce`
   if (startOfDay(time) === startOfDay(now)) return timeFmt.format(time)
-  if (startOfDay(time) === startOfDay(now - 86_400_000)) return 'Dün'
+  if (startOfDay(time) === startOfDay(now - 86_400_000)) return t('Dün')
   return dayFmt.format(time)
 }

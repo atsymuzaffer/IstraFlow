@@ -1,22 +1,23 @@
 import { formFieldsOf, toNumber } from '../domain/engine'
 import type { ConditionNode, Edge, Workflow, WorkflowNode } from '../domain/types'
 import { formatNumericValue, isMonetaryFieldKey } from './formFields'
+import { t } from './i18n'
 import { roleLabel } from './trLabels'
 
 const NODE_TYPE_LABELS: Record<WorkflowNode['type'], string> = {
-  start: 'Başlangıç düğümü',
-  form: 'Form düğümü',
-  condition: 'Koşul düğümü',
-  approval: 'Onay düğümü',
-  end: 'Bitiş düğümü',
+  start: t('Başlangıç düğümü'),
+  form: t('Form düğümü'),
+  condition: t('Koşul düğümü'),
+  approval: t('Onay düğümü'),
+  end: t('Bitiş düğümü'),
 }
 
 const NODE_TYPE_SHORT_LABELS: Record<WorkflowNode['type'], string> = {
-  start: 'Başlangıç',
+  start: t('Başlangıç'),
   form: 'Form',
-  condition: 'Koşul',
-  approval: 'Onay',
-  end: 'Bitiş',
+  condition: t('Koşul'),
+  approval: t('Onay'),
+  end: t('Bitiş'),
 }
 
 const OPERATOR_SYMBOLS: Record<ConditionNode['config']['rule']['operator'], string> = {
@@ -26,7 +27,7 @@ const OPERATOR_SYMBOLS: Record<ConditionNode['config']['rule']['operator'], stri
   gte: '≥',
   lt: '<',
   lte: '≤',
-  contains: 'içerir',
+  contains: t('içerir'),
 }
 
 export function nodeTypeLabel(node: WorkflowNode | undefined): string {

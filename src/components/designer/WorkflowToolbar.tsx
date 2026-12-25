@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n'
 import { useState } from 'react'
 import { sendCommand } from '../../domain/client'
 import type { Workflow } from '../../domain/types'
@@ -5,7 +6,7 @@ import { useUiStore } from '../../state/uiStore'
 import { Button } from '../ui/Button'
 import { inputClass } from '../ui/controls'
 
-const labels = { draft: 'Taslak', active: 'Yayında', archived: 'Arşiv' }
+const labels = { draft: t('Taslak'), active: t('Yayında'), archived: t('Arşiv') }
 
 export function WorkflowToolbar({ workflow, workflows, select }: {
   workflow: Workflow
@@ -22,7 +23,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
   }
 
   async function change(action: 'copy' | 'version' | 'publish' | 'archive') {
-    if (action === 'archive' && !window.confirm('Bu sürüm arşivlensin mi? Mevcut talepler etkilenmez.')) return
+    if (action === 'archive' && !window.confirm(t('Bu sürüm arşivlensin mi? Mevcut talepler etkilenmez.'))) return
     setBusy(true)
     setError('')
     try {
@@ -31,7 +32,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
       })
       choose(result.id)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Akış güncellenemedi.')
+      setError(cause instanceof Error ? cause.message : t('Akış güncellenemedi.'))
     } finally {
       setBusy(false)
     }
@@ -39,8 +40,8 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
 
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-(--border) px-4 py-2">
-      <h1 className="sr-only">Akış tasarımı</h1>
-      <select className={inputClass() + ' min-w-0 max-w-sm'} aria-label="Akış ve sürüm"
+      <h1 className="sr-only">{t('Akış tasarımı')}</h1>
+      <select className={inputClass() + ' min-w-0 max-w-sm'} aria-label={t('Akış ve sürüm')}
         value={workflow.id} disabled={busy} onChange={e => choose(e.target.value)}>
         {workflows.map(w => (
           <option key={w.id} value={w.id}>
@@ -50,21 +51,21 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
       </select>
       {copy ? (
         <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); change('copy') }}>
-          <input aria-label="Yeni akış adı" placeholder="Yeni akış adı" maxLength={80} required
+          <input aria-label={t('Yeni akış adı')} placeholder={t('Yeni akış adı')} maxLength={80} required
             value={name} onChange={e => setName(e.target.value)} className={inputClass() + ' max-w-48'} />
-          <Button type="submit" variant="primary" disabled={busy}>Taslak oluştur</Button>
-          <Button variant="ghost" onClick={() => setCopy(false)}>Vazgeç</Button>
+          <Button type="submit" variant="primary" disabled={busy}>{t('Taslak oluştur')}</Button>
+          <Button variant="ghost" onClick={() => setCopy(false)}>{t('Vazgeç')}</Button>
         </form>
       ) : (
         <>
           {workflow.lifecycle === 'draft' ? (
-            <Button variant="primary" disabled={busy} onClick={() => change('publish')}>Yayımla</Button>
+            <Button variant="primary" disabled={busy} onClick={() => change('publish')}>{t('Yayımla')}</Button>
           ) : (
-            <Button variant="primary" disabled={busy} onClick={() => change('version')}>Yeni sürüm</Button>
+            <Button variant="primary" disabled={busy} onClick={() => change('version')}>{t('Yeni sürüm')}</Button>
           )}
-          <Button disabled={busy} onClick={() => setCopy(true)}>Kopyala</Button>
+          <Button disabled={busy} onClick={() => setCopy(true)}>{t('Kopyala')}</Button>
           {workflow.lifecycle !== 'archived' && (
-            <Button variant="ghost" disabled={busy} onClick={() => change('archive')}>Arşivle</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => change('archive')}>{t('Arşivle')}</Button>
           )}
         </>
       )}

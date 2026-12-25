@@ -1,3 +1,4 @@
+import { countLabel, t } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ClipboardList, Plus } from 'lucide-react'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -19,7 +20,7 @@ type StatusFilter = 'all' | RequestStatus
 const STATUS_FILTERS: RequestStatus[] = ['in-progress', 'approved', 'rejected', 'failed']
 if (team) STATUS_FILTERS.push('cancelled')
 const FILTERS: { id: StatusFilter; label: string }[] = [
-  { id: 'all', label: 'Tümü' },
+  { id: 'all', label: t('Tümü') },
   ...STATUS_FILTERS.map((id) => ({ id: id as StatusFilter, label: requestStatusLabel(id) })),
 ]
 
@@ -81,11 +82,11 @@ export function RequestsView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ViewHeader
-        title="Talepler"
+        title={t('Talepler')}
         meta={
           <span className="flex items-center gap-3 text-xs text-(--fg-2)">
             {workflow && <span className="max-w-48 truncate max-[639px]:hidden">{workflow.name}</span>}
-            <span>{requests.length} talep</span>
+            <span>{countLabel(requests.length, 'talep')}</span>
           </span>
         }
         actions={
@@ -99,7 +100,7 @@ export function RequestsView() {
               }}
             >
               <Plus size={14} aria-hidden="true" />
-              Yeni Talep
+              {t('Yeni Talep')}
             </Button>
           ) : undefined
         }
@@ -109,17 +110,17 @@ export function RequestsView() {
         {/* List column — 320px, --bg-sidebar (DESIGN.md §9). */}
         <div
           role="region"
-          aria-label="Talep listesi"
+          aria-label={t('Talep listesi')}
           className={`flex w-[320px] flex-none flex-col border-r border-(--border) bg-(--bg-sidebar) max-[1279px]:w-[280px] max-[1023px]:w-full max-[1023px]:border-r-0 ${
             showMobileDetail ? 'max-[1023px]:hidden' : ''
           }`}
         >
           <div className="px-4 pt-3.5 pb-2.5">
             <h2 className="text-[13px] font-semibold text-(--fg-1)">
-              Son talepler
+              {t('Son talepler')}
             </h2>
           </div>
-          <div className="flex flex-wrap gap-1.5 px-4 pb-3" role="group" aria-label="Durum filtresi">
+          <div className="flex flex-wrap gap-1.5 px-4 pb-3" role="group" aria-label={t('Durum filtresi')}>
             {FILTERS.map((f) => (
               <button
                 key={f.id}
@@ -140,8 +141,8 @@ export function RequestsView() {
             {filtered.length === 0 ? (
               <p className="px-3 py-6 text-center text-xs text-(--fg-2)">
                 {requests.length === 0
-                  ? 'Henüz talep yok.'
-                  : 'Bu filtrede talep yok.'}
+                  ? t('Henüz talep yok.')
+                  : t('Bu filtrede talep yok.')}
               </p>
             ) : (
               filtered.map((request) => (
@@ -164,7 +165,7 @@ export function RequestsView() {
         {/* Detail pane — creation panel state or the request detail read model. */}
         <div
           role="region"
-          aria-label="Talep ayrıntısı"
+          aria-label={t('Talep ayrıntısı')}
           className={`flex min-w-0 flex-1 flex-col ${
             showMobileDetail ? '' : 'max-[1023px]:hidden'
           }`}
@@ -173,7 +174,7 @@ export function RequestsView() {
             <div className="hidden flex-none items-center border-b border-(--border) px-2 py-1.5 max-[1023px]:flex">
               <Button variant="ghost" size="sm" onClick={() => setMobileDetailOpen(false)}>
                 <ArrowLeft size={14} aria-hidden="true" />
-                Taleplere dön
+                {t('Taleplere dön')}
               </Button>
             </div>
           )}
@@ -181,7 +182,7 @@ export function RequestsView() {
             {mode !== 'browse' ? (
               available.length === 0 ? (
                 <EmptyState icon={ClipboardList}>
-                  Başlatılabilecek iş akışı yok.
+                  {t('Başlatılabilecek iş akışı yok.')}
                 </EmptyState>
               ) : (
                 <NewRequestPanel
@@ -219,14 +220,14 @@ export function RequestsView() {
                 icon={ClipboardList}
                 action={
                   <Button variant="secondary" size="sm" onClick={() => setFilter('all')}>
-                    Filtreyi temizle
+                    {t('Filtreyi temizle')}
                   </Button>
                 }
               >
-                Bu filtrede talep yok; tüm talepler için filtreyi temizleyin.
+                {t('Bu filtrede talep yok; tüm talepler için filtreyi temizleyin.')}
               </EmptyState>
             ) : !canSubmit ? (
-              <EmptyState icon={ClipboardList}>Henüz görüntüleyebileceğiniz talep yok.</EmptyState>
+              <EmptyState icon={ClipboardList}>{t('Henüz görüntüleyebileceğiniz talep yok.')}</EmptyState>
             ) : (
               <EmptyState
                 icon={ClipboardList}
@@ -240,11 +241,11 @@ export function RequestsView() {
                     }}
                   >
                     <Plus size={14} aria-hidden="true" />
-                    Yeni Talep
+                    {t('Yeni Talep')}
                   </Button>
                 }
               >
-                Henüz talep yok; ilk talebinizi Yeni Talep ile oluşturun.
+                {t('Henüz talep yok; ilk talebinizi Yeni Talep ile oluşturun.')}
               </EmptyState>
             )}
           </div>

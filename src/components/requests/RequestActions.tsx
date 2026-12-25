@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n'
 import { Paperclip } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { sendCommand } from '../../domain/client'
@@ -17,12 +18,12 @@ export function RequestActions({ request, owner, assigned, retry }: {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function run(action: 'comment' | 'cancel' | 'attach' | 'delegate', attachment?: File) {
-    if (action === 'cancel' && !window.confirm('Talebi geri çekmek istiyor musunuz? Onay süreci sona erecek.')) return
+    if (action === 'cancel' && !window.confirm(t('Talebi geri çekmek istiyor musunuz? Onay süreci sona erecek.'))) return
     setBusy(true)
     setError('')
     try {
       if (attachment) {
-        if (attachment.size > 1048576) throw new Error('Dosya boyutu 1 MB sınırını aşıyor.')
+        if (attachment.size > 1048576) throw new Error(t('Dosya boyutu 1 MB sınırını aşıyor.'))
         const bytes = new Uint8Array(await attachment.arrayBuffer())
         let binary = ''
         for (let i = 0; i < bytes.length; i += 8192) {
@@ -34,7 +35,7 @@ export function RequestActions({ request, owner, assigned, retry }: {
         if (action === 'comment') setComment('')
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Talep güncellenemedi.')
+      setError(cause instanceof Error ? cause.message : t('Talep güncellenemedi.'))
     } finally {
       setBusy(false)
     }
@@ -44,22 +45,22 @@ export function RequestActions({ request, owner, assigned, retry }: {
   return (
     <div className="mx-auto flex max-w-[880px] flex-wrap gap-2 px-7 pt-4 max-[720px]:px-4">
       {retry ? (
-        <Button onClick={retry}>Düzenle ve yeniden gönder</Button>
+        <Button onClick={retry}>{t('Düzenle ve yeniden gönder')}</Button>
       ) : (
         <>
           <form className="flex min-w-0 grow basis-64 gap-2" onSubmit={e => { e.preventDefault(); run('comment') }}>
-            <input aria-label="Yorum" className={inputClass() + ' min-w-0'} maxLength={2000}
-              value={comment} onChange={e => setComment(e.target.value)} placeholder="Yorum yazın" />
-            <Button type="submit" disabled={busy || !comment.trim()}>Yorum ekle</Button>
+            <input aria-label={t('Yorum')} className={inputClass() + ' min-w-0'} maxLength={2000}
+              value={comment} onChange={e => setComment(e.target.value)} placeholder={t('Yorum yazın')} />
+            <Button type="submit" disabled={busy || !comment.trim()}>{t('Yorum ekle')}</Button>
           </form>
           {assigned && (
             <form className="flex min-w-0 grow basis-64 gap-2" onSubmit={e => {
               e.preventDefault()
-              if (window.confirm('Bu onay aynı roldeki kullanıcıya devredilsin mi?')) run('delegate')
+              if (window.confirm(t('Bu onay aynı roldeki kullanıcıya devredilsin mi?'))) run('delegate')
             }}>
-              <input aria-label="Devralacak kullanıcı adı" className={inputClass() + ' min-w-0'}
-                value={login} onChange={e => setLogin(e.target.value)} placeholder="Devralacak kullanıcı adı" />
-              <Button type="submit" disabled={busy || !login.trim()}>Devret</Button>
+              <input aria-label={t('Devralacak kullanıcı adı')} className={inputClass() + ' min-w-0'}
+                value={login} onChange={e => setLogin(e.target.value)} placeholder={t('Devralacak kullanıcı adı')} />
+              <Button type="submit" disabled={busy || !login.trim()}>{t('Devret')}</Button>
             </form>
           )}
           {owner && (
@@ -69,13 +70,13 @@ export function RequestActions({ request, owner, assigned, retry }: {
                 if (chosen) run('attach', chosen)
                 e.target.value = ''
               }} />
-              <Button onClick={() => file.current?.click()} disabled={busy} title="PDF veya PNG, en fazla 1 MB">
-                <Paperclip size={14} aria-hidden />Dosya ekle
+              <Button onClick={() => file.current?.click()} disabled={busy} title={t('PDF veya PNG, en fazla 1 MB')}>
+                <Paperclip size={14} aria-hidden />{t('Dosya ekle')}
               </Button>
             </>
           )}
           {owner && (
-            <Button variant="danger" disabled={busy} onClick={() => run('cancel')}>Geri çek</Button>
+            <Button variant="danger" disabled={busy} onClick={() => run('cancel')}>{t('Geri çek')}</Button>
           )}
         </>
       )}

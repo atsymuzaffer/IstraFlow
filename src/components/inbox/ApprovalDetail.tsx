@@ -1,3 +1,4 @@
+import { english, t } from '../../lib/i18n'
 import { useState } from 'react'
 import { Check, ClipboardList, X } from 'lucide-react'
 import { formFieldsOf, nodeById } from '../../domain/engine'
@@ -37,12 +38,12 @@ export function ApprovalDetail({
   const [comment, setComment] = useState('')
   const [commentError, setCommentError] = useState<string | null>(null)
   const fields = formFieldsOf(item.execution.workflowSnapshot)
-  const waitingLabel = `${item.node.label ?? 'Onay'} bekliyor`
+  const waitingLabel = english ? 'Awaiting approval' : `${item.node.label ?? 'Onay'} bekliyor`
 
   function submitDecision(decision: 'approve' | 'reject') {
     const trimmed = comment.trim()
     if (decision === 'reject' && trimmed === '') {
-      setCommentError('Reddetme açıklaması zorunludur.')
+      setCommentError(t('Reddetme açıklaması zorunludur.'))
       return
     }
     setCommentError(null)
@@ -57,7 +58,7 @@ export function ApprovalDetail({
             {requestTitle(item.request)}
           </h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--fg-2)">
-            <span>Talep #{item.request.id.slice(-6)}</span>
+            <span>{t('Talep')} #{item.request.id.slice(-6)}</span>
             {item.workflow && <span>{item.workflow.name}</span>}
             {item.submitter && <span>{item.submitter}</span>}
             <span>{formatRequestTime(item.request.createdAt)}</span>
@@ -71,19 +72,19 @@ export function ApprovalDetail({
             onClick={() => onOpenRequest(item.request.id)}
           >
             <ClipboardList size={14} aria-hidden="true" />
-            Taleplerde aç
+            {t('Taleplerde aç')}
           </Button>
         </div>
       </div>
 
       <div className="mb-5 rounded-lg border border-(--border) bg-(--surface) px-4 py-3">
-        <div className="text-xs text-(--fg-2)">Akıştaki konum</div>
+        <div className="text-xs text-(--fg-2)">{t('Akıştaki konum')}</div>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="text-[13px] font-semibold text-(--fg-1)">
             {item.node.label ?? 'Onay'}
           </span>
           <span className="text-[11px] font-medium text-(--node-approval)">
-            Onay düğümü
+            {t('Onay düğümü')}
           </span>
         </div>
         <div className="mt-0.5 text-xs text-(--fg-2)">
@@ -93,7 +94,7 @@ export function ApprovalDetail({
 
       <section className="mb-5" aria-labelledby="approval-form-data">
         <h3 id="approval-form-data" className="mb-2.5 text-[13px] font-semibold text-(--fg-1)">
-          Talep bilgileri
+          {t('Talep bilgileri')}
         </h3>
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-(--border) bg-(--border) max-[720px]:grid-cols-1">
           {fields.map((field) => (
@@ -119,14 +120,14 @@ export function ApprovalDetail({
       {decisions.length > 0 && (
         <section className="mb-5" aria-labelledby="approval-previous-decisions">
           <h3 id="approval-previous-decisions" className="mb-2.5 text-[13px] font-semibold text-(--fg-1)">
-            Önceki kararlar
+            {t('Önceki kararlar')}
           </h3>
           <div className="flex flex-col gap-2">
             {decisions.map((event) => {
               const nodeLabel =
                 nodeById(item.execution.workflowSnapshot, event.nodeId ?? null)?.label ??
                 'Onay'
-              const verb = event.type === 'approved' ? 'onayladı' : 'reddetti'
+              const verb = english ? (event.type === 'approved' ? 'approved' : 'rejected') : event.type === 'approved' ? 'onayladı' : 'reddetti'
               const decisionComment = commentOf(event)
               return (
                 <div
@@ -141,7 +142,7 @@ export function ApprovalDetail({
                   />
                   <span className="min-w-0 flex-1 leading-5 text-(--fg-2)">
                     <span className="font-medium text-(--fg-1)">{event.actor}</span> {nodeLabel}{' '}
-                    kararını {verb}
+                    {english ? '' : 'kararını '}{verb}
                     {decisionComment && <>: “{decisionComment}”</>}
                   </span>
                   <span className="flex-none text-(--fg-2)">
@@ -156,10 +157,10 @@ export function ApprovalDetail({
 
       <section aria-labelledby="approval-decision">
         <h3 id="approval-decision" className="mb-2.5 text-[13px] font-semibold text-(--fg-1)">
-          Kararınız
+          {t('Kararınız')}
         </h3>
         <label htmlFor="decision-comment" className="mb-1.5 block text-xs font-medium text-(--fg-2)">
-          Karar açıklaması
+          {t('Karar açıklaması')}
         </label>
         <textarea
           id="decision-comment"
@@ -168,7 +169,7 @@ export function ApprovalDetail({
             setComment(event.target.value)
             if (commentError) setCommentError(null)
           }}
-          placeholder="Karar açıklaması (reddetme kararında zorunlu)"
+          placeholder={t('Karar açıklaması (reddetme kararında zorunlu)')}
           aria-invalid={Boolean(commentError) || undefined}
           aria-describedby={
             commentError
@@ -183,20 +184,20 @@ export function ApprovalDetail({
           </p>
         )}
         <p id="decision-comment-help" className="mt-1.5 text-xs leading-5 text-(--fg-2)">
-          Reddetme kararlarında açıklama zorunludur; talep sahibi reddin nedenini burada görür.
+          {t('Reddetme kararlarında açıklama zorunludur; talep sahibi reddin nedenini burada görür.')}
         </p>
         <div className="mt-3 flex items-center gap-2">
           <Button variant="danger" onClick={() => submitDecision('reject')}>
             <X size={14} aria-hidden="true" />
-            Reddet
+            {t('Reddet')}
           </Button>
           <Button variant="primary" className="ml-auto" onClick={() => submitDecision('approve')}>
             <Check size={14} aria-hidden="true" />
-            Onayla
+            {t('Onayla')}
           </Button>
         </div>
         <p className="mt-2.5 text-[11px] leading-4 text-(--fg-2)">
-          Kararınız işlem geçmişine kaydedilir. Reddedilen talepler yeniden açılamaz.
+          {t('Kararınız işlem geçmişine kaydedilir. Reddedilen talepler yeniden açılamaz.')}
         </p>
       </section>
     </div>

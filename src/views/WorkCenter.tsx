@@ -23,6 +23,7 @@ export function WorkCenter() {
   if (!persona) return null
   const canStart = hasRole(persona,'Requester')
   const items = buildInboxItems(state,listPendingApprovals(state, persona.role, persona.id))
+  const corrections=state.requests.filter(r=>r.ownerId===persona.id && state.executions.some(e=>e.requestId===r.id && e.returned && e.status==='running'))
   const catalog = state.workflows.filter(w => (!w.lifecycle || w.lifecycle==='active') && w.name.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')))
   const events = [...state.historyEvents].reverse()
   const recent = [...new Map(events.map(event => [event.executionId,state.executions.find(e=>e.id===event.executionId)])).values()].slice(0,10)
@@ -36,12 +37,13 @@ export function WorkCenter() {
         </div>
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <div className={panel}>
-            <h3 className="flex items-center gap-2 font-semibold"><Inbox size={16}/>{t('Bekleyen işlerim')} <span className="ml-auto text-(--pending)">{items.length}</span></h3>
-            {!items.length && <p className="py-4 text-center text-(--fg-2)">{t('Bekleyen işiniz yok.')}</p>}
+            <h3 className="flex items-center gap-2 font-semibold"><Inbox size={16}/>{t('Bekleyen işlerim')} <span className="ml-auto text-(--pending)">{items.length+corrections.length}</span></h3>
+            {corrections.map(r=><button key={r.id} className={row} onClick={()=>openRequest(r.id)}><span>{requestTitle(r)}</span><span>Düzeltme bekliyor</span></button>)}
+            {!items.length && !corrections.length && <p className="py-4 text-center text-(--fg-2)">{t('Bekleyen işiniz yok.')}</p>}
             {items.map(item=><div key={item.execution.id} className={row}>
               <div className="min-w-0 break-words"><p className="font-medium">{requestTitle(item.request)}</p>
                 <p className="text-xs text-(--fg-2)">{item.node.label} / {item.submitter}</p>
-                <span className={overdue(item.approval.parkedAt) ? 'text-xs text-(--pending)' : 'text-xs text-(--fg-2)'}>{overdue(item.approval.parkedAt) && 'Gecikti / '}{new Date(item.approval.parkedAt).toLocaleString('tr')}</span>
+                <span className={overdue(item.approval.parkedAt,undefined,item.approval.deadline) ? 'text-xs text-(--pending)' : 'text-xs text-(--fg-2)'}>{overdue(item.approval.parkedAt,undefined,item.approval.deadline) && 'Gecikti / '}{new Date(item.approval.parkedAt).toLocaleString('tr')}</span>
               </div>
               <Button onClick={()=>{setView('inbox');setSelectedApprovalExecutionId(item.execution.id)}}>{t('İşleme al')}</Button>
             </div>)}

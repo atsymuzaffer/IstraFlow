@@ -7,7 +7,7 @@ import { Toast } from '../components/ui/Toast'
 import { ViewHeader } from '../components/shell/ViewHeader'
 import { ApprovalRow } from '../components/inbox/ApprovalRow'
 import { ApprovalDetail } from '../components/inbox/ApprovalDetail'
-import { actions, workflowService } from '../domain/client'
+import { actions, sendCommand, workflowService } from '../domain/client'
 import { buildInboxItems, decisionEvents } from '../lib/inbox'
 import { useDomainState } from '../state/useDomainState'
 import { useSelectedPersona } from '../state/useSelectedPersona'
@@ -34,6 +34,7 @@ function decisionMessage(decision: 'approve' | 'reject', execution: Execution): 
     (candidate) => candidate.id === execution.currentNodeId,
   )
   if (node?.type === 'approval') {
+    if (execution.votes?.length) return 'Onay kaydedildi. Diğer rollerin kararı bekleniyor.'
     if (english) return `Approval recorded. Next step: ${roleLabel(node.config.role)}.`
     return `Onay kaydedildi. Sıradaki onay: ${roleLabel(node.config.role)}.`
   }
@@ -79,7 +80,7 @@ export function InboxView() {
     return () => window.clearTimeout(timeout)
   }, [toast])
 
-  async function handleDecision(decision: 'approve' | 'reject', comment?: string, edits?:Record<string,string>) {
+  async function handleDecision(decision: 'approve' | 'reject' | 'return', comment?: string, edits?:Record<string,string>) {
     if (!selected || !persona) return
     const input = {
       executionId: selected.approval.executionId,
@@ -88,6 +89,11 @@ export function InboxView() {
     }
 
     try {
+      if (decision==='return') {
+        await sendCommand({action:'returnForCorrection',executionId:input.executionId,comment})
+        setToast({kind:'success',message:'Başvuru düzeltmeye gönderildi.'})
+        return
+      }
       const execution =
         decision === 'approve'
           ? await actions.approve(input)

@@ -142,3 +142,46 @@ test('a published workflow writes the final validated form once and does not dis
   await run('DELETE FROM Records WHERE Id=@_requestId')
   assert.equal(external.prepare('SELECT COUNT(*) AS n FROM Records').get()?.n,1)
 })
+
+test('parallel approvals require distinct actors, corrections restart checks on the same record',async t=>{
+  const {db,command}=await fixture(t)
+  db.prepare("INSERT INTO staff VALUES ('Requester',1,0,?)").run(JSON.stringify({manager:'Manager'}))
+  const run=async (actor:string,c:object,expected=200)=>{
+    const response=await command(actor,c)
+    const data=await response.json() as {error?:string;state:AppState;result:{id:string}}
+    assert.equal(response.status,expected,data.error)
+    return data
+  }
+  const workflowId=(await run('Admin',{action:'createProcess',name:'İzin',template:'leave'})).result.id
+  const configure=(config:object)=>run('Admin',{action:'configureWorkflowNode',config:{workflowId,type:'approval',label:'İnceleme',role:'Manager',...config}})
+  await configure({nodeId:'approval',supervisor:true,deadline:2,returnLabel:'Düzelt'})
+  const nodeId=(await run('Admin',{action:'addWorkflowNode',type:'approval',workflowId,position:{x:700,y:100}})).result.id
+  await configure({nodeId,parallel:['Finance Manager']})
+  await run('Admin',{action:'removeWorkflowEdge',workflowId,edgeId:'finish'})
+  for (const [sourceNodeId,targetNodeId] of [['approval',nodeId],[nodeId,'end']]) {
+    await run('Admin',{action:'addWorkflowEdge',workflowId,sourceNodeId,targetNodeId})
+  }
+  await run('Admin',{action:'publish',workflowId})
+  const submit={action:'submitRequest',workflowId,formData:{subject:'Yıllık izin',days:1,startDate:'2027-02-02'}}
+  const initial=await run('Requester',submit)
+  const executionId=initial.state.executions[0].id
+  assert.equal(initial.state.executions[0].delegateId,'Manager')
+  const ask={action:'returnForCorrection',executionId}
+  await run('Manager',ask,422)
+  await run('Manager',{...ask,comment:'Gün sayısı yanlış'})
+  const approve={action:'approve',executionId}
+  await run('Manager',approve,403)
+  const correction={...submit,formData:{...submit.formData,days:2},correctionId:initial.result.id}
+  await run('Requester',correction)
+  await run('Requester',correction,403)
+  await run('Manager',approve)
+  await run('Manager',approve)
+  assert.equal(readWorkspace(db).state.requests[0].status,'in-progress')
+  await run('Manager',approve,403)
+  await run('Finance Manager',approve)
+  const {state}=readWorkspace(db)
+  assert.equal(state.requests.length,1)
+  assert.equal(state.requests[0].formData.days,2)
+  assert.equal(state.requests[0].status,'approved')
+  assert.deepEqual(state.historyEvents.filter(h=>h.type==='corrected'||h.type==='returned').map(h=>h.type),['returned','corrected'])
+})

@@ -49,8 +49,11 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
   const { request, execution, workflow, currentNode, submitter, history } = detail
   const total = requestTotal(request)
   const fields = execution ? formFieldsOf(execution.workflowSnapshot) : []
-  const role = approvalRoleOf(currentNode)
-  const currentLabel = currentNode ? nodeDisplayLabel(currentNode) : null
+  const correcting=execution?.returned && execution.status==='running'
+  const pending=currentNode?.type==='approval' ? [currentNode.config.role,...currentNode.config.parallel??[]]
+    .filter(r=>!execution?.votes?.some(v=>v.role===r)).map(roleLabel) : []
+  const role = correcting ? null : pending.length ? pending.join(' / ') : approvalRoleOf(currentNode)
+  const currentLabel = correcting ? 'Başvuranda' : currentNode ? nodeDisplayLabel(currentNode) : null
   const error = failureMessage(history)
 
   return (
@@ -151,7 +154,7 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
           />
           <div>
             <p className="text-[13px] font-medium text-(--fg-1)">
-              {statusSummary(request.status, currentLabel, role)}
+              {correcting?'Başvuru sahibinin düzeltmesi bekleniyor.':statusSummary(request.status, currentLabel, role)}
             </p>
             <p className="mt-0.5 text-xs leading-5 text-(--fg-2)">
               {t('Tasarımcıda yapılan sonraki değişiklikler bu talebi etkilemez; bu talep gönderim anındaki değişmez akış kopyasına bağlıdır.')}

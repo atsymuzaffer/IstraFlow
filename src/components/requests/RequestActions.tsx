@@ -6,10 +6,11 @@ import type { Request } from '../../domain/types'
 import { Button } from '../ui/Button'
 import { inputClass } from '../ui/controls'
 
-export function RequestActions({ request, owner, assigned, retry }: {
+export function RequestActions({ request, owner, assigned, retry, returned }: {
   request: Request
   owner: boolean
   assigned: boolean
+  returned?:boolean
   retry?: () => void
 }) {
   const file = useRef<HTMLInputElement>(null)
@@ -45,7 +46,7 @@ export function RequestActions({ request, owner, assigned, retry }: {
   return (
     <div className="mx-auto flex max-w-[880px] flex-wrap gap-2 px-7 pt-4 max-[720px]:px-4">
       {retry ? (
-        <Button onClick={retry}>{t('Düzenle ve yeniden gönder')}</Button>
+        <Button onClick={retry}>{returned?'Düzeltmeyi aç':t('Düzenle ve yeniden gönder')}</Button>
       ) : (
         <>
           <form className="flex min-w-0 grow basis-64 gap-2" onSubmit={e => { e.preventDefault(); run('comment') }}>

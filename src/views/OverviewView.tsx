@@ -9,11 +9,11 @@ import { useUiStore } from '../state/uiStore'
 import { overview, searchHistory } from '../lib/activity'
 import { formatDateTime, formatRequestTime } from '../lib/format'
 import { roleLabel } from '../lib/trLabels'
-import { overdue } from '../domain/engine'
+
 import type { HistoryEventType } from '../domain/types'
 
 const labels: Record<HistoryEventType, string> = {
-  'sql-written':'SQL işlemi tamamlandı', submitted: t('Talep oluşturuldu'), approved: t('Onay verildi'), rejected: t('Reddedildi'),
+  returned:'Düzeltmeye gönderildi', corrected:'Düzeltildi', 'sql-written':'SQL işlemi tamamlandı', submitted: t('Talep oluşturuldu'), approved: t('Onay verildi'), rejected: t('Reddedildi'),
   cancelled: t('Geri çekildi'), failed: t('Süreç hatası'), commented: t('Yorum eklendi'),
   delegated: t('Devredildi'), attached: t('Dosya eklendi'), completed: t('Tamamlandı'),
   'node-entered': t('Adıma geçildi'),
@@ -34,7 +34,7 @@ export function OverviewView() {
   const stats = [
     [t('Görünen talepler'), state.requests.length],
     [t('Bekleyen onaylar'), pending],
-    [t('24 saati geçenler'), late],
+    ['Süresi geçenler', late],
   ]
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -58,7 +58,7 @@ export function OverviewView() {
                 <span>{roleLabel(queue.role)}</span>
                 <span className="text-xs text-(--fg-2)">{queue.count} {t('bekliyor')}</span>
                 <span className="ml-auto text-xs text-(--fg-2)">{t('En eski kayıt')} {formatRequestTime(queue.oldest, now)}</span>
-                {overdue(queue.oldest, now) && <span className="text-xs text-(--pending)">{t('Gecikme var')}</span>}
+                {queue.late && <span className="text-xs text-(--pending)">{t('Gecikme var')}</span>}
               </div>
             ))}
           </section>

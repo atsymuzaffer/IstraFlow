@@ -25,8 +25,8 @@ export function ApprovalRow({ item, selected, onSelect }: ApprovalRowProps) {
         selected ? 'bg-(--surface) shadow-[inset_2px_0_0_var(--accent)]' : ''
       }`}
     >
-      {team && overdue(item.approval.parkedAt) && (
-        <span className="text-xs font-medium text-(--pending)">{t('24 saati geçti, öncelikli')}</span>
+      {team && overdue(item.approval.parkedAt,undefined,item.approval.deadline) && (
+        <span className="text-xs font-medium text-(--pending)">{item.approval.deadline?'Süresi geçti, öncelikli':t('24 saati geçti, öncelikli')}</span>
       )}
       <span className="flex items-baseline gap-2">
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-(--fg-1)">

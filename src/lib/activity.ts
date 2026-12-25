@@ -6,16 +6,17 @@ import { requestStatusLabel } from './trLabels'
 
 export function overview(state: AppState, now: number) {
   const pending = listPendingApprovals(state)
-  const queues = new Map<string, { role: string; count: number; oldest: string }>()
+  const queues = new Map<string, { role: string; count: number; oldest: string; late:boolean }>()
   for (const item of pending) {
-    const queue = queues.get(item.role) ?? { role: item.role, count: 0, oldest: item.parkedAt }
+    const queue = queues.get(item.role) ?? { role: item.role, count: 0, oldest: item.parkedAt, late:false }
+    if (overdue(item.parkedAt,now,item.deadline)) queue.late=true
     queue.count++
     if (queue.oldest > item.parkedAt) queue.oldest = item.parkedAt
     queues.set(item.role, queue)
   }
   return {
     pending: pending.length,
-    late: pending.filter(p => overdue(p.parkedAt, now)).length,
+    late: pending.filter(p => overdue(p.parkedAt, now,p.deadline)).length,
     queues: Array.from(queues.values()).sort((a,b) => a.oldest.localeCompare(b.oldest)),
   }
 }

@@ -95,6 +95,7 @@ export interface ConfigurationIssue {
 }
 
 export interface SubmitRequestInput {
+  correctionId?: string
   sourceId?: string
   workflowId: string
   formData: FormValues
@@ -234,6 +235,7 @@ const FORM_FIELD_TYPES = new Set<string>(FIELD_TYPES)
 const REQUEST_STATUSES = new Set(['in-progress', 'approved', 'rejected', 'failed', 'cancelled'])
 const EXECUTION_STATUSES = new Set(['running', 'approved', 'rejected', 'failed', 'cancelled'])
 const HISTORY_EVENT_TYPES = new Set([
+  'returned','corrected',
   'sql-written',
   'attached',
   'delegated',
@@ -826,6 +828,7 @@ function analyzeNodeConfiguration(
       type: 'approval',
       label,
       role: input.role,
+      returnLabel: input.returnLabel?.trim() || undefined, firstResponse:input.firstResponse,
       approveLabel: input.approveLabel?.trim() || undefined,
       rejectLabel: input.rejectLabel?.trim() || undefined,
       editable: input.editable, supervisor: input.supervisor, parallel: input.parallel, deadline: input.deadline,
@@ -1132,7 +1135,7 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
             configured = {
               ...candidate,
               label: configuration.label,
-              config: { role: configuration.role, approveLabel: configuration.approveLabel, rejectLabel: configuration.rejectLabel,
+              config: { role: configuration.role, returnLabel:configuration.returnLabel, firstResponse:configuration.firstResponse, approveLabel: configuration.approveLabel, rejectLabel: configuration.rejectLabel,
                 editable: configuration.editable, supervisor: configuration.supervisor, parallel: configuration.parallel, deadline: configuration.deadline },
             }
             return configured

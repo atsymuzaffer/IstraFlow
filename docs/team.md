@@ -192,3 +192,20 @@ a later rejection. The same request cannot be withdrawn or automatically
 resubmitted once a write step is reached. A crash before claiming a parked
 step can leave it waiting for operator reconciliation. Do not change a
 connection alias to point at a different system during an active workflow.
+
+## Review policies
+
+An approval node may use an optional return button. A return requires a
+reason and puts the record in the owner's personal queue. Corrections keep the
+same request and history, use the pinned form version and repeat the workflow
+from the start. After an external write, returns are disabled.
+
+Use a single role for editable review fields and optional supervisor routing.
+If the requester's active supervisor holds that role they have priority until
+the configured deadline. Otherwise the role pool handles it. A parallel
+approval uses separate roles with either the first decision or one positive
+decision per role. A rejection ends the review immediately. No actor can
+approve twice in the same parallel step or approve their own request. Review
+roles must have enough distinct members. Parallel reviews do not support
+editing or delegation. Deadlines use elapsed hours and are checked when
+loading a queue. They never automatically approve or reject.

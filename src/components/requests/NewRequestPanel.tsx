@@ -17,6 +17,7 @@ import { inputClass, NUMBER_INPUT_CLASS, textareaClass } from '../ui/controls'
 type Step = 'pick' | 'form' | 'success'
 
 interface NewRequestPanelProps {
+  correcting?: boolean
   initialId?: string
   source?: Request
   workflows: Workflow[]
@@ -147,7 +148,7 @@ function WorkflowValidationNotice({
  * submit → success feedback. All mutations go through the service layer.
  */
 export function NewRequestPanel({
-  source, initialId,
+  source, initialId, correcting,
   workflows,
   actor,
   onCancel,
@@ -233,7 +234,8 @@ export function NewRequestPanel({
     try {
       setBusy(true)
       const request = await actions.submitRequest({
-        sourceId: source?.id,
+        correctionId: correcting ? source?.id : undefined,
+        sourceId: correcting ? undefined : source?.id,
         workflowId: workflow.id,
         formData,
         actor,
@@ -261,7 +263,7 @@ export function NewRequestPanel({
         </div>
         <div>
           <p className="text-base font-semibold text-(--fg-1)">
-            {t('Talebiniz oluşturuldu')}
+            {correcting?'Düzeltmeniz kaydedildi':t('Talebiniz oluşturuldu')}
           </p>
           <p className="mt-1 flex items-baseline justify-center gap-2 text-[13px] text-(--fg-2)">
             <span>{request ? requestTitle(request) : ''}</span>
@@ -432,7 +434,7 @@ export function NewRequestPanel({
             disabled={busy || fields.some(f=>f.lookupId && !options[f.lookupId]) || blockingWorkflowIssues.length > 0}
           >
             <Plus size={14} aria-hidden="true" />
-            {t('Talebi Oluştur')}
+            {correcting?'Düzeltmeyi gönder':t('Talebi Oluştur')}
           </Button>
         </div>
       </form>

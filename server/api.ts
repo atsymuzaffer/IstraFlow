@@ -120,8 +120,11 @@ export function createApp(db: DatabaseSync) {
   async function loadOptions(req: express.Request, id: string) {
     const actor = currentUser(db, token(req))
     if (!hasRole(actor, 'Requester')) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
-    const workflow = findWorkflow(readWorkspace(db).state, id)
-    if (!isActive(workflow)) throw new Problem(409, 'Bu sürüm artık yayında değil. Güncel sürümle yeni bir talep başlatın.')
+    const {state}=readWorkspace(db)
+    const workflow = findWorkflow(state,id)
+    const correction=state.requests.some(r=>r.ownerId===actor.id && r.workflowId===id &&
+      state.executions.some(e=>e.requestId===r.id && e.returned && e.status==='running'))
+    if (!isActive(workflow) && !correction) throw new Problem(409, 'Bu sürüm artık yayında değil. Güncel sürümle yeni bir talep başlatın.')
     return formOptions(db, actor, workflow)
   }
   app.route('/api/drafts/:id').get((req,res)=>{

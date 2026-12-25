@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { plan } from './mutation.ts'
 import { permitted, hasRole } from '../src/domain/access.ts'
 import { checkResubmission, updateRequest } from './requests.ts'
@@ -7,7 +8,7 @@ import { createProcess, findWorkflow, isActive, manageWorkflow } from './workflo
 import { z } from 'zod'
 import type { DatabaseSync } from 'node:sqlite'
 import { createWorkflowService } from '../src/domain/service.ts'
-import { formFieldsOf, listPendingApprovals } from '../src/domain/engine.ts'
+import { formFieldsOf, listPendingApprovals, restartAfterCorrection } from '../src/domain/engine.ts'
 import type { AppState, Persona } from '../src/domain/types.ts'
 import { Problem, readWorkspace, transaction, writeWorkspace } from './database.ts'
 
@@ -33,8 +34,8 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('attach'), requestId: id, name: z.string().max(140).regex(/^[\p{L}\p{N} _()-]+\.(pdf|png)$/iu), content: z.base64().max(1398104) }),
   z.object({ action: z.literal('cancel'), requestId: id }),
   z.object({ action: z.literal('comment'), requestId: id, comment: z.string().trim().min(1).max(2000) }),
-  z.object({ action: z.literal('submitRequest'), sourceId: id.optional(), ...graph, formData: z.record(key, scalar) }),
-  z.object({ action: z.enum(['approve', 'reject']), ...decision }),
+  z.object({ action: z.literal('submitRequest'), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, scalar) }),
+  z.object({ action: z.enum(['approve', 'reject','returnForCorrection']), ...decision }),
   z.object({ action: z.literal('addWorkflowNode'), ...graph, position,
     type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql']) }),
   z.object({ action: z.literal('moveWorkflowNode'), ...node, position }),
@@ -45,6 +46,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('configureWorkflowNode'), config: z.discriminatedUnion('type', [
     z.object({ ...config, type: z.enum(['start', 'end']) }),
     z.object({ ...config, type: z.literal('approval'), role: id,
+      firstResponse:z.boolean().optional(), returnLabel:z.string().max(48).optional(),
       approveLabel: z.string().max(48).optional(), rejectLabel: z.string().max(48).optional(),
       editable: z.array(key).max(100).optional(), supervisor: z.boolean().optional(),
       parallel: z.array(id).max(10).optional(), deadline: z.int().min(1).max(8760).optional() }),
@@ -61,7 +63,7 @@ export function visibleState(state: AppState, actor: Persona): AppState {
   const pending = listPendingApprovals(state, actor.role, actor.id, actor.roles)
   const allowed = new Set(pending.map(item => item.executionId))
   for (const event of state.historyEvents) {
-    if (event.actorId === actor.id && ['submitted','approved','rejected'].includes(event.type)) allowed.add(event.executionId)
+    if (event.actorId === actor.id && ['submitted','approved','rejected','returned'].includes(event.type)) allowed.add(event.executionId)
   }
   const redact = <T extends import('../src/domain/types.ts').WorkflowSnapshot>(graph:T):T => permitted(actor,'write') ? graph : {
     ...graph, nodes: graph.nodes.map(n=>n.type==='sql' ? {...n,config:{connection:'',statement:''}} : n)
@@ -93,7 +95,10 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
   if ('requestId' in input) return updateRequest(db, state, actor, input)
   if (input.action === 'submitRequest') {
     requireAccess(hasRole(actor, 'Requester'))
-    requireAccess(state.workflows.some(w => w.id === input.workflowId && isActive(w)))
+    const correction=state.requests.find(r=>r.id===input.correctionId && r.workflowId===input.workflowId && r.ownerId===actor.id)
+    const execution=state.executions.find(e=>e.requestId===correction?.id && e.returned && e.status==='running')
+    if (input.correctionId) requireAccess(!!execution && !input.sourceId)
+    else requireAccess(state.workflows.some(w => w.id === input.workflowId && isActive(w)))
     if (input.sourceId) checkResubmission(state, actor, input.sourceId, findWorkflow(state, input.workflowId))
     const workflow = findWorkflow(state, input.workflowId)
     const labels: Record<string, string> = {}
@@ -104,6 +109,13 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       const match = options.get(field.lookupId ?? '')?.find(o => o.value === value)
       if (!match) throw new Problem(422, 'Seçilen kayıt artık geçerli değil. Formu yeniden açın.')
       labels[field.key] = match.label
+    }
+    if (correction && execution) {
+      restartAfterCorrection(state,execution,correction,actor,input.formData)
+      correction.lookupLabels=labels
+      const title=formFieldsOf(workflow).find(f=>f.type==='text' && correction.formData[f.key])
+      correction.title=title?String(correction.formData[title.key]):workflow.name
+      return {state,result:correction,target:correction.id,action:'corrected'}
     }
     if (!input.sourceId) db.prepare('DELETE FROM drafts WHERE user_id=? AND workflow=?').run(actor.id, workflow.id)
     result = service.submitRequest({ ...input, actor })
@@ -116,6 +128,19 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     target = result.id
   } else if ('executionId' in input) {
     requireAccess(listPendingApprovals(state, actor.role, actor.id, actor.roles).some(p => p.executionId === input.executionId))
+    if (input.action==='returnForCorrection') {
+      const execution=state.executions.find(e=>e.id===input.executionId)!
+      const node=execution.workflowSnapshot.nodes.find(n=>n.id===execution.currentNodeId)
+      const history=state.historyEvents.filter(e=>e.executionId===execution.id)
+      requireAccess(node?.type==='approval' && !!node.config.returnLabel)
+      if (!input.comment?.trim()) throw new Problem(422,'İade gerekçesi zorunludur.')
+      if (history.some(h=>h.type==='sql-written')) throw new Problem(422,'SQL işlemi yapılmış başvuru iade edilemez.')
+      execution.returned=true
+      execution.updatedAt=new Date().toISOString()
+      state.historyEvents.push({id:randomUUID(),executionId:execution.id,nodeId:node?.id,type:'returned',actorId:actor.id,
+        actor:actor.name,seq:history.length+1,at:execution.updatedAt,data:{comment:input.comment.trim()}})
+      return {state,result:undefined,target:execution.id,action}
+    }
     result = service[input.action]({ ...input, actor })
     target = result.id
   } else {

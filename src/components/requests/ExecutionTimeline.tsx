@@ -97,9 +97,11 @@ function eventTitle(event: HistoryEvent, execution: Execution): string {
   if (step?.type==='approval') {
     if (event.type==='approved' && step.config.approveLabel) return label+' / '+step.config.approveLabel+' (onaylandı)'
     if (event.type==='rejected' && step.config.rejectLabel) return label+' / '+step.config.rejectLabel+' (reddedildi)'
-    if (event.type==='node-entered' && (step.config.approveLabel || step.config.rejectLabel)) return label+' / '+roleLabel(step.config.role)
+    if (event.type==='node-entered' && (step.config.approveLabel || step.config.rejectLabel || step.config.parallel?.length)) return label+' / '+[step.config.role,...step.config.parallel??[]].map(roleLabel).join(', ')
   }
   switch (event.type) {
+    case 'returned': return 'Düzeltme için başvurana iade edildi'
+    case 'corrected': return 'Başvuru düzeltildi ve süreç yeniden başladı'
     case 'sql-written': return 'SQL / '+event.data?.operation+' tamamlandı'
     case 'cancelled':
       return t('Talep geri çekildi')
@@ -210,6 +212,8 @@ export function ExecutionTimeline({
                 {String(event.data.name)}
               </a>
             )}
+            {event.type==='node-entered' && typeof event.data?.recipient==='string' && <p className="text-xs text-(--fg-2)">Atanan kişi — {event.data.recipient}</p>}
+            {typeof event.data?.role==='string' && <p className="text-xs text-(--fg-2)">{roleLabel(event.data.role)}</p>}
             {Array.isArray(event.data?.changed) && <p className="text-xs text-(--fg-2)">Güncellenen alanlar — {event.data.changed.join(', ')}</p>}
             {detail && (
               <p className="mt-1 max-w-[75ch] wrap-anywhere text-xs leading-5 text-(--fg-2)">

@@ -77,11 +77,13 @@ export interface ConditionNode extends NodeBase {
 
 export interface ApprovalConfig {
   role: string
+  returnLabel?: string
   approveLabel?: string
   rejectLabel?: string
   editable?: string[]
   supervisor?: boolean
   parallel?: string[]
+  firstResponse?: boolean
   deadline?: number
 }
 
@@ -159,6 +161,8 @@ export interface WorkflowSnapshot {
 
 export interface Execution {
   delegateId?: string
+  returned?: boolean
+  votes?: {role:string;actor:string}[]
   id: string
   requestId: string
   workflowId: string
@@ -186,6 +190,8 @@ export interface Persona {
 }
 
 export type HistoryEventType =
+  | 'returned'
+  | 'corrected'
   | 'sql-written'
   | 'cancelled'
   | 'delegated'

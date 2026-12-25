@@ -45,7 +45,9 @@ export function updateRequest(db: DatabaseSync, state: AppState, actor: Persona,
   let data: Record<string, unknown> = {}
   if (input.action === 'comment') data = { comment: input.comment }
   if (input.action === 'delegate') {
-    if (overdue(execution.updatedAt)) throw new Problem(422, 'Geciken onaylar tüm role açıktır.')
+    const node=execution.workflowSnapshot.nodes.find(n=>n.id===execution.currentNodeId)
+    if (node?.type!=='approval' || node.config.parallel?.length) throw new Problem(422,'Paralel adım devredilemez.')
+    if (overdue(execution.updatedAt,Date.now(),node.config.deadline)) throw new Problem(422, 'Geciken onaylar tüm role açıktır.')
     const role = listPendingApprovals(state, actor.role, actor.id, actor.roles).find(p => p.requestId === request.id)!.role
     const user = db.prepare(`SELECT id, name FROM users LEFT JOIN staff ON users.id=staff.user_id WHERE login=? AND (role=? OR ? IN (SELECT value FROM json_each(profile, '$.roles'))) AND id<>? AND id<>? AND coalesce(active,1)=1`)
       .get(input.login, role, role, actor.id, request.ownerId ?? '')

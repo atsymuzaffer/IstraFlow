@@ -24,7 +24,7 @@ function commentOf(event: HistoryEvent): string | null {
 interface ApprovalDetailProps {
   item: InboxItem
   decisions: HistoryEvent[]
-  onDecide: (decision: 'approve' | 'reject', comment?: string, edits?: Record<string,string>) => void
+  onDecide: (decision: 'approve' | 'reject' | 'return', comment?: string, edits?: Record<string,string>) => void
   onOpenRequest: (requestId: string) => void
 }
 
@@ -47,10 +47,10 @@ export function ApprovalDetail({
   const fields = formFieldsOf(item.execution.workflowSnapshot)
   const waitingLabel = english ? 'Awaiting approval' : `${item.node.label ?? 'Onay'} bekliyor`
 
-  function submitDecision(decision: 'approve' | 'reject') {
+  function submitDecision(decision: 'approve' | 'reject' | 'return') {
     const trimmed = comment.trim()
-    if (decision === 'reject' && trimmed === '') {
-      setCommentError(t('Reddetme açıklaması zorunludur.'))
+    if (decision !== 'approve' && trimmed === '') {
+      setCommentError(decision==='return'?'İade gerekçesi zorunludur.':t('Reddetme açıklaması zorunludur.'))
       return
     }
     setCommentError(null)
@@ -95,7 +95,9 @@ export function ApprovalDetail({
           </span>
         </div>
         <div className="mt-0.5 text-xs text-(--fg-2)">
-          Yetkili rol: {roleLabel(item.node.config.role)}
+          Yetkili rol: {roleLabel(item.approval.role)}
+          {!!item.node.config.parallel?.length && <p>{item.node.config.firstResponse?'İlk karar yeterli':(item.execution.votes?.length??0)+' / '+(1+item.node.config.parallel.length)+' onay alındı'}</p>}
+          {team && <p>Son tarih — {new Date(Date.parse(item.execution.updatedAt)+(item.node.config.deadline??24)*3600000).toLocaleString('tr')}</p>}
         </div>
       </div>
 
@@ -111,7 +113,7 @@ export function ApprovalDetail({
                 field.type === 'textarea' ? 'col-span-2 max-[720px]:col-span-1' : ''
               }`}
             >
-              <div className="mb-0.5 text-xs text-(--fg-2)">{field.label}</div>
+              {!item.node.config.editable?.includes(field.key) && <div className="mb-0.5 text-xs text-(--fg-2)">{field.label}</div>}
               <div
                 className={`text-[13px] text-(--fg-1) ${
                   field.type === 'number' ? 'font-medium tabular-nums' : ''
@@ -199,12 +201,14 @@ export function ApprovalDetail({
         <p id="decision-comment-help" className="mt-1.5 text-xs leading-5 text-(--fg-2)">
           {t('Reddetme kararlarında açıklama zorunludur; talep sahibi reddin nedenini burada görür.')}
         </p>
-        <div className="mt-3 flex items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button variant="danger" onClick={() => submitDecision('reject')}>
             <X size={14} aria-hidden="true" />
             {item.node.config.rejectLabel || t('Reddet')}
           </Button>
-          <Button variant="primary" className="ml-auto" onClick={() => submitDecision('approve')}>
+          {team && item.node.config.returnLabel && !history.some(h=>h.type==='sql-written') &&
+            <Button onClick={()=>submitDecision('return')}>{item.node.config.returnLabel}</Button>}
+          <Button variant="primary" className="ml-auto"  onClick={() => submitDecision('approve')}>
             <Check size={14} aria-hidden="true" />
             {item.node.config.approveLabel || t('Onayla')}
           </Button>

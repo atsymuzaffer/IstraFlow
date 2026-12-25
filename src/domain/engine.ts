@@ -1,6 +1,7 @@
 import { inputIssue } from './fields.ts'
 import type {
   AppState,
+  Persona,
   ConditionRule,
   Edge,
   Execution,
@@ -261,6 +262,18 @@ export function validateWorkflow(
       if (outs.length > 1) {
         error('Onay düğümünün tam olarak bir çıkış bağlantısı olmalı.', node.id)
       }
+      const group = [node.config.role,...node.config.parallel??[]]
+      if (new Set(group).size!==group.length || node.config.parallel?.some(r=>!roleNames.has(r))) {
+        error('Paralel onay için farklı ve geçerli roller seçin.',node.id)
+      }
+      if (group.length>1 && (node.config.supervisor || node.config.editable?.length)) {
+        error('Paralel adımda kişisel atama ve eşzamanlı alan düzenlemesi kullanılamaz.',node.id)
+      }
+      if (node.config.editable?.some(key=>!formFieldsByKey.has(key) || formFieldsByKey.get(key)?.computed || formFieldsByKey.get(key)?.type==='lookup')) {
+        error('Düzenleme izni verilen alanları kontrol edin.',node.id)
+      }
+      const captions = [node.config.approveLabel || 'Onayla',node.config.rejectLabel || 'Reddet',node.config.returnLabel].filter(Boolean)
+      if (new Set(captions).size!==captions.length) error('Karar düğmelerine farklı adlar verin.',node.id)
       const role = node.config.role
       if (!role || !roleNames.has(role)) {
         error(
@@ -506,6 +519,7 @@ export interface PendingApproval {
   role: string
   workflowId: string
   /** When the execution parked on this approval node. */
+  deadline?: number
   parkedAt: string
 }
 
@@ -753,6 +767,26 @@ function advanceExecution(
   touch()
 }
 
+export function restartAfterCorrection(state:AppState,execution:Execution,request:Request,actor:Persona,values:FormValues) {
+  const graph=execution.workflowSnapshot
+  const start=graph.nodes.find(n=>n.type==='start')
+  if (!start || !execution.returned || execution.status!=='running' || actor.id!==request.ownerId) {
+    throw new Error('Düzeltme beklenmiyor.')
+  }
+  const previous=request.formData
+  request.formData=normalizeFormData({...graph,id:request.workflowId,name:'',createdAt:request.createdAt},values)
+  const changed=Array.from(new Set([...Object.keys(previous),...Object.keys(request.formData)]))
+    .filter(key=>previous[key]!==request.formData[key])
+  execution.returned=false
+  delete execution.delegateId
+  delete execution.votes
+  const event=makeEvent(execution.id,eventSequencer(state.historyEvents,execution.id)(),'corrected',actor.name,
+    execution.currentNodeId??undefined,{changed},new Date().toISOString())
+  event.actorId=actor.id
+  state.historyEvents.push(event)
+  advanceExecution(execution,request,state.historyEvents,start.id)
+}
+
 export function finishSql(state:AppState, execution:Execution, success:boolean, operation:string) {
   const node = nodeById(execution.workflowSnapshot,execution.currentNodeId)
   const request = state.requests.find(r=>r.id===execution.requestId)
@@ -885,16 +919,17 @@ function beginDecision(
   input: DecisionInput,
 ): DecisionContext {
   const { execution, request, node } = findParkedApproval(state, input.executionId)
-  if (node.config.role !== input.actor.role && !input.actor.roles?.includes(node.config.role)) {
+  const role = pendingRoles(execution,node).find(r=>input.actor.role===r || input.actor.roles?.includes(r))
+  if (!role || execution.returned || request.ownerId===input.actor.id || execution.votes?.some(v=>v.actor===input.actor.id)) {
     throw new Error(
       `${input.actor.name} bu onayı veremez: düğüm ${node.config.role} rolünü gerektiriyor.`,
     )
   }
-  if (execution.delegateId && execution.delegateId !== input.actor.id && !overdue(execution.updatedAt)) {
+  if (execution.delegateId && execution.delegateId !== input.actor.id && !overdue(execution.updatedAt, Date.now(), node.config.deadline)) {
     throw new Error('Bu onay başka bir kullanıcıya devredildi.')
   }
   return {
-    node,
+    node: {...node, config: {...node.config, role}},
     nextExecution: { ...execution, delegateId: undefined, steps: [...execution.steps] },
     nextRequest: { ...request },
     historyEvents: [...state.historyEvents],
@@ -951,11 +986,19 @@ export function approveExecution(
       'approved',
       input.actor.name,
       node.id,
-      { ...decisionData('approved', input.comment), ...(keys.length ? { changed: keys } : {}) },
+      { ...decisionData('approved', input.comment), ...(node.config.parallel?.length ? {role:node.config.role} : {}), ...(keys.length ? { changed: keys } : {}) },
       new Date().toISOString(),
     ),
   )
 
+  if (node.config.parallel?.length && !node.config.firstResponse) {
+    const votes = [...nextExecution.votes??[], {role:node.config.role,actor:input.actor.id}]
+    if (votes.length <= node.config.parallel.length) {
+      nextExecution.votes = votes
+      return commitDecision(state,ctx)
+    }
+  }
+  delete nextExecution.votes
   nextExecution.steps.push(node.id)
   const next = outgoingEdges(nextExecution.workflowSnapshot.edges, node.id)[0]
   if (!next) {
@@ -1010,8 +1053,12 @@ export function rejectExecution(
   return commitDecision(state, ctx)
 }
 
-export function overdue(parkedAt: string, now = Date.now()) {
-  return now - Date.parse(parkedAt) >= 24 * 60 * 60 * 1000
+function pendingRoles(e:Execution,node:ApprovalNodeRef) {
+  return [node.config.role,...node.config.parallel??[]].filter(r=>!e.votes?.some(v=>v.role===r))
+}
+
+export function overdue(parkedAt: string, now = Date.now(), hours = 24) {
+  return now - Date.parse(parkedAt) >= hours * 60 * 60 * 1000
 }
 
 /** Pending approvals derived from running Executions parked on Approval nodes. */
@@ -1026,20 +1073,23 @@ export function listPendingApprovals(
     if (execution.status !== 'running') continue
     const node = nodeById(execution.workflowSnapshot, execution.currentNodeId)
     if (!node || node.type !== 'approval') continue
-    if (role !== undefined && node.config.role !== role && !roles?.includes(node.config.role)) continue
+    if (execution.returned || execution.votes?.some(v=>v.actor===actorId)) continue
+    const choices=pendingRoles(execution,node).filter(r=>role===undefined || r===role || roles?.includes(r))
+    if (!choices.length) continue
     if (actorId && state.requests.some(r => r.id === execution.requestId && r.ownerId === actorId)) continue
-    if (actorId && execution.delegateId && execution.delegateId !== actorId && !overdue(execution.updatedAt)) continue
-    pending.push({
+    if (actorId && execution.delegateId && execution.delegateId !== actorId && !overdue(execution.updatedAt, Date.now(), node.config.deadline)) continue
+    for (const selected of (actorId ? choices.slice(0,1) : choices)) pending.push({
       executionId: execution.id,
       requestId: execution.requestId,
       nodeId: node.id,
-      role: node.config.role,
+      role: selected,
+      ...(node.config.deadline ? {deadline:node.config.deadline}:{}),
       workflowId: execution.workflowId,
       parkedAt: execution.updatedAt,
     })
   }
   const now = Date.now()
-  return pending.sort((a, b) => Number(overdue(b.parkedAt, now)) - Number(overdue(a.parkedAt, now)))
+  return pending.sort((a, b) => Number(overdue(b.parkedAt, now,b.deadline)) - Number(overdue(a.parkedAt, now,a.deadline)))
 }
 
 /** Name of the persona who submitted a request (its `submitted` event actor). */

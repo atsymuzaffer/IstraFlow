@@ -912,7 +912,7 @@ export function NodeConfigPanel({
                   value={draft.role}
                   onChange={(value) => {
                     setDraft((current) =>
-                      current.type === 'approval' ? { ...current, role: value } : current,
+                      current.type === 'approval' ? { ...current, role: value, parallel:current.parallel?.filter(r=>r!==value) } : current,
                     )
                     setError(null)
                   }}
@@ -932,10 +932,21 @@ export function NodeConfigPanel({
               {team && <div className="grid gap-3 text-xs text-(--fg-2)">
                 <label>Kabul düğmesi<input maxLength={48} className={inputClass()} placeholder="Onayla" value={draft.approveLabel??''} onChange={e=>setDraft({...draft,approveLabel:e.target.value})}/></label>
                 <label>Ret düğmesi<input maxLength={48} className={inputClass()} placeholder="Reddet" value={draft.rejectLabel??''} onChange={e=>setDraft({...draft,rejectLabel:e.target.value})}/></label>
-                <p>Ret gerekçesi zorunludur.</p>
+                <label>İade düğmesi (isteğe bağlı)<input maxLength={48} className={inputClass()} placeholder="Düzeltmeye gönder" value={draft.returnLabel??''} onChange={e=>setDraft({...draft,returnLabel:e.target.value})}/></label>
+                <p>Ret ve iade gerekçesi zorunludur.</p>
+                <label>İşlem süresi (saat)<input type="number" min={1} max={8760} className={inputClass()} placeholder="24" value={draft.deadline??''} onChange={e=>setDraft({...draft,deadline:e.target.value ? Number(e.target.value):undefined})}/></label>
+                <label><input type="checkbox" checked={!!draft.supervisor} disabled={!!draft.parallel?.length} onChange={e=>setDraft({...draft,supervisor:e.target.checked})}/> Başvuranın amirine öncelik ver</label>
+                <fieldset className="grid gap-2"><legend>Paralel onay rolleri</legend>
+                  {approvalRoles.filter(r=>r.name!==draft.role).map(r=><label key={r.id}>
+                    <input type="checkbox" disabled={draft.supervisor || !!draft.editable?.length} checked={!!draft.parallel?.includes(r.name)} onChange={e=>setDraft({...draft,parallel:e.target.checked?[...draft.parallel??[],r.name]:draft.parallel?.filter(v=>v!==r.name)})}/> {roleLabel(r.name)}
+                  </label>)}
+                  {!!draft.parallel?.length && <select className={inputClass()} aria-label="Onay kuralı" value={draft.firstResponse?'one':'all'} onChange={e=>setDraft({...draft,firstResponse:e.target.value==='one'})}>
+                    <option value="all">Her rol ayrı onaylasın</option><option value="one">İlk karar yeterli</option>
+                  </select>}
+                </fieldset>
                 <fieldset className="space-y-2"><legend>Bu adımda düzenlenebilen alanlar</legend>
                   {formFieldsOf(workflow).filter(f=>!f.computed && f.type!=='lookup').map(f=><label className="block" key={f.key}>
-                    <input type="checkbox" checked={draft.editable?.includes(f.key)??false} onChange={e=>setDraft({...draft, editable:e.target.checked?[...draft.editable??[],f.key]:draft.editable?.filter(k=>k!==f.key)})}/> {f.label}
+                    <input type="checkbox" disabled={!!draft.parallel?.length} checked={draft.editable?.includes(f.key)??false} onChange={e=>setDraft({...draft, editable:e.target.checked?[...draft.editable??[],f.key]:draft.editable?.filter(k=>k!==f.key)})}/> {f.label}
                   </label>)}
                 </fieldset>
               </div>}</>

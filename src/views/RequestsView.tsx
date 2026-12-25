@@ -73,8 +73,10 @@ export function RequestsView() {
   const family = workflows.find(w => w.id === workflowId)?.familyId ?? workflowId
   const active = workflows.filter(w => !w.lifecycle || w.lifecycle === 'active')
   const related = active.filter(w => (w.familyId ?? w.id) === family)
-  const available = source ? related : active
-  const retryable = selected && ['cancelled','rejected','failed'].includes(selected.status)
+  const correcting = source && state.executions.some(e=>e.requestId===source.id && e.returned && e.status==='running')
+  const returned = selectedDetail?.execution?.returned && selectedDetail.execution.status==='running'
+  const available = correcting ? workflows.filter(w=>w.id===source.workflowId) : source ? related : active
+  const retryable = selected && !selectedDetail?.history.some(h=>h.type==='sql-written' || (h.type==='failed' && selectedDetail.currentNode?.type==='sql')) && ['cancelled','rejected','failed'].includes(selected.status)
     && related.length === 1 && !requests.some(r => r.sourceId === selected.id)
   const workflow = available.length === 1 ? available[0] : undefined
 
@@ -187,7 +189,7 @@ export function RequestsView() {
           <div className="min-h-0 flex-1 overflow-auto">
             {mode !== 'browse' ? (
               <NewRequestPanel initialId={launch || undefined}
-                source={source}
+                source={source} correcting={correcting}
                 workflows={available}
                 actor={persona}
                 onCancel={() => {
@@ -209,7 +211,8 @@ export function RequestsView() {
                   <RequestActions key={selected.id} request={selected}
                     owner={selected.ownerId === persona.id}
                     assigned={workflowService.listPendingApprovals(persona.role, persona.id).some(p => p.requestId === selected.id)}
-                    retry={retryable && selected.ownerId === persona.id ? () => {
+                    returned={returned}
+                    retry={(returned || retryable) && selected.ownerId === persona.id ? () => {
                       setMode(selected)
                       setMobileDetailOpen(true)
                     } : undefined}

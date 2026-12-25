@@ -95,9 +95,14 @@ export async function updateStaff(db: DatabaseSync, current: () => Persona, body
     for (const e of state.executions) {
       if (e.status !== 'running') continue
       const node = e.workflowSnapshot.nodes.find(n => n.id === e.currentNodeId)
-      if (node?.type !== 'approval' || !previous || !hasRole(previous, node.config.role) || (active && roles.includes(node.config.role))) continue
+      if (node?.type !== 'approval' || !previous || !(node.config.parallel??[]).concat(node.config.role).some(r=>hasRole(previous,r) && !(active && roles.includes(r)))) continue
       const owner = state.requests.find(r => r.id === e.requestId)?.ownerId
-      const eligible = people.filter(u => u.active && u.id !== owner && u.id !== id && hasRole(u,node.config.role))
+      for (const r of node.config.parallel??[]) {
+        if (!hasRole(previous,r) || (active && roles.includes(r)) || e.votes?.some(v=>v.role===r)) continue
+        if (!people.some(u=>u.id!==owner && u.id!==id && u.active && hasRole(u,r) && !e.votes?.some(v=>v.actor===u.id))) throw new Problem(422,'Önce paralel rol için yedek çalışan tanımlayın.')
+      }
+      if (!hasRole(previous,node.config.role) || (active && roles.includes(node.config.role)) || e.votes?.some(v=>v.role===node.config.role)) continue
+      const eligible = people.filter(u => u.active && u.id !== owner && u.id !== id && !e.votes?.some(v=>v.actor===u.id) && hasRole(u,node.config.role))
       if (!eligible.length) throw new Problem(422, 'Bekleyen iş için önce aynı rolde başka bir çalışan tanımlayın.')
       if (e.delegateId !== id) continue
       const recipient = eligible.find(u => u.id === data.successor)

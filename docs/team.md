@@ -38,3 +38,13 @@ an audit record in one SQLite transaction. Concurrent edits to unrelated items
 can conflict. Stop the server before copying the database for backups. Protect
 backups like credentials. This is not yet designed for large datasets or
 multi-instance deployment.
+
+## Workflow lifecycle
+
+Designers open an existing version, choose **Yeni sürüm** to work on a draft,
+or **Kopyala** to start a separate workflow. Only drafts accept graph edits.
+**Yayımla** validates the graph, activates the draft, and archives the previous
+active version of that workflow atomically. **Arşivle** removes a version from
+new submissions. Requests retain the original workflow ID and graph snapshot.
+Each family has at most one open draft. Archived versions remain available for
+inspection and as sources for new versions.

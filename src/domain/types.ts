@@ -98,6 +98,9 @@ export interface Edge {
 }
 
 export interface Workflow {
+  lifecycle?: 'active' | 'draft' | 'archived'
+  familyId?: string
+  version?: number
   id: string
   name: string
   description?: string

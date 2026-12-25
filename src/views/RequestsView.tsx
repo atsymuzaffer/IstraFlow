@@ -61,7 +61,8 @@ export function RequestsView() {
   const workflowName = (id: string) =>
     workflows.find((w) => w.id === id)?.name
 
-  const workflow = workflows[0]
+  const available = workflows.filter(w => !w.lifecycle || w.lifecycle === 'active')
+  const workflow = available.length === 1 ? available[0] : undefined
 
   useEffect(() => {
     if (explicitSelectionExists) return
@@ -76,7 +77,7 @@ export function RequestsView() {
         title="Talepler"
         meta={
           <span className="flex items-center gap-3 text-xs text-(--fg-2)">
-            {workflow && <span>{workflow.name}</span>}
+            {workflow && <span className="max-w-48 truncate max-[639px]:hidden">{workflow.name}</span>}
             <span>{requests.length} talep</span>
           </span>
         }
@@ -171,13 +172,13 @@ export function RequestsView() {
           )}
           <div className="min-h-0 flex-1 overflow-auto">
             {mode === 'new' ? (
-              workflows.length === 0 ? (
+              available.length === 0 ? (
                 <EmptyState icon={ClipboardList}>
                   Başlatılabilecek iş akışı yok.
                 </EmptyState>
               ) : (
                 <NewRequestPanel
-                  workflows={workflows}
+                  workflows={available}
                   actor={persona}
                   onCancel={() => {
                     setMode('browse')

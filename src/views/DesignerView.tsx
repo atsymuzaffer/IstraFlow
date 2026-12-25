@@ -33,7 +33,8 @@ import {
   workflowToFlowNodes,
 } from '../components/designer/flowMapping'
 import type { IstraFlowEdge, IstraFlowNode } from '../components/designer/flowTypes'
-import { actions, workflowService } from '../domain/client'
+import { WorkflowToolbar } from '../components/designer/WorkflowToolbar'
+import { actions, team, workflowService } from '../domain/client'
 import type { NodeType, Role, Workflow } from '../domain/types'
 import { errorMessage } from '../lib/errors'
 import { nodeTypeShortLabel } from '../lib/workflowNodes'
@@ -78,6 +79,7 @@ const MINIMAP_NODE_COLORS: Record<NodeType, { fill: string; stroke: string }> = 
 type ToastState = { kind: 'success' | 'error'; message: string } | null
 
 function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[] }) {
+  const editable = !team || workflow.lifecycle === 'draft'
   const canvasRef = useRef<HTMLDivElement>(null)
   const [toast, setToast] = useState<ToastState>(null)
   const validationIssues = useMemo(
@@ -292,11 +294,12 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
         fitViewOptions={FIT_VIEW_OPTIONS}
         minZoom={0.5}
         maxZoom={1.5}
-        nodesDraggable
+        nodesDraggable={editable}
+        nodesConnectable={editable}
         nodesFocusable
         edgesFocusable
-        elementsSelectable
-        deleteKeyCode={['Backspace', 'Delete']}
+        elementsSelectable={editable}
+        deleteKeyCode={editable ? ['Backspace', 'Delete'] : null}
         connectionLineStyle={{ stroke: 'var(--accent)', strokeWidth: 1.75 }}
         className="workflow-react-flow"
       >
@@ -334,7 +337,7 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
           style={{ bottom: 'var(--workflow-minimap-bottom, 20px)' }}
         />
       </ReactFlow>
-      {workflow.nodes.length === 0 && (
+      {editable && workflow.nodes.length === 0 && (
         <div
           role="region"
           aria-label="Boş tuval"
@@ -354,9 +357,9 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
           </div>
         </div>
       )}
-      <NodePalette onAddNode={handleAddNode} />
+      {editable && <NodePalette onAddNode={handleAddNode} />}
       <ValidationPanel issues={validationIssues} workflow={workflow} onSelectNode={selectNode} />
-      {selectedNode && (
+      {editable && selectedNode && (
         <NodeConfigPanel
           key={`${selectedNode.id}:${selectedBranchTopology}`}
           node={selectedNode}
@@ -375,7 +378,8 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
 export function DesignerView() {
   const { workflows, roles } = useDomainState()
   const persistenceDegraded = usePersistenceDegraded()
-  const workflow = workflows[0]
+  const [selected, select] = useState('')
+  const workflow = workflows.find(w => w.id === selected) ?? workflows[0]
 
   if (!workflow) {
     return (
@@ -395,7 +399,9 @@ export function DesignerView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ViewHeader
+      {team ? (
+        <WorkflowToolbar key={`toolbar-${workflow.id}`} workflow={workflow} workflows={workflows} select={select} />
+      ) : <ViewHeader
         title={workflow.name}
         meta={
           <span className="flex items-center gap-3 text-xs text-(--fg-2)">
@@ -404,8 +410,8 @@ export function DesignerView() {
             <span>{persistenceDegraded ? 'Depolamaya yazılamıyor' : 'Otomatik kaydediliyor'}</span>
           </span>
         }
-      />
-      <ReactFlowProvider>
+      />}
+      <ReactFlowProvider key={workflow.id}>
         <DesignerCanvas key={workflow.id} workflow={workflow} roles={roles} />
       </ReactFlowProvider>
     </div>

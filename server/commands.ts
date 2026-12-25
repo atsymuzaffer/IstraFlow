@@ -1,3 +1,4 @@
+import { findWorkflow, isActive, manageWorkflow } from './workflows.ts'
 import { z } from 'zod'
 import type { DatabaseSync } from 'node:sqlite'
 import { createWorkflowService } from '../src/domain/service.ts'
@@ -19,6 +20,7 @@ const node = { ...graph, nodeId: id }
 const config = { ...node, label }
 const decision = { executionId: id, comment: z.string().max(2000).optional() }
 const command = z.discriminatedUnion('action', [
+  z.object({ action: z.enum(['copy','version','publish','archive']), ...graph, name: z.string().trim().min(1).max(80).optional() }),
   z.object({ action: z.literal('submitRequest'), ...graph, formData: z.record(key, scalar) }),
   z.object({ action: z.enum(['approve', 'reject']), ...decision }),
   z.object({ action: z.literal('addWorkflowNode'), ...graph, position,
@@ -48,7 +50,11 @@ export function visibleState(state: AppState, actor: Persona): AppState {
   const executions = state.executions.filter(e => allowed.has(e.id))
   const requests = new Set(executions.map(e => e.requestId))
   return {
-    ...state, personas: [actor], executions,
+    ...state,
+    workflows: actor.role === 'Designer' ? state.workflows
+      : state.workflows.filter(w => isActive(w) || executions.some(e => e.workflowId === w.id)),
+    roles: state.roles.filter(r => r.name !== 'Requester'),
+    personas: [actor], executions,
     requests: state.requests.filter(r => requests.has(r.id)),
     historyEvents: state.historyEvents.filter(e => allowed.has(e.executionId)),
   }
@@ -65,6 +71,7 @@ function execute(state: AppState, actor: Persona, input: z.infer<typeof command>
   let target
   if (input.action === 'submitRequest') {
     requireAccess(actor.role === 'Requester')
+    requireAccess(state.workflows.some(w => w.id === input.workflowId && isActive(w)))
     result = service.submitRequest({ ...input, actor })
     result.ownerId = actor.id
     target = result.id
@@ -75,6 +82,14 @@ function execute(state: AppState, actor: Persona, input: z.infer<typeof command>
   } else {
     requireAccess(actor.role === 'Designer')
     target = 'config' in input ? input.config.workflowId : input.workflowId
+    const workflow = findWorkflow(state, target)
+    switch (input.action) {
+      case 'copy': case 'version': case 'archive': case 'publish': {
+        const result = manageWorkflow(state, workflow, input.action, input.name)
+        return { state, result, target: result.id, action }
+      }
+    }
+    requireAccess(workflow.lifecycle === 'draft')
     switch (input.action) {
       case 'configureWorkflowNode': result = service.configureWorkflowNode(input.config); break
       case 'moveWorkflowNode': result = service.moveWorkflowNode(input); break

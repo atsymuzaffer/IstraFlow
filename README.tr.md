@@ -25,9 +25,16 @@
   <img alt="React 19.3.1" src="https://img.shields.io/badge/React-19.3.1-149ECA" />
   <img alt="TypeScript 5.9.3" src="https://img.shields.io/badge/TypeScript-5.9.3-3178C6" />
   <img alt="Vite 8.4.2" src="https://img.shields.io/badge/Vite-8.4.2-646CFF" />
-  <a href="#test-metodolojisi"><img alt="106 Vitest testi geçiyor" src="https://img.shields.io/badge/Vitest-106%20tests%20passing-10B981" /></a>
+  <a href="#test-metodolojisi"><img alt="107 Vitest testi geçiyor" src="https://img.shields.io/badge/Vitest-107%20tests%20passing-10B981" /></a>
   <a href="#test-metodolojisi"><img alt="63 tarayıcı kabul kontrolü geçiyor" src="https://img.shields.io/badge/browser%20matrix-63%20checks%20passing-10B981" /></a>
 </p>
+
+## Ekip sürümü
+
+Node.js 24 ve SQLite kullanan [ekip sürümünün kurulum rehberi](docs/team.md)
+hesap oluşturmayı, akış yayımlamayı, talep işlemlerini ve bildirimleri anlatır.
+Aşağıdaki MVP açıklaması tarayıcıda çalışan herkese açık demoyu kapsar.
+Depo testleri için Node.js 24 kullanın.
 
 ## Ürün özeti
 
@@ -244,7 +251,7 @@ IstraFlow birbirini tamamlayan iki doğrulama katmanı kullanır.
 npm run test
 ```
 
-Güncel sonuç: **2 test dosyasında 106 test geçiyor**.
+Güncel sonuç: **3 dosyada 107 Vitest testi ve 4 sunucu testi geçiyor**.
 
 Ek statik doğrulamalar:
 

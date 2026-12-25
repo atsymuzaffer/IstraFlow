@@ -25,9 +25,16 @@
   <img alt="React 19.3.1" src="https://img.shields.io/badge/React-19.3.1-149ECA" />
   <img alt="TypeScript 5.9.3" src="https://img.shields.io/badge/TypeScript-5.9.3-3178C6" />
   <img alt="Vite 8.4.2" src="https://img.shields.io/badge/Vite-8.4.2-646CFF" />
-  <a href="#testing-methodology"><img alt="106 Vitest tests passing" src="https://img.shields.io/badge/Vitest-106%20tests%20passing-10B981" /></a>
+  <a href="#testing-methodology"><img alt="107 Vitest tests passing" src="https://img.shields.io/badge/Vitest-107%20tests%20passing-10B981" /></a>
   <a href="#testing-methodology"><img alt="63 browser acceptance checks passing" src="https://img.shields.io/badge/browser%20matrix-63%20checks%20passing-10B981" /></a>
 </p>
+
+## Team pilot
+
+For the shared Node 24 and SQLite edition see [team setup and operating limits](docs/team.md).
+It adds authenticated users, workflow publishing, request operations, an activity
+overview and in-app notifications. The public demo and the MVP description below
+remain scoped to browser storage. Use Node 24 for repository tests.
 
 ## Product overview
 
@@ -244,7 +251,7 @@ The pre-agreed test seam is the framework-free workflow service API. Tests asser
 npm run test
 ```
 
-Current result: **106 tests passing across 2 test files**.
+Current result: **107 tests passing across 3 test files, plus 4 server tests**.
 
 Additional static verification:
 

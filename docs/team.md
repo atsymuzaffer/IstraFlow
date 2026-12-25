@@ -78,3 +78,12 @@ decision comment, file name or ISO date. Select a result to see the full timelin
 When visible, the page checks for updates every 15 seconds and on focus. An
 in-app banner offers to load the latest records without automatically replacing
 forms in progress. There are no email or background push notifications.
+
+## Verification
+
+Run `npm test`, `npm run lint`, `npm run build`, `npm run team:build` and
+`npm run verify:team`. The last command uses a temporary server and an isolated
+in-memory database. Set CHROMIUM_PATH to the system Chromium executable when
+Chrome/Edge is unavailable. For the demo, run `npm run preview -- --port 4173`
+and `npm run verify:e2e -- http://localhost:4173`. The GitHub verification
+workflow performs both browser runs without accessing a live database.

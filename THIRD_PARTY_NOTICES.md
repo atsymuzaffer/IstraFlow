@@ -12,6 +12,8 @@ This file summarizes third-party license metadata relevant to IstraFlow v1.0.0. 
 | `motion` | 15.0.2 | MIT |
 | `react` | 19.3.1 | MIT |
 | `react-dom` | 19.3.1 | MIT |
+| `express` | 5.3.0 | MIT |
+| `zod` | 4.6.7 | MIT |
 | `zustand` | 5.1.0 | MIT |
 
 The Geist Sans font is distributed under the SIL Open Font License 1.1. Four unmodified WOFF2 files are vendored for the static design preview under `docs/design/assets/fonts/`, together with the copyright notice and OFL license text in `geist-sans-OFL-1.1.txt`. Deployments that distribute generated font assets should retain the font copyright notice and OFL license text.
@@ -22,6 +24,8 @@ The Geist Sans font is distributed under the SIL Open Font License 1.1. Four unm
 | --- | ---: | --- |
 | `@eslint/js` | 10.0.1 | MIT |
 | `@tailwindcss/vite` | 4.3.5 | MIT |
+| `@types/express` | 5.0.6 | MIT |
+| `@types/node` | 24.19.5 | MIT |
 | `@types/react` | 19.3.4 | MIT |
 | `@types/react-dom` | 19.3.0 | MIT |
 | `@vitejs/plugin-react` | 6.3.1 | MIT |

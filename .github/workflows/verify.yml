@@ -1,0 +1,37 @@
+name: Verify IstraFlow
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run team:build
+      - name: Check shared workspace in Chrome
+        run: npm run verify:team
+      - name: Check standalone demo in Chrome
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort &
+          preview=$!
+          trap 'kill "$preview" || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4173/ | grep -q '<title>IstraFlow</title>'
+          npm run verify:e2e -- http://127.0.0.1:4173

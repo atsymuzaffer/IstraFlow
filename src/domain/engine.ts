@@ -11,12 +11,12 @@ import type {
   Role,
   Workflow,
   WorkflowNode,
-} from './types'
+} from './types.ts'
 import type {
   DecisionInput,
   SubmitRequestInput,
   ValidationIssue,
-} from './service'
+} from './service.ts'
 
 /**
  * Framework-free execution engine (ADR-0001, spec §Workflow execution rules).

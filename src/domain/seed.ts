@@ -9,7 +9,7 @@ import type {
   Role,
   StartNode,
   WorkflowNode,
-} from './types'
+} from './types.ts'
 
 /** Fixed timestamp for seeded entities — deterministic across boots and tests. */
 const SEED_TIMESTAMP = '2026-12-20T09:00:00.000Z'

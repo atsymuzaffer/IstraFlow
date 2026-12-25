@@ -117,6 +117,7 @@ export type FormValues = Record<string, string | number>
 export type RequestStatus = 'in-progress' | 'approved' | 'rejected' | 'failed'
 
 export interface Request {
+  ownerId?: string
   id: string
   workflowId: string
   formData: FormValues
@@ -166,6 +167,7 @@ export type HistoryEventType =
   | 'failed'
 
 export interface HistoryEvent {
+  actorId?: string
   id: string
   executionId: string
   seq: number

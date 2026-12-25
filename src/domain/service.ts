@@ -1,5 +1,5 @@
-import { CONDITION_BRANCH_KEYS } from './branches'
-import { seedAppState } from './seed'
+import { CONDITION_BRANCH_KEYS } from './branches.ts'
+import { seedAppState } from './seed.ts'
 import {
   approveExecution,
   CONDITION_OPERATORS,
@@ -16,7 +16,7 @@ import {
   validateFormValues,
   validateWorkflow as validateWorkflowGraph,
   type PendingApproval,
-} from './engine'
+} from './engine.ts'
 import type {
   AppState,
   ConditionRule,
@@ -32,7 +32,7 @@ import type {
   Role,
   Workflow,
   WorkflowNode,
-} from './types'
+} from './types.ts'
 
 /**
  * API-shaped service layer (ADR-0001): all domain behavior and persistence go
@@ -339,7 +339,7 @@ function isEnvelope(value: unknown): value is PersistedEnvelope {
   return v.version === STORAGE_VERSION && 'state' in v
 }
 
-function isAppState(value: unknown): value is AppState {
+export function isAppState(value: unknown): value is AppState {
   if (typeof value !== 'object' || value === null) return false
   const s = value as Record<string, unknown>
   return (
@@ -811,9 +811,9 @@ function analyzeNodeConfiguration(
   return { issues, configuration }
 }
 
-export function createWorkflowService(storage: StorageLike): WorkflowService {
+export function createWorkflowService(storage: StorageLike | null, initialState?: AppState): WorkflowService {
   const store = storage
-  let state = seedAppState()
+  let state = initialState ?? seedAppState()
   let revision = 0
   let persistenceDegraded = false
   const listeners = new Set<() => void>()
@@ -824,7 +824,7 @@ export function createWorkflowService(storage: StorageLike): WorkflowService {
 
   function readRawEnvelope(): string | null {
     try {
-      return store.getItem(STORAGE_KEY)
+      return store?.getItem(STORAGE_KEY) ?? null
     } catch {
       return null
     }
@@ -834,7 +834,7 @@ export function createWorkflowService(storage: StorageLike): WorkflowService {
     const raw = readRawEnvelope()
     if (raw === null) return
     try {
-      store.setItem(ORPHANED_BACKUP_KEY, raw)
+      store?.setItem(ORPHANED_BACKUP_KEY, raw)
     } catch {
       // Best-effort backup; never block reseeding.
     }
@@ -859,6 +859,7 @@ export function createWorkflowService(storage: StorageLike): WorkflowService {
   }
 
   function persist(next: AppState): void {
+    if (!store) return
     try {
       const nextRevision = revision + 1
       const envelope: PersistedEnvelope = {

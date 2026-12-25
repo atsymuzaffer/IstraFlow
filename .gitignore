@@ -51,3 +51,7 @@ desktop.ini
 *.log
 .idea/
 .vscode/
+
+# Team server
+dist-team/
+*.sqlite*

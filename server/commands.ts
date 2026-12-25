@@ -1,0 +1,116 @@
+import { z } from 'zod'
+import type { DatabaseSync } from 'node:sqlite'
+import { createWorkflowService } from '../src/domain/service.ts'
+import { listPendingApprovals } from '../src/domain/engine.ts'
+import type { AppState, Persona } from '../src/domain/types.ts'
+import { Problem, readWorkspace, transaction, writeWorkspace } from './database.ts'
+
+const id = z.string().min(1).max(128)
+const position = z.object({ x: z.number(), y: z.number() })
+const label = z.string().max(200)
+const key = id.refine(value => !(value.trim() in Object.prototype) && value.trim() !== 'prototype')
+const field = z.object({
+  key, label, required: z.boolean(), type: z.enum(['text', 'textarea', 'number']),
+  computed: z.object({ op: z.literal('multiply'), operands: z.tuple([key, key]) }).optional(),
+})
+const scalar = z.union([z.string().max(4096), z.number()])
+const graph = { workflowId: id }
+const node = { ...graph, nodeId: id }
+const config = { ...node, label }
+const decision = { executionId: id, comment: z.string().max(2000).optional() }
+const command = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('submitRequest'), ...graph, formData: z.record(key, scalar) }),
+  z.object({ action: z.enum(['approve', 'reject']), ...decision }),
+  z.object({ action: z.literal('addWorkflowNode'), ...graph, position,
+    type: z.enum(['start', 'end', 'form', 'approval', 'condition']) }),
+  z.object({ action: z.literal('moveWorkflowNode'), ...node, position }),
+  z.object({ action: z.literal('removeWorkflowNode'), ...node }),
+  z.object({ action: z.literal('addWorkflowEdge'), ...graph,
+    sourceNodeId: id, targetNodeId: id, label: label.optional() }),
+  z.object({ action: z.literal('removeWorkflowEdge'), ...graph, edgeId: id }),
+  z.object({ action: z.literal('configureWorkflowNode'), config: z.discriminatedUnion('type', [
+    z.object({ ...config, type: z.enum(['start', 'end']) }),
+    z.object({ ...config, type: z.literal('approval'), role: id }),
+    z.object({ ...config, type: z.literal('form'), fields: z.array(field).max(100) }),
+    z.object({ ...config, type: z.literal('condition'),
+      rule: z.object({ field: key, operator: z.enum(['eq','neq','gt','gte','lt','lte','contains']), value: scalar }),
+      branches: z.array(z.object({ edgeId: id, label })).max(10) }),
+  ]) }),
+])
+const envelope = z.object({ revision: z.int().nonnegative(), userId: id, command })
+
+export function visibleState(state: AppState, actor: Persona): AppState {
+  const pending = listPendingApprovals(state, actor.role)
+  const allowed = new Set(pending.map(item => item.executionId))
+  for (const event of state.historyEvents) {
+    if (event.actorId === actor.id) allowed.add(event.executionId)
+  }
+  const executions = state.executions.filter(e => allowed.has(e.id))
+  const requests = new Set(executions.map(e => e.requestId))
+  return {
+    ...state, personas: [actor], executions,
+    requests: state.requests.filter(r => requests.has(r.id)),
+    historyEvents: state.historyEvents.filter(e => allowed.has(e.executionId)),
+  }
+}
+
+function requireAccess(allowed: boolean) {
+  if (!allowed) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
+}
+
+function execute(state: AppState, actor: Persona, input: z.infer<typeof command>) {
+  const service = createWorkflowService(null, state)
+  const action = input.action
+  let result
+  let target
+  if (input.action === 'submitRequest') {
+    requireAccess(actor.role === 'Requester')
+    result = service.submitRequest({ ...input, actor })
+    result.ownerId = actor.id
+    target = result.id
+  } else if ('executionId' in input) {
+    requireAccess(service.listPendingApprovals(actor.role).some(p => p.executionId === input.executionId))
+    result = service[input.action]({ ...input, actor })
+    target = result.id
+  } else {
+    requireAccess(actor.role === 'Designer')
+    target = 'config' in input ? input.config.workflowId : input.workflowId
+    switch (input.action) {
+      case 'configureWorkflowNode': result = service.configureWorkflowNode(input.config); break
+      case 'moveWorkflowNode': result = service.moveWorkflowNode(input); break
+      case 'removeWorkflowNode': service.removeWorkflowNode(input); break
+      case 'addWorkflowNode': result = service.addWorkflowNode(input); break
+      case 'addWorkflowEdge': result = service.addWorkflowEdge(input); break
+      case 'removeWorkflowEdge': service.removeWorkflowEdge(input); break
+    }
+  }
+  const next = service.getState()
+  for (const event of next.historyEvents.slice(state.historyEvents.length)) {
+    if (event.type === 'submitted' || event.type === 'approved' || event.type === 'rejected') {
+      event.actorId = actor.id
+    }
+  }
+  return { state: next, result, action, target }
+}
+
+export function dispatch(db: DatabaseSync, actor: Persona, body: unknown) {
+  const parsed = envelope.safeParse(body)
+  if (!parsed.success) throw new Problem(400, 'Geçersiz işlem veya alan değeri.')
+  const input = parsed.data
+  requireAccess(input.userId === actor.id)
+  return transaction(db, () => {
+    const { revision, state } = readWorkspace(db)
+    if (revision !== input.revision) {
+      throw new Problem(409, 'Veriler değişti. Güncel durumu kontrol edip tekrar deneyin.')
+    }
+    let change
+    try {
+      change = execute(state, actor, input.command)
+    } catch (error) {
+      if (error instanceof Problem) throw error
+      throw new Problem(422, error instanceof Error ? error.message : 'İşlem geçersiz.')
+    }
+    writeWorkspace(db, actor, change.action, change.target, revision + 1, change.state)
+    return { revision: revision + 1, state: visibleState(change.state, actor), result: change.result }
+  })
+}

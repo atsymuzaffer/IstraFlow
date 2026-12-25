@@ -1,0 +1,73 @@
+import { DatabaseSync } from 'node:sqlite'
+import { seedAppState } from '../src/domain/seed.ts'
+import { isAppState } from '../src/domain/service.ts'
+import type { AppState, Persona } from '../src/domain/types.ts'
+
+export class Problem extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+export function transaction<T>(db: DatabaseSync, operation: () => T): T {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = operation()
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
+  transaction(db, () => {
+    const version = db.prepare('PRAGMA user_version').get()?.user_version
+    if (version === 1) return
+    if (version !== 0) throw new Error('Unsupported database version')
+    db.exec(`
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY, login TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+        role TEXT NOT NULL, salt TEXT NOT NULL, hash BLOB NOT NULL
+      ) STRICT;
+      CREATE TABLE sessions (
+        digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+        expires INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE workspace (
+        id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER NOT NULL, state TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE audit (
+        revision INTEGER PRIMARY KEY, actor TEXT NOT NULL REFERENCES users(id),
+        action TEXT NOT NULL, target TEXT NOT NULL, at TEXT NOT NULL
+      ) STRICT;
+      PRAGMA user_version=1;
+    `)
+    db.prepare('INSERT INTO workspace VALUES (1,0,?)').run(
+      JSON.stringify({ ...seedAppState(), personas: [] }),
+    )
+  })
+  return db
+}
+
+export function readWorkspace(db: DatabaseSync) {
+  const row = db.prepare('SELECT revision,state FROM workspace WHERE id=1').get()
+  const state: unknown = JSON.parse(String(row?.state))
+  if (!isAppState(state)) throw new Error('Invalid workspace data')
+  return { revision: Number(row?.revision), state }
+}
+
+// Keep the revision check, state update and audit insert in the same transaction.
+export function writeWorkspace(db: DatabaseSync, actor: Persona, action: string,
+  target: string, revision: number, state: AppState) {
+  if (!isAppState(state)) throw new Error('Invalid command result')
+  db.prepare('UPDATE workspace SET revision=?,state=? WHERE id=1')
+    .run(revision, JSON.stringify(state))
+  db.prepare('INSERT INTO audit VALUES (?,?,?,?,?)')
+    .run(revision, actor.id, action, target, new Date().toISOString())
+}

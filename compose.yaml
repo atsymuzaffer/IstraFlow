@@ -1,0 +1,17 @@
+services:
+  team:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:3100:3100"
+    environment:
+      ISTRA_SECURE: ${ISTRA_SECURE:-0}
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+volumes:
+  data:

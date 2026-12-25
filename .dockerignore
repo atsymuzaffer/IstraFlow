@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!tsconfig*.json
+!index.html
+!vite.config.ts
+!src/
+!src/**
+!public/
+!public/**
+!server/
+!server/**
+!LICENSE
+!THIRD_PARTY_NOTICES.md

@@ -35,3 +35,19 @@ jobs:
           trap 'kill "$preview" || true' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4173/ | grep -q '<title>IstraFlow</title>'
           npm run verify:e2e -- http://127.0.0.1:4173
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker compose up --build --wait --wait-timeout 60
+      - name: Verify the private API and login page
+        run: |
+          curl -fsS http://127.0.0.1:3100/ | grep -q '<title>IstraFlow</title>'
+          test "$(curl -sS -o /dev/null -w '%{response_code}' http://127.0.0.1:3100/api/state)" = 401
+          test "$(docker compose exec -T team id -u)" != 0
+      - if: always()
+        run: docker compose down

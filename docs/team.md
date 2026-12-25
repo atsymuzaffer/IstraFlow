@@ -68,3 +68,13 @@ parentheses or underscores followed by the extension. Files are separate BLOBs
 in SQLite schema v2 and only download through authorized history entries. The
 server checks signatures and size but does not scan for malware. Treat files
 as untrusted. Back up the database before migrating a v1 installation.
+
+## Activity and notifications
+
+**Genel bakış** summarizes only requests visible to the signed-in account.
+Wait times use the beginning of the current approval step, including time
+before delegation. Search the activity list by product, actor, request ID,
+decision comment, file name or ISO date. Select a result to see the full timeline.
+When visible, the page checks for updates every 15 seconds and on focus. An
+in-app banner offers to load the latest records without automatically replacing
+forms in progress. There are no email or background push notifications.

@@ -1,3 +1,6 @@
+import { OverviewView } from './views/OverviewView'
+import { team } from './domain/client'
+import { Updates } from './components/shell/Updates'
 import { AlertTriangle } from 'lucide-react'
 import { Sidebar } from './components/shell/Sidebar'
 import { DesignerView } from './views/DesignerView'
@@ -22,6 +25,8 @@ export default function App() {
     <div className="flex h-dvh bg-(--bg) text-(--fg-1) max-[1023px]:flex-col">
       <Sidebar />
       <main className="flex min-w-0 flex-1 flex-col max-[1023px]:order-1">
+        {team && <Updates />}
+        {view === 'overview' && <OverviewView />}
         {persistenceDegraded && (
           <div role="alert" className="persistence-alert">
             <AlertTriangle size={14} aria-hidden="true" />

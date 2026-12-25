@@ -1,4 +1,4 @@
-import { ClipboardList, Inbox, Workflow } from 'lucide-react'
+import { ChartNoAxesColumn, ClipboardList, Inbox, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { LogoLockup } from '../brand/Logo'
 import { PersonaSwitcher } from './PersonaSwitcher'
@@ -10,6 +10,7 @@ import { canNavigate } from '../../lib/navigation'
 import { team, workflowService } from '../../domain/client'
 
 const NAV_ITEMS: { id: ViewId; label: string; icon: LucideIcon }[] = [
+  { id: 'overview', label: 'Genel bakış', icon: ChartNoAxesColumn },
   { id: 'designer', label: 'Akış Tasarımı', icon: Workflow },
   { id: 'requests', label: 'Talepler', icon: ClipboardList },
   { id: 'inbox', label: 'Onaylar', icon: Inbox },

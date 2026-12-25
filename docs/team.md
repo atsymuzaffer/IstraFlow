@@ -13,8 +13,9 @@ unset password
 ```
 
 The login accepts letters A-Z, digits, dot, underscore, @ and hyphen. Other
-roles are `Manager`, `"Finance Manager"` and `Designer`. Provision at least one
-of each for the standard purchase flow. No default accounts or self-registration.
+roles are `Manager`, `"Finance Manager"` and `Admin`. Provision an Admin for the
+studio and a requester and both managers for the standard purchase flow. A
+legacy Designer account no longer grants studio privileges. No default accounts or self-registration.
 Keep the database outside publicly served directories. Use the same absolute
 ISTRA_DB path for all commands. The default is istra.sqlite in the working directory.
 
@@ -41,7 +42,7 @@ multi-instance deployment.
 
 ## Workflow lifecycle
 
-Designers open an existing version, choose **Yeni sürüm** to work on a draft,
+Admins with design permission open an existing version, choose **Yeni sürüm** to work on a draft,
 or **Kopyala** to start a separate workflow. Only drafts accept graph edits.
 **Yayımla** validates the graph, activates the draft, and archives the previous
 active version of that workflow atomically. **Arşivle** removes a version from
@@ -111,7 +112,7 @@ unset password
 docker compose ps
 ```
 
-Provision the other roles separately. Stop the service with `docker compose down`.
+Provision the initial Admin separately. Stop the service with `docker compose down`.
 Keep the data volume and back it up before upgrades. Set ISTRA_SECURE=1
 when using an HTTPS proxy. The runtime uses a non-root account.
 
@@ -120,3 +121,74 @@ for npm during build only. With the default project name in the IstraFlow folder
 run `docker build --secret id=npm_ca,src=/etc/ssl/certs/ca-certificates.crt -t istraflow-team .`
 and then `docker compose up -d --no-build --wait`. The certificate bundle is
 not copied into the image.
+
+## Company administration
+
+Before upgrading, stop the service and back up ISTRA_DB. Opening it migrates
+schemas 1 to 3 to version 4. Bootstrap a full admin by following the CLI example
+with role Admin. Use **Kullanıcılar** to create a user, assign roles and set the
+branch, department, job title and manager. The activation code is displayed once.
+Deliver it privately. It only permits setting the initial password. The user
+must sign in again after activation. Account updates close existing sessions.
+Disabling a user preserves history and sends delegated work back to the pool
+or to an eligible replacement. No self-administration or self-approval.
+
+An admin can grant independent accounts, design, publish, sources, write and
+audit permissions. Only a full admin can manage another admin. Grant business
+roles separately to act as an approver or start requests. Approval pools are
+role-wide. Only assign a role to users cleared to see its entire queue.
+The server enforces access at the command boundary and hides SQL definitions
+from participants. All requesters can start all published forms.
+
+## SQL sources and mutation steps
+
+Set ISTRA_SQL_CONFIG to the absolute path of a trusted JSON file outside the
+checkout and static directory. No connections to real data are needed to try
+the built-in read-only IstraFlow catalog. Example for a dedicated test system:
+
+```json
+[
+  {"id":"Test","driver":"sqlite","path":"/srv/fixtures/test.sqlite","tables":["Cities","Tickets"],"writable":["Tickets"]},
+  {"id":"Reporting","driver":"mssql","host":"db.example.org","port":1433,"database":"Reporting","schema":"dbo","username":"lookup","passwordVariable":"REPORTING_PASSWORD","tables":["PublicCities"]}
+]
+```
+
+Use a separate database and a least-privilege principal. Never expose the
+workspace database, secrets, or private columns through a source. Prefer
+purpose-built views for filtered reads. SQL Server requires a trusted TLS
+certificate. The optional writable array defaults to empty. A writable table
+must also be in tables. Grant only the operations needed. Use distinct aliases
+and credentials for read and write access. The server administrator controls
+hosts and secrets. Studio admins select aliases and inspect columns, filters
+and preview rows. The user filter binds the authenticated account ID.
+Saved lists are immutable. Make a named copy to change a list. Submission
+validates membership against fresh data and preserves the display label.
+
+**SQL değiştirici** accepts one parameterized INSERT, UPDATE or DELETE. Bind
+form keys with @ and use @_requestId for the server-generated request ID.
+Missing optional values bind NULL. Review edits are validated and calculations
+are refreshed before routing. The statement editor supports templates like
+
+```sql
+INSERT INTO Tickets (RequestId, Title) VALUES (@_requestId, @subject)
+UPDATE Tickets SET Title = @subject WHERE RequestId = @_requestId
+DELETE FROM Tickets WHERE RequestId = @_requestId
+```
+
+Use one line per node. The grammar accepts bare or bracketed identifiers,
+a list of assignments and equality predicates joined by AND. It does not
+execute free-form batches. Restrict UPDATE and DELETE to a trusted scope,
+preferably the immutable request ID. A form key alone is not authorization.
+One affected row is required or the external transaction rolls back. Effects
+of triggers and cascades are outside this check. Avoid them on targets.
+Use a unique target key when possible. Put writes after all approvals.
+
+A local intent and a unique claim per execution and node prevent automatic
+replays. The external transaction and local state commit are independent.
+On failure or interruption, inspect writes (pending/check), the execution
+and the destination by request ID before manual reconciliation. There is
+no automatic retry or distributed rollback. Prior external writes survive
+a later rejection. The same request cannot be withdrawn or automatically
+resubmitted once a write step is reached. A crash before claiming a parked
+step can leave it waiting for operator reconciliation. Do not change a
+connection alias to point at a different system during an active workflow.

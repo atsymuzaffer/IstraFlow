@@ -49,6 +49,7 @@ export async function api(route: string, body?: unknown) {
     if (userId) location.reload()
     return null
   }
+  if (response.status === 428) throw new Error('activation')
   if (response.status === 204) return
   const data = await response.json()
   if (!response.ok) {

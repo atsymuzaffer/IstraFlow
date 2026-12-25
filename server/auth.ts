@@ -12,10 +12,10 @@ export const credentials = z.strictObject({
 })
 const account = credentials.extend({
   name: z.string().trim().min(1).max(80).refine(name => name !== 'system'),
-  role: z.string().refine(role => role === 'Designer' || SEED_ROLES.some(r => r.name === role)),
+  role: z.string().refine(role => role === 'Admin' || SEED_ROLES.some(r => r.name === role)),
 })
 
-function derive(password: string, salt: string) {
+export function derive(password: string, salt: string) {
   return new Promise<Buffer>((resolve, reject) => {
     scrypt(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
       (error, value) => error ? reject(error) : resolve(value))
@@ -42,7 +42,8 @@ export async function signIn(db: DatabaseSync, input: unknown) {
   const { login, password } = parsed.data
   const user = db.prepare('SELECT id,salt,hash FROM users WHERE login=?').get(login)
   const hash = await derive(password, String(user?.salt ?? 'missing-account'))
-  if (!user || !timingSafeEqual(hash, user.hash as Uint8Array)) {
+  if (!user || !timingSafeEqual(hash, user.hash as Uint8Array) ||
+    !db.prepare('SELECT 1 FROM users LEFT JOIN staff ON users.id=staff.user_id WHERE id=? AND hash=? AND coalesce(active,1)=1').get(user.id, hash)) {
     throw new Problem(401, 'Kullanıcı adı veya parola hatalı.')
   }
   const token = randomBytes(32).toString('hex')
@@ -51,11 +52,14 @@ export async function signIn(db: DatabaseSync, input: unknown) {
   return token
 }
 
-export function currentUser(db: DatabaseSync, token: string): Persona {
+export function currentUser(db: DatabaseSync, token: string, allowReset = false): Persona {
   const row = db.prepare(`
-    SELECT id,name,role FROM users JOIN sessions ON users.id=sessions.user_id
-    WHERE digest=? AND expires>?
+    SELECT id,name,role,profile,reset FROM users JOIN sessions ON users.id=sessions.user_id
+    LEFT JOIN staff ON staff.user_id=users.id
+    WHERE digest=? AND expires>? AND coalesce(active,1)=1
   `).get(digest(token), Date.now())
   if (!row) throw new Problem(401, 'Oturum açın.')
-  return { id: String(row.id), name: String(row.name), role: String(row.role) }
+  if (!allowReset && row.reset) throw new Problem(428, 'Yeni parola belirleyin.')
+  const { roles, permissions } = JSON.parse(String(row.profile ?? '{}'))
+  return { roles, permissions, id: String(row.id), name: String(row.name), role: String(row.role) }
 }

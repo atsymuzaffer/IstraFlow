@@ -49,3 +49,43 @@ export function manageWorkflow(state: AppState, workflow: Workflow,
   workflow.lifecycle = 'active'
   return workflow
 }
+
+export function createProcess(state: AppState, input: {
+  name: string
+  description?: string
+  template: 'general' | 'leave' | 'support' | 'blank'
+}) {
+  const { name, description, template } = input
+  if (state.workflows.some(w => w.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'))) {
+    throw new Problem(422, 'Bu akış adı kullanılıyor.')
+  }
+  const id = randomUUID()
+  const fields: import('../src/domain/types.ts').FormField[] = [
+    { key: 'subject', label: 'Konu', type: 'text', required: true },
+  ]
+  if (template === 'leave') fields.push(
+    { key: 'startDate', label: 'Başlangıç tarihi', type: 'date', required: true },
+    { key: 'days', label: 'İzin süresi (gün)', type: 'number', required: true },
+  )
+  if (template === 'support') fields.push(
+    { key: 'priority', label: 'Öncelik', type: 'select', choices: ['Normal', 'Yüksek', 'Acil'], required: true },
+    { key: 'email', label: 'İletişim adresi', type: 'email', required: true },
+  )
+  fields.push({ key: 'description', label: 'Açıklama', type: 'textarea', required: false })
+  const draft: Workflow = {
+    id, name, description, lifecycle: 'draft', version: 1, familyId: id, createdAt: new Date().toISOString(),
+    nodes: template === 'blank' ? [] : [
+      { id: 'start', type: 'start', position: { x: 20, y: 122 }, label: 'Başlangıç' },
+      { id: 'form', type: 'form', position: { x: 200, y: 100 }, label: name, config: { fields } },
+      { id: 'approval', type: 'approval', position: { x: 500, y: 100 }, label: 'İnceleme', config: { role: 'Manager' } },
+      { id: 'end', type: 'end', position: { x: 800, y: 122 }, label: 'Bitiş' },
+    ],
+    edges: template === 'blank' ? [] : [
+      { id: 'entry', sourceNodeId: 'start', targetNodeId: 'form' },
+      { id: 'review', sourceNodeId: 'form', targetNodeId: 'approval' },
+      { id: 'finish', sourceNodeId: 'approval', targetNodeId: 'end' },
+    ],
+  }
+  state.workflows.push(draft)
+  return draft
+}

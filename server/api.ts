@@ -1,7 +1,12 @@
+import { runWrites } from './mutation.ts'
+import { permitted, hasRole } from '../src/domain/access.ts'
+import { activate, auditLog, directory, updateStaff } from './staff.ts'
 import express from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { currentUser, digest, lifetime, signIn } from './auth.ts'
 import { dispatch, visibleState } from './commands.ts'
+import { columns, connections, formOptions, listLookups, parseLookup, queryLookup, saveLookup } from './lookup.ts'
+import { findWorkflow, isActive } from './workflows.ts'
 import { Problem, readWorkspace } from './database.ts'
 
 export function createApp(db: DatabaseSync) {
@@ -57,6 +62,16 @@ export function createApp(db: DatabaseSync) {
     db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(token(req)))
     res.clearCookie(cookie, options).sendStatus(204)
   })
+  app.get('/api/staff', (req,res) => res.json(directory(db,currentUser(db, token(req)))))
+  app.post('/api/staff', async (req,res) => res.json(await updateStaff(db, () => currentUser(db, token(req)), req.body)))
+  app.post('/api/activate', async (req,res) => {
+    await activate(db, () => currentUser(db, token(req), true), req.body)
+    res.clearCookie(cookie, options).sendStatus(204)
+  })
+  app.get('/api/audit', (req,res) => {
+    if (!permitted(currentUser(db,token(req)), 'audit')) throw new Problem(403, 'Yetkiniz yok.')
+    res.json(auditLog(db))
+  })
   app.get('/api/state', (req, res) => {
     const actor = currentUser(db, token(req))
     const { state, revision } = readWorkspace(db)
@@ -76,8 +91,71 @@ export function createApp(db: DatabaseSync) {
     if (req.body?.command?.action !== 'attach') throw new Problem(400, 'Dosya bekleniyor.')
     res.json(dispatch(db, currentUser(db, token(req)), req.body))
   })
-  app.post('/api/commands', (req, res) => {
-    res.json(dispatch(db, currentUser(db, token(req)), req.body))
+  function admin(req: express.Request) {
+    const actor = currentUser(db, token(req))
+    if (!permitted(actor, 'sources')) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
+    return actor
+  }
+  app.get('/api/studio/sources', (req, res) => {
+    admin(req)
+    res.json({ connections: connections(), lookups: listLookups(db) })
+  })
+  app.get('/api/studio/columns', async (req, res) => {
+    admin(req)
+    const { connection, table } = req.query
+    if (typeof connection !== 'string' || typeof table !== 'string') throw new Problem(400, 'Tablo seçin.')
+    res.json(await columns(connection, table))
+  })
+  app.post('/api/studio/preview', async (req, res) => {
+    const actor = admin(req)
+    res.json(await queryLookup(parseLookup(req.body), actor))
+  })
+  app.post('/api/studio/sources', async (req, res) => {
+    const actor = admin(req)
+    const definition = parseLookup(req.body)
+    await queryLookup(definition, actor)
+    res.status(201).json(saveLookup(db, admin(req), definition))
+  })
+
+  async function loadOptions(req: express.Request, id: string) {
+    const actor = currentUser(db, token(req))
+    if (!hasRole(actor, 'Requester')) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
+    const workflow = findWorkflow(readWorkspace(db).state, id)
+    if (!isActive(workflow)) throw new Problem(409, 'Bu sürüm artık yayında değil. Güncel sürümle yeni bir talep başlatın.')
+    return formOptions(db, actor, workflow)
+  }
+  app.route('/api/drafts/:id').get((req,res)=>{
+    const actor=currentUser(db,token(req))
+    const row=db.prepare('SELECT content FROM drafts WHERE user_id=? AND workflow=?').get(actor.id,req.params.id)
+    res.json({values:row ? JSON.parse(String(row.content)) : null})
+  }).post((req,res)=>{
+    const actor=currentUser(db,token(req))
+    if (!hasRole(actor,'Requester') || !isActive(findWorkflow(readWorkspace(db).state,req.params.id))) throw new Problem(403,'Yetkiniz yok.')
+    const values=req.body?.values
+    if (!values || Array.isArray(values) || typeof values!=='object' || !Object.values(values).every(v=>typeof v==='string')) throw new Problem(400,'Formu kontrol edin.')
+    db.prepare('INSERT OR REPLACE INTO drafts VALUES (?,?,?,?)').run(actor.id,req.params.id,JSON.stringify(values),new Date().toISOString())
+    res.sendStatus(204)
+  })
+  app.get('/api/options/:id', async (req, res) => {
+    res.json(Object.fromEntries(await loadOptions(req, req.params.id)))
+  })
+  app.post('/api/commands', async (req, res) => {
+    const command = req.body?.command
+    const values = command?.action === 'submitRequest' && typeof command.workflowId === 'string'
+      ? await loadOptions(req, command.workflowId) : undefined
+    // Recheck session and workspace revision after all external I/O.
+    const actor=currentUser(db,token(req))
+    const outcome=dispatch(db, actor, req.body, values)
+    const submitted=command.action==='submitRequest'
+    const exec=outcome.state.executions.find(e=>submitted ? e.requestId===outcome.result?.id : command.action==='approve' && e.id===command.executionId)
+    if (exec?.status==='running' && exec.workflowSnapshot.nodes.some(n=>n.id===exec.currentNodeId && n.type==='sql')) {
+      await runWrites(db,actor,exec.id)
+      const updated=readWorkspace(db)
+      const view=visibleState(updated.state,currentUser(db,token(req)))
+      return res.json({revision:updated.revision,state:view,result:submitted
+        ? view.requests.find(r=>r.id===exec.requestId) : view.executions.find(e=>e.id===exec.id)})
+    }
+    res.json(outcome)
   })
   app.use(express.static('dist-team'))
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

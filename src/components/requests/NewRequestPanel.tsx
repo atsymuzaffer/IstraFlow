@@ -1,10 +1,11 @@
 import { countLabel, t } from '../../lib/i18n'
-import { useMemo, useState, type ChangeEvent } from 'react'
+import type { LookupOption } from '../../domain/lookup'
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { AlertTriangle, Check, ClipboardList, Plus } from 'lucide-react'
 import type { FormField, FormValues, Persona, Request, Workflow } from '../../domain/types'
 import { formFieldsOf } from '../../domain/engine'
-import { actions, workflowService } from '../../domain/client'
+import { api, team, actions, workflowService } from '../../domain/client'
 import type { ValidationIssue } from '../../domain/service'
 import { formatTryDetail } from '../../lib/format'
 import { requestTitle, requestTotal } from '../../lib/requests'
@@ -16,6 +17,7 @@ import { inputClass, NUMBER_INPUT_CLASS, textareaClass } from '../ui/controls'
 type Step = 'pick' | 'form' | 'success'
 
 interface NewRequestPanelProps {
+  initialId?: string
   source?: Request
   workflows: Workflow[]
   actor: Persona | undefined
@@ -23,7 +25,8 @@ interface NewRequestPanelProps {
   onCreated: (requestId: string) => void
 }
 
-function FieldControl({
+export function FieldControl({
+  options,
   field,
   value,
   error,
@@ -31,6 +34,7 @@ function FieldControl({
   onChange,
 }: {
   field: FormField
+  options?: LookupOption[]
   value: string
   error?: string
   /** Live-derived value for computed fields (read-only display). */
@@ -42,7 +46,7 @@ function FieldControl({
   const shared = {
     id,
     value,
-    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
       onChange(e.target.value),
     'aria-invalid': error ? true : undefined,
     'aria-describedby': error ? errorId : undefined,
@@ -69,12 +73,18 @@ function FieldControl({
           value={computedValue != null ? formatTryDetail(computedValue) : ''}
           className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
         />
+      ) : field.type === 'checkbox' ? (
+        <input type="checkbox" id={id} checked={value==='yes'} onChange={e=>onChange(e.target.checked?'yes':'')} />
+      ) : field.type==='lookup' || field.type==='select' ? (
+        <select {...shared}><option value="">Seçin</option>
+          {(options ?? field.choices?.map(v=>({label:v,value:v})) ?? []).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
       ) : field.type === 'textarea' ? (
         <textarea {...shared} />
       ) : (
         <input
           {...shared}
-          type={field.type === 'number' ? 'number' : 'text'}
+          type={field.type}
           step={field.type === 'number' ? 'any' : undefined}
           min={field.type === 'number' ? 0 : undefined}
         />
@@ -137,15 +147,15 @@ function WorkflowValidationNotice({
  * submit → success feedback. All mutations go through the service layer.
  */
 export function NewRequestPanel({
-  source,
+  source, initialId,
   workflows,
   actor,
   onCancel,
   onCreated,
 }: NewRequestPanelProps) {
-  const [step, setStep] = useState<Step>(source ? 'form' : 'pick')
+  const [step, setStep] = useState<Step>(source || initialId ? 'form' : 'pick')
   const [workflowId, setWorkflowId] = useState<string | null>(
-    workflows[0]?.id ?? null,
+    initialId ?? workflows[0]?.id ?? null,
   )
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(source?.formData ?? {}).map(([k, v]) => [k, String(v)])),
@@ -163,6 +173,26 @@ export function NewRequestPanel({
     () => (workflow ? formFieldsOf(workflow) : []),
     [workflow],
   )
+  const [options,setOptions] = useState<Record<string,LookupOption[]>>({})
+  const [lookupError,fail] = useState('')
+  const [attempt,retry] = useState(0)
+  const [draftMsg,notify] = useState('')
+  const lookup = fields.some(f=>f.type==='lookup')
+  useEffect(()=>{
+    if (!lookup || !workflowId || step!=='form') return
+    let active=true
+    api('options/'+encodeURIComponent(workflowId)).then(data=>{
+      if (active) {setOptions(data);fail('')}
+    }).catch(e=>{if(active)fail(e.message)})
+    return ()=>{active=false}
+  },[lookup,workflowId,step,attempt])
+  async function draft(save:boolean) {
+    try {
+      const data = await api('drafts/'+encodeURIComponent(workflowId??''), save ? {values}:undefined)
+      if (!save && data.values) setValues(data.values)
+      notify(save ? 'Taslak kaydedildi.' : data.values ? 'Taslak açıldı.' : 'Kayıtlı taslak yok.')
+    } catch(e) {notify((e as Error).message)}
+  }
   const workflowIssues = useMemo(
     () => (workflow ? workflowService.validateWorkflow(workflow) : []),
     [workflow],
@@ -363,9 +393,15 @@ export function NewRequestPanel({
             blocking={false}
           />
         )}
+        {team && !source && <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={()=>draft(true)}>Taslağı kaydet</Button>
+          <Button variant="ghost" onClick={()=>draft(false)}>Taslağı aç</Button>
+          <span role="status" className="text-xs text-(--fg-2)">{draftMsg}</span>
+        </div>}
+        {lookup && lookupError && <p role="alert">{lookupError} <Button onClick={()=>retry(n=>n+1)}>Tekrar dene</Button></p>}
         {fields.map((field) => (
           <FieldControl
-            key={field.key}
+            key={field.key} options={field.lookupId ? options[field.lookupId] : undefined}
             field={field}
             value={values[field.key] ?? ''}
             error={errors[field.key]}
@@ -393,7 +429,7 @@ export function NewRequestPanel({
           <Button
             variant="primary"
             type="submit"
-            disabled={busy || blockingWorkflowIssues.length > 0}
+            disabled={busy || fields.some(f=>f.lookupId && !options[f.lookupId]) || blockingWorkflowIssues.length > 0}
           >
             <Plus size={14} aria-hidden="true" />
             {t('Talebi Oluştur')}

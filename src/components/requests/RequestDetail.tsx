@@ -183,7 +183,7 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
                     field.type === 'number' ? 'font-medium tabular-nums' : ''
                   }`}
                 >
-                  {formatFormFieldValue(field, request.formData[field.key])}
+                  {formatFormFieldValue(field, request.formData[field.key], request.lookupLabels?.[field.key])}
                 </div>
               </div>
             ))}

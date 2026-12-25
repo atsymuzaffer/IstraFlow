@@ -5,7 +5,7 @@
  * consume these types; a real backend can replace the service later (ADR-0001).
  */
 
-export type NodeType = 'start' | 'form' | 'condition' | 'approval' | 'end'
+export type NodeType = 'start' | 'form' | 'condition' | 'approval' | 'end' | 'sql'
 
 export interface Position {
   x: number
@@ -26,7 +26,7 @@ export interface EndNode extends NodeBase {
   type: 'end'
 }
 
-export type FormFieldType = 'text' | 'number' | 'textarea'
+export type FormFieldType = typeof import('./fields.ts').FIELD_TYPES[number]
 
 /**
  * Derivation rule for a computed form field: the engine calculates the value
@@ -40,6 +40,8 @@ export interface ComputedFieldRule {
 }
 
 export interface FormField {
+  choices?: string[]
+  lookupId?: string
   key: string
   label: string
   type: FormFieldType
@@ -73,13 +75,29 @@ export interface ConditionNode extends NodeBase {
   config: { rule: ConditionRule }
 }
 
+export interface ApprovalConfig {
+  role: string
+  approveLabel?: string
+  rejectLabel?: string
+  editable?: string[]
+  supervisor?: boolean
+  parallel?: string[]
+  deadline?: number
+}
+
 export interface ApprovalNode extends NodeBase {
   type: 'approval'
   /** Role name this node targets (e.g. "Manager"). */
-  config: { role: string }
+  config: ApprovalConfig
+}
+
+export interface SqlNode extends NodeBase {
+  type: 'sql'
+  config: import('./mutation.ts').Mutation
 }
 
 export type WorkflowNode =
+  | SqlNode
   | StartNode
   | FormNode
   | ConditionNode
@@ -120,6 +138,8 @@ export type FormValues = Record<string, string | number>
 export type RequestStatus = 'in-progress' | 'approved' | 'rejected' | 'failed' | 'cancelled'
 
 export interface Request {
+  lookupLabels?: Record<string, string>
+  title?: string
   ownerId?: string
   sourceId?: string
   id: string
@@ -158,12 +178,15 @@ export interface Role {
 
 /** Demo-only stand-in for an authenticated user; `role` is the Role name. */
 export interface Persona {
+  roles?: string[]
+  permissions?: import('./access.ts').Permission[]
   id: string
   name: string
   role: string
 }
 
 export type HistoryEventType =
+  | 'sql-written'
   | 'cancelled'
   | 'delegated'
   | 'attached'

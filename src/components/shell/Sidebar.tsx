@@ -1,5 +1,5 @@
 import { t } from '../../lib/i18n'
-import { ChartNoAxesColumn, ClipboardList, Inbox, Workflow } from 'lucide-react'
+import { Users, House, Database, History, ChartNoAxesColumn, ClipboardList, Inbox, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { LogoLockup } from '../brand/Logo'
 import { PersonaSwitcher } from './PersonaSwitcher'
@@ -11,8 +11,12 @@ import { canNavigate } from '../../lib/navigation'
 import { team, workflowService } from '../../domain/client'
 
 const NAV_ITEMS: { id: ViewId; label: string; icon: LucideIcon }[] = [
+  { id: 'home', label: t('İş merkezim'), icon: House },
   { id: 'overview', label: t('Genel bakış'), icon: ChartNoAxesColumn },
   { id: 'designer', label: t('Akış Tasarımı'), icon: Workflow },
+  { id: 'people', label: 'Kullanıcılar', icon: Users },
+  { id: 'sources', label: 'Veri kaynakları', icon: Database },
+  { id: 'audit', label: 'Denetim kayıtları', icon: History },
   { id: 'requests', label: t('Talepler'), icon: ClipboardList },
   { id: 'inbox', label: t('Onaylar'), icon: Inbox },
 ]
@@ -37,22 +41,23 @@ export function Sidebar() {
         <LogoLockup />
       </div>
 
+      {team && <p className="mb-2 px-2.5 text-xs text-(--fg-2) max-[1279px]:hidden">{persona?.role === 'Admin' ? 'Yönetim alanı' : t('Kullanıcı portalı')}</p>}
       <nav
         aria-label={t('Ana gezinme')}
-        className="flex flex-col gap-0.5 max-[1023px]:flex-1 max-[1023px]:flex-row max-[1023px]:justify-center max-[1023px]:gap-1"
+        className="flex flex-col gap-0.5 max-[1023px]:flex-1 max-[1023px]:flex-row max-[1023px]:justify-start max-[1023px]:overflow-x-auto max-[1023px]:gap-1"
       >
-        {NAV_ITEMS.filter(item => canNavigate(item.id, persona?.role)).map(({ id, label, icon: Icon }) => {
+        {NAV_ITEMS.filter(item => canNavigate(item.id, persona)).map(({ id, label, icon: Icon }) => {
           const active = view === id
           const showPendingBadge = id === 'inbox' && pendingApprovalCount > 0
           return (
             <button
               key={id}
               type="button"
-              aria-label={label}
+              aria-label={label} title={label}
               aria-current={active ? 'page' : undefined}
               aria-describedby={showPendingBadge ? 'inbox-pending-count' : undefined}
               onClick={() => setView(id)}
-              className={`relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] font-medium transition-colors max-[1279px]:justify-center max-[1279px]:px-0 max-[1023px]:h-11 max-[1023px]:w-12 max-[1023px]:flex-none ${
+              className={`relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] font-medium transition-colors max-[1279px]:justify-center max-[1279px]:px-0 max-[1023px]:h-11 max-[1023px]:w-10 max-[1023px]:flex-none ${
                 active
                   ? 'bg-(--surface) text-(--fg-1)'
                   : 'text-(--fg-2) hover:bg-(--surface) hover:text-(--fg-1)'

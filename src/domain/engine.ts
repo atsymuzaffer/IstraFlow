@@ -1,3 +1,4 @@
+import { inputIssue } from './fields.ts'
 import type {
   AppState,
   ConditionRule,
@@ -255,6 +256,7 @@ export function validateWorkflow(
       }
     }
 
+    if (node.type === 'sql' && outs.length !== 1) error('SQL adımının bir çıkışı olmalı.',node.id)
     if (node.type === 'approval') {
       if (outs.length > 1) {
         error('Onay düğümünün tam olarak bir çıkış bağlantısı olmalı.', node.id)
@@ -487,9 +489,8 @@ export function validateFormValues(
       }
       continue
     }
-    if (field.required && raw === '') {
-      errors[field.key] = `${field.label} zorunludur.`
-    }
+    const issue = inputIssue(field, raw)
+    if (issue) errors[field.key] = issue
   }
   return errors
 }
@@ -551,7 +552,10 @@ export function normalizeFormData(
       if (field.required) problems.push(`${field.key} zorunludur`)
       continue
     }
-    normalized[field.key] = String(raw).trim()
+    const text = String(raw).trim()
+    const issue = inputIssue(field, text)
+    if (issue) problems.push(issue)
+    normalized[field.key] = text
   }
 
   // Pass 2: computed fields — derived from normalized operands. The supplied
@@ -729,6 +733,7 @@ function advanceExecution(
         nextIdToEnter = conditionBranch.targetNodeId
         break
       }
+      case 'sql':
       case 'approval': {
         // Park: the node stays out of `steps` until a decision completes it.
         touch()
@@ -746,6 +751,24 @@ function advanceExecution(
   }
 
   touch()
+}
+
+export function finishSql(state:AppState, execution:Execution, success:boolean, operation:string) {
+  const node = nodeById(execution.workflowSnapshot,execution.currentNodeId)
+  const request = state.requests.find(r=>r.id===execution.requestId)
+  if (execution.status!=='running' || node?.type!=='sql' || !request) throw new Error('Geçersiz SQL adımı.')
+  const next = outgoingEdges(execution.workflowSnapshot.edges,node.id)[0]
+  const seq = eventSequencer(state.historyEvents,execution.id)
+  execution.updatedAt = new Date().toISOString()
+  if (!success || !next) {
+    execution.status = request.status = 'failed'
+    state.historyEvents.push(makeEvent(execution.id,seq(),'failed','system',node.id,
+      {error:'SQL işlemi doğrulanamadı. Tekrar göndermeden önce hedef kaydı kontrol edin.'},execution.updatedAt))
+    return
+  }
+  state.historyEvents.push(makeEvent(execution.id,seq(),'sql-written','system',node.id,{operation},execution.updatedAt))
+  execution.steps.push(node.id)
+  advanceExecution(execution,request,state.historyEvents,next.targetNodeId)
 }
 
 export function submitRequest(
@@ -862,7 +885,7 @@ function beginDecision(
   input: DecisionInput,
 ): DecisionContext {
   const { execution, request, node } = findParkedApproval(state, input.executionId)
-  if (node.config.role !== input.actor.role) {
+  if (node.config.role !== input.actor.role && !input.actor.roles?.includes(node.config.role)) {
     throw new Error(
       `${input.actor.name} bu onayı veremez: düğüm ${node.config.role} rolünü gerektiriyor.`,
     )
@@ -905,6 +928,22 @@ export function approveExecution(
   const ctx = beginDecision(state, input)
   const { nextExecution, nextRequest, node } = ctx
 
+  const keys = Object.keys(input.edits ?? {})
+  if (keys.length) {
+    const fields = formFieldsOf(nextExecution.workflowSnapshot)
+    const values = { ...nextRequest.formData }
+    for (const key of keys) {
+      const field = fields.find(f => f.key === key)
+      if (!field || field.computed || field.type === 'lookup' || !node.config.editable?.includes(key)) {
+        throw new Error('Bu alanı değiştirme yetkiniz yok.')
+      }
+      values[key] = input.edits![key]
+    }
+    for (const field of fields) if (field.computed) delete values[field.key]
+    nextRequest.formData = normalizeFormData({ ...nextExecution.workflowSnapshot, id: nextRequest.workflowId, name: '', createdAt: nextRequest.createdAt }, values)
+    const title = fields.find(f=>f.type==='text' && nextRequest.formData[f.key])
+    if (title) nextRequest.title = String(nextRequest.formData[title.key])
+  }
   ctx.historyEvents.push(
     makeEvent(
       nextExecution.id,
@@ -912,7 +951,7 @@ export function approveExecution(
       'approved',
       input.actor.name,
       node.id,
-      decisionData('approved', input.comment),
+      { ...decisionData('approved', input.comment), ...(keys.length ? { changed: keys } : {}) },
       new Date().toISOString(),
     ),
   )
@@ -980,13 +1019,15 @@ export function listPendingApprovals(
   state: AppState,
   role?: string,
   actorId?: string,
+  roles = state.personas.find(p => p.id === actorId)?.roles,
 ): PendingApproval[] {
   const pending: PendingApproval[] = []
   for (const execution of state.executions) {
     if (execution.status !== 'running') continue
     const node = nodeById(execution.workflowSnapshot, execution.currentNodeId)
     if (!node || node.type !== 'approval') continue
-    if (role !== undefined && node.config.role !== role) continue
+    if (role !== undefined && node.config.role !== role && !roles?.includes(node.config.role)) continue
+    if (actorId && state.requests.some(r => r.id === execution.requestId && r.ownerId === actorId)) continue
     if (actorId && execution.delegateId && execution.delegateId !== actorId && !overdue(execution.updatedAt)) continue
     pending.push({
       executionId: execution.id,

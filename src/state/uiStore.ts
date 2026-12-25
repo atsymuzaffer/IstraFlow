@@ -8,6 +8,8 @@ import {
 export type ViewId = NavigationView
 
 interface UiState {
+  launchId: string | null
+  startProcess: (id?:string) => void
   view: ViewId
   personaId: string | null
   /** UI-only request selection shared by Requests and cross-view navigation. */
@@ -52,6 +54,11 @@ export const useUiStore = create<UiState>()(
       }
 
       return {
+        launchId: null,
+        startProcess: (id = '') => {
+          set({view:'requests', launchId:id, selectedDesignerNodeId:null})
+          recordNavigation()
+        },
         view: 'designer',
         personaId: null,
         selectedRequestId: null,
@@ -59,7 +66,7 @@ export const useUiStore = create<UiState>()(
         selectedDesignerNodeId: null,
         setView: (view) => {
           if (get().view === view) return
-          set({ view, selectedDesignerNodeId: null })
+          set({ view, launchId:null, selectedDesignerNodeId: null })
           recordNavigation()
         },
         setPersonaId: (personaId) => set({ personaId }),
@@ -88,12 +95,12 @@ export const useUiStore = create<UiState>()(
         openRequest: (requestId) => {
           const current = get()
           if (current.view === 'requests' && current.selectedRequestId === requestId) return
-          set({ view: 'requests', selectedRequestId: requestId, selectedDesignerNodeId: null })
+          set({ view: 'requests', launchId:null, selectedRequestId: requestId, selectedDesignerNodeId: null })
           recordNavigation()
         },
         restoreNavigation: (view, selectedRequestId, selectedApprovalExecutionId) => {
           set({
-            view,
+            launchId:null, view,
             selectedRequestId,
             selectedApprovalExecutionId,
             selectedDesignerNodeId: null,

@@ -1,3 +1,4 @@
+import { FIELD_TYPES } from './fields.ts'
 import { CONDITION_BRANCH_KEYS } from './branches.ts'
 import { seedAppState } from './seed.ts'
 import {
@@ -104,6 +105,7 @@ export interface DecisionInput {
   executionId: string
   actor: Persona
   comment?: string
+  edits?: FormValues
 }
 
 export interface AddWorkflowNodeInput {
@@ -157,7 +159,8 @@ export type ConfigureWorkflowNodeInput =
       rule: ConditionRule
       branches: ConditionBranchConfiguration[]
     })
-  | (ConfigureWorkflowNodeBase & { type: 'approval'; role: string })
+  | (ConfigureWorkflowNodeBase & { type: 'sql' } & import('./mutation.ts').Mutation)
+  | (ConfigureWorkflowNodeBase & { type: 'approval' } & import('./types.ts').ApprovalConfig)
 
 /**
  * Read model for the request detail surface. It joins the append-only history
@@ -227,10 +230,11 @@ interface PersistedEnvelope {
   state: AppState
 }
 
-const FORM_FIELD_TYPES = new Set(['text', 'number', 'textarea'])
+const FORM_FIELD_TYPES = new Set<string>(FIELD_TYPES)
 const REQUEST_STATUSES = new Set(['in-progress', 'approved', 'rejected', 'failed', 'cancelled'])
 const EXECUTION_STATUSES = new Set(['running', 'approved', 'rejected', 'failed', 'cancelled'])
 const HISTORY_EVENT_TYPES = new Set([
+  'sql-written',
   'attached',
   'delegated',
   'commented',
@@ -269,6 +273,8 @@ function isFormField(value: unknown): boolean {
     typeof value.label === 'string' &&
     typeof value.type === 'string' &&
     FORM_FIELD_TYPES.has(value.type) &&
+    (value.type !== 'lookup' || typeof value.lookupId === 'string') &&
+    (value.type !== 'select' || (Array.isArray(value.choices) && value.choices.every(item => typeof item === 'string'))) &&
     typeof value.required === 'boolean' &&
     (value.computed === undefined || isComputedRule(value.computed))
   )
@@ -304,6 +310,8 @@ function isWorkflowNode(value: unknown): boolean {
         (typeof value.config.rule.value === 'string' ||
           typeof value.config.rule.value === 'number')
       )
+    case 'sql':
+      return isRecord(value.config) && typeof value.config.statement === 'string' && typeof value.config.connection === 'string'
     case 'approval':
       return isRecord(value.config) && typeof value.config.role === 'string'
     default:
@@ -459,6 +467,8 @@ function createGraphNode(type: NodeType, position: Position): WorkflowNode {
         position,
         config: { rule: { field: 'total', operator: 'gte', value: 0 } },
       }
+    case 'sql':
+      return { id, type, label: 'SQL değiştirici', position, config: { connection: '', statement: '' } }
     case 'approval':
       return {
         id,
@@ -563,6 +573,17 @@ function analyzeFormFields(input: FormConfigurationInput): {
       label,
       type: field.type,
       required: field.required === true,
+    }
+    if (field.type === 'select') {
+      const choices = field.choices?.map(s => s.trim()).filter(Boolean) ?? []
+      if (!choices.length || new Set(choices).size !== choices.length) {
+        issues.push({ target: 'form-field-type', index, message: 'Benzersiz seçenekler girin.' })
+      }
+      normalized.choices = choices
+    }
+    if (field.type === 'lookup') {
+      if (!field.lookupId) issues.push({ target: 'form-field-type', index, message: 'Veri kaynağı seçin.' })
+      normalized.lookupId = field.lookupId
     }
     if (field.computed) {
       if (field.type !== 'number') {
@@ -796,6 +817,8 @@ function analyzeNodeConfiguration(
       rule: analysis.rule,
       branches: analysis.branches,
     }
+  } else if (input.type === 'sql') {
+    configuration = { ...input, label }
   } else if (input.type === 'approval') {
     configuration = {
       workflowId: input.workflowId,
@@ -803,6 +826,9 @@ function analyzeNodeConfiguration(
       type: 'approval',
       label,
       role: input.role,
+      approveLabel: input.approveLabel?.trim() || undefined,
+      rejectLabel: input.rejectLabel?.trim() || undefined,
+      editable: input.editable, supervisor: input.supervisor, parallel: input.parallel, deadline: input.deadline,
     }
   } else {
     configuration = {
@@ -1097,11 +1123,17 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
             }
             return configured
           }
+          if (configuration.type === 'sql' && candidate.type === 'sql') {
+            configured = { ...candidate, label: configuration.label,
+              config: { connection: configuration.connection, statement: configuration.statement } }
+            return configured
+          }
           if (configuration.type === 'approval' && candidate.type === 'approval') {
             configured = {
               ...candidate,
               label: configuration.label,
-              config: { role: configuration.role },
+              config: { role: configuration.role, approveLabel: configuration.approveLabel, rejectLabel: configuration.rejectLabel,
+                editable: configuration.editable, supervisor: configuration.supervisor, parallel: configuration.parallel, deadline: configuration.deadline },
             }
             return configured
           }

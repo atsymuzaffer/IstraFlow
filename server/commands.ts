@@ -1,9 +1,13 @@
+import { plan } from './mutation.ts'
+import { permitted, hasRole } from '../src/domain/access.ts'
 import { checkResubmission, updateRequest } from './requests.ts'
-import { findWorkflow, isActive, manageWorkflow } from './workflows.ts'
+import type { LookupOption } from '../src/domain/lookup.ts'
+import { FIELD_TYPES } from '../src/domain/fields.ts'
+import { createProcess, findWorkflow, isActive, manageWorkflow } from './workflows.ts'
 import { z } from 'zod'
 import type { DatabaseSync } from 'node:sqlite'
 import { createWorkflowService } from '../src/domain/service.ts'
-import { listPendingApprovals } from '../src/domain/engine.ts'
+import { formFieldsOf, listPendingApprovals } from '../src/domain/engine.ts'
 import type { AppState, Persona } from '../src/domain/types.ts'
 import { Problem, readWorkspace, transaction, writeWorkspace } from './database.ts'
 
@@ -12,15 +16,18 @@ const position = z.object({ x: z.number(), y: z.number() })
 const label = z.string().max(200)
 const key = id.refine(value => !(value.trim() in Object.prototype) && value.trim() !== 'prototype')
 const field = z.object({
-  key, label, required: z.boolean(), type: z.enum(['text', 'textarea', 'number']),
+  key, label, required: z.boolean(), type: z.enum(FIELD_TYPES),
+  choices: z.array(z.string().max(160)).max(100).optional(), lookupId: id.optional(),
   computed: z.object({ op: z.literal('multiply'), operands: z.tuple([key, key]) }).optional(),
 })
 const scalar = z.union([z.string().max(4096), z.number()])
 const graph = { workflowId: id }
 const node = { ...graph, nodeId: id }
 const config = { ...node, label }
-const decision = { executionId: id, comment: z.string().max(2000).optional() }
+const decision = { edits: z.record(key, scalar).optional(), executionId: id, comment: z.string().max(2000).optional() }
 const command = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('createProcess'), name: z.string().trim().min(1).max(80),
+    template: z.enum(['general', 'leave', 'support', 'blank']), description: z.string().trim().max(300).optional() }),
   z.object({ action: z.enum(['copy','version','publish','archive']), ...graph, name: z.string().trim().min(1).max(80).optional() }),
   z.object({ action: z.literal('delegate'), requestId: id, login: z.string().trim().toLowerCase().max(96) }),
   z.object({ action: z.literal('attach'), requestId: id, name: z.string().max(140).regex(/^[\p{L}\p{N} _()-]+\.(pdf|png)$/iu), content: z.base64().max(1398104) }),
@@ -29,7 +36,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('submitRequest'), sourceId: id.optional(), ...graph, formData: z.record(key, scalar) }),
   z.object({ action: z.enum(['approve', 'reject']), ...decision }),
   z.object({ action: z.literal('addWorkflowNode'), ...graph, position,
-    type: z.enum(['start', 'end', 'form', 'approval', 'condition']) }),
+    type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql']) }),
   z.object({ action: z.literal('moveWorkflowNode'), ...node, position }),
   z.object({ action: z.literal('removeWorkflowNode'), ...node }),
   z.object({ action: z.literal('addWorkflowEdge'), ...graph,
@@ -37,7 +44,11 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('removeWorkflowEdge'), ...graph, edgeId: id }),
   z.object({ action: z.literal('configureWorkflowNode'), config: z.discriminatedUnion('type', [
     z.object({ ...config, type: z.enum(['start', 'end']) }),
-    z.object({ ...config, type: z.literal('approval'), role: id }),
+    z.object({ ...config, type: z.literal('approval'), role: id,
+      approveLabel: z.string().max(48).optional(), rejectLabel: z.string().max(48).optional(),
+      editable: z.array(key).max(100).optional(), supervisor: z.boolean().optional(),
+      parallel: z.array(id).max(10).optional(), deadline: z.int().min(1).max(8760).optional() }),
+    z.object({ ...config, type: z.literal('sql'), connection:id, statement:z.string().trim().min(1).max(4000) }),
     z.object({ ...config, type: z.literal('form'), fields: z.array(field).max(100) }),
     z.object({ ...config, type: z.literal('condition'),
       rule: z.object({ field: key, operator: z.enum(['eq','neq','gt','gte','lt','lte','contains']), value: scalar }),
@@ -47,17 +58,20 @@ const command = z.discriminatedUnion('action', [
 const envelope = z.object({ revision: z.int().nonnegative(), userId: id, command })
 
 export function visibleState(state: AppState, actor: Persona): AppState {
-  const pending = listPendingApprovals(state, actor.role, actor.id)
+  const pending = listPendingApprovals(state, actor.role, actor.id, actor.roles)
   const allowed = new Set(pending.map(item => item.executionId))
   for (const event of state.historyEvents) {
     if (event.actorId === actor.id && ['submitted','approved','rejected'].includes(event.type)) allowed.add(event.executionId)
   }
-  const executions = state.executions.filter(e => allowed.has(e.id))
+  const redact = <T extends import('../src/domain/types.ts').WorkflowSnapshot>(graph:T):T => permitted(actor,'write') ? graph : {
+    ...graph, nodes: graph.nodes.map(n=>n.type==='sql' ? {...n,config:{connection:'',statement:''}} : n)
+  }
+  const executions = state.executions.filter(e => allowed.has(e.id)).map(e=>({...e,workflowSnapshot:redact(e.workflowSnapshot)}))
   const requests = new Set(executions.map(e => e.requestId))
   return {
     ...state,
-    workflows: actor.role === 'Designer' ? state.workflows
-      : state.workflows.filter(w => isActive(w) || executions.some(e => e.workflowId === w.id)),
+    workflows: permitted(actor, 'design') ? state.workflows.map(redact)
+      : state.workflows.filter(w => isActive(w) || executions.some(e => e.workflowId === w.id)).map(redact),
     roles: state.roles.filter(r => r.name !== 'Requester'),
     personas: [actor], executions,
     requests: state.requests.filter(r => requests.has(r.id)),
@@ -69,28 +83,74 @@ function requireAccess(allowed: boolean) {
   if (!allowed) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
 }
 
-function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.infer<typeof command>) {
+type Options = Map<string, LookupOption[]>
+
+function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.infer<typeof command>, options: Options) {
   const service = createWorkflowService(null, state)
   const action = input.action
   let result
   let target
   if ('requestId' in input) return updateRequest(db, state, actor, input)
   if (input.action === 'submitRequest') {
-    requireAccess(actor.role === 'Requester')
+    requireAccess(hasRole(actor, 'Requester'))
     requireAccess(state.workflows.some(w => w.id === input.workflowId && isActive(w)))
     if (input.sourceId) checkResubmission(state, actor, input.sourceId, findWorkflow(state, input.workflowId))
+    const workflow = findWorkflow(state, input.workflowId)
+    const labels: Record<string, string> = {}
+    for (const field of formFieldsOf(workflow)) {
+      if (field.type !== 'lookup') continue
+      const value = String(input.formData[field.key] ?? '').trim()
+      if (!value && !field.required) continue
+      const match = options.get(field.lookupId ?? '')?.find(o => o.value === value)
+      if (!match) throw new Problem(422, 'Seçilen kayıt artık geçerli değil. Formu yeniden açın.')
+      labels[field.key] = match.label
+    }
+    if (!input.sourceId) db.prepare('DELETE FROM drafts WHERE user_id=? AND workflow=?').run(actor.id, workflow.id)
     result = service.submitRequest({ ...input, actor })
+    const created = result
+    result.lookupLabels = labels
+    const titleField = formFieldsOf(workflow).find(f => f.type === 'text' && created.formData[f.key])
+    result.title = titleField ? String(result.formData[titleField.key]) : workflow.name
     result.ownerId = actor.id
     result.sourceId = input.sourceId
     target = result.id
   } else if ('executionId' in input) {
-    requireAccess(service.listPendingApprovals(actor.role, actor.id).some(p => p.executionId === input.executionId))
+    requireAccess(listPendingApprovals(state, actor.role, actor.id, actor.roles).some(p => p.executionId === input.executionId))
     result = service[input.action]({ ...input, actor })
     target = result.id
   } else {
-    requireAccess(actor.role === 'Designer')
+    requireAccess(permitted(actor, 'design'))
+    if (input.action === 'publish' || input.action === 'archive') requireAccess(permitted(actor, 'publish'))
+    if (input.action === 'createProcess') {
+      const result = createProcess(state, input)
+      return { state, result, target: result.id, action }
+    }
     target = 'config' in input ? input.config.workflowId : input.workflowId
     const workflow = findWorkflow(state, target)
+    if (workflow.nodes.some(n=>n.type==='sql') ||
+        (input.action==='addWorkflowNode' && input.type==='sql') ||
+        (input.action==='configureWorkflowNode' && input.config.type==='sql')) requireAccess(permitted(actor,'write'))
+    if (input.action === 'configureWorkflowNode' && input.config.type==='sql') plan(input.config, workflow)
+    if (input.action === 'publish') {
+      for (const n of workflow.nodes) if (n.type==='sql') {
+        plan(n.config,workflow)
+        const stack = [n.id]
+        const seen = new Set<string>()
+        while (stack.length) {
+          const current = stack.pop()!
+          if (seen.has(current)) continue
+          seen.add(current)
+          for (const edge of workflow.edges.filter(e=>e.sourceNodeId===current)) {
+            if (edge.targetNodeId===n.id) throw new Problem(422,'SQL düğümü bir döngüye bağlanamaz.')
+            stack.push(edge.targetNodeId)
+          }
+        }
+      }
+      const lookups = formFieldsOf(workflow).filter(field => field.type === 'lookup')
+      if (lookups.length > 8 || lookups.some(f => !f.lookupId || !db.prepare('SELECT 1 FROM lookups WHERE id=?').get(f.lookupId))) {
+        throw new Problem(422, 'En fazla sekiz geçerli SQL alanı kullanın.')
+      }
+    }
     switch (input.action) {
       case 'copy': case 'version': case 'archive': case 'publish': {
         const result = manageWorkflow(state, workflow, input.action, input.name)
@@ -116,7 +176,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
   return { state: next, result, action, target }
 }
 
-export function dispatch(db: DatabaseSync, actor: Persona, body: unknown) {
+export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, options: Options = new Map()) {
   const parsed = envelope.safeParse(body)
   if (!parsed.success) throw new Problem(400, 'Geçersiz işlem veya alan değeri.')
   const input = parsed.data
@@ -128,12 +188,15 @@ export function dispatch(db: DatabaseSync, actor: Persona, body: unknown) {
     }
     let change
     try {
-      change = execute(db, state, actor, input.command)
+      change = execute(db, state, actor, input.command, options)
     } catch (error) {
       if (error instanceof Problem) throw error
       throw new Problem(422, error instanceof Error ? error.message : 'İşlem geçersiz.')
     }
     writeWorkspace(db, actor, change.action, change.target, revision + 1, change.state)
-    return { revision: revision + 1, state: visibleState(change.state, actor), result: change.result }
+    const view = visibleState(change.state,actor)
+    const result = input.command.action==='approve' || input.command.action==='reject'
+      ? view.executions.find(e=>e.id===change.target) : change.result
+    return { revision: revision + 1, state: view, result }
   })
 }

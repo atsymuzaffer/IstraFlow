@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ChevronDown, Plus, Trash2, X } from 'lucide-react'
+import { SqlEditor } from './SqlEditor'
 import { formFieldsOf } from '../../domain/engine'
-import { actions, workflowService } from '../../domain/client'
+import { team, api, actions, workflowService } from '../../domain/client'
 import type {
   ConfigurationIssue,
   ConfigureWorkflowNodeInput,
@@ -51,6 +52,7 @@ type ComputedRule = NonNullable<FormField['computed']>
 
 type PanelDraft =
   | { type: 'start' | 'end'; label: string }
+  | { type:'sql'; label:string; connection:string; statement:string }
   | { type: 'form'; label: string; fields: DraftFormField[] }
   | {
       type: 'condition'
@@ -60,7 +62,7 @@ type PanelDraft =
       value: string
       branches: ConditionBranchDraft[]
     }
-  | { type: 'approval'; label: string; role: string }
+  | ({ type: 'approval'; label: string } & import('../../domain/types').ApprovalConfig)
 
 const OPERATOR_OPTIONS: { value: ConditionOperator; label: string }[] = [
   { value: 'eq', label: '=' },
@@ -77,6 +79,23 @@ const FIELD_TYPE_OPTIONS: { value: FormFieldType; label: string }[] = [
   { value: 'number', label: 'Sayı' },
   { value: 'textarea', label: 'Uzun metin' },
 ]
+
+if (team) FIELD_TYPE_OPTIONS.push(
+  {value:'date',label:'Tarih'}, {value:'time',label:'Saat'}, {value:'email',label:'E-posta'},
+  {value:'tel',label:'Telefon'}, {value:'checkbox',label:'Onay kutusu'},
+  {value:'select',label:'Seçim listesi'}, {value:'lookup',label:'SQL listesi'},
+)
+
+function LookupSelect({value,select}:{value?:string;select:(id:string)=>void}) {
+  const [list,setList] = useState<{id:string;name:string}[]>([])
+  const [error,fail] = useState('')
+  useEffect(()=>{ api('studio/sources').then(data=>setList(data.lookups)).catch(e=>fail(e.message)) },[])
+  return <label className="mt-2 block text-xs text-(--fg-2)">Veri kaynağı
+    <select aria-label="Veri kaynağı" className={inputClass()} value={value??''} onChange={e=>select(e.target.value)}>
+      <option value="">Kaynak seçin</option>{list.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}
+    </select>{error || (!list.length && 'Veri kaynakları bölümünden bir liste tanımlayın.')}
+  </label>
+}
 
 function newDraftId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
@@ -118,8 +137,9 @@ function createDraft(node: WorkflowNode, workflow: Workflow): PanelDraft {
         value: String(node.config.rule.value),
         branches: conditionBranchDrafts(workflow, node.id),
       }
+    case 'sql': return { type:'sql', label, ...node.config }
     case 'approval':
-      return { type: 'approval', label, role: node.config.role }
+      return { type: 'approval', label, ...node.config }
     case 'start':
     case 'end':
       return { type: node.type, label }
@@ -149,6 +169,8 @@ function configurationFromDraft(
           label: field.label,
           type: field.type,
           required: field.required,
+          lookupId: field.lookupId,
+          choices: field.choices,
           computed: copyComputedRule(field.computed),
         })),
       }
@@ -162,8 +184,9 @@ function configurationFromDraft(
           label: branch.label,
         })),
       }
+    case 'sql':
     case 'approval':
-      return { ...base, type: 'approval', role: draft.role }
+      return { ...base, ...draft }
   }
 }
 
@@ -679,7 +702,7 @@ export function NodeConfigPanel({
                               value={field.type}
                               onChange={(value) =>
                                 updateFormField(field.draftId, {
-                                  type: value as FormFieldType,
+                                  type: value as FormFieldType, lookupId:undefined, choices:undefined,
                                 })
                               }
                               invalid={Boolean(typeIssue)}
@@ -723,6 +746,16 @@ export function NodeConfigPanel({
                             className="col-span-3"
                           />
                         </div>
+                        {field.type==='select' && <label className="block text-xs text-(--fg-2)">Seçenekler (her satıra bir tane)
+                          <textarea className={inputClass()+' min-h-20'} value={field.choices?.join('\n')??''} onChange={e=>updateFormField(field.draftId,{choices:e.target.value.split('\n')})}/>
+                        </label>}
+                        {field.type==='lookup' && <LookupSelect value={field.lookupId} select={lookupId=>updateFormField(field.draftId,{lookupId})}/>}
+                        {team && draft.fields.length>1 && <div className="mt-2 flex gap-1">{[-1,1].map(d=>
+                          <Button variant="ghost" size="sm" key={d} disabled={!draft.fields[fieldIndex+d]} onClick={()=>{
+                            const reordered = [...draft.fields]
+                            reordered.splice(fieldIndex+d,0,...reordered.splice(fieldIndex,1))
+                            setDraft({...draft,fields:reordered})
+                          }}>{d===1?'Aşağı':'Yukarı'}</Button>)}</div>}
                         {field.computed && (
                           <p className="mt-2 text-[11px] leading-3.5 text-(--fg-2)">
                             {computedHint(field, draft.fields)}
@@ -871,8 +904,9 @@ export function NodeConfigPanel({
               </>
             )}
 
+            {draft.type==='sql' && <SqlEditor draft={draft} update={setDraft} workflow={workflow}/>}
             {draft.type === 'approval' && (
-              <Control label="Onay rolü" htmlFor={`${idPrefix}-approval-role`}>
+              <><Control label="Onay rolü" htmlFor={`${idPrefix}-approval-role`}>
                 <SelectControl
                   id={`${idPrefix}-approval-role`}
                   value={draft.role}
@@ -895,6 +929,16 @@ export function NodeConfigPanel({
                 </SelectControl>
                 <InlineIssue id={`${idPrefix}-approval-role-error`} issue={approvalRoleIssue} />
               </Control>
+              {team && <div className="grid gap-3 text-xs text-(--fg-2)">
+                <label>Kabul düğmesi<input maxLength={48} className={inputClass()} placeholder="Onayla" value={draft.approveLabel??''} onChange={e=>setDraft({...draft,approveLabel:e.target.value})}/></label>
+                <label>Ret düğmesi<input maxLength={48} className={inputClass()} placeholder="Reddet" value={draft.rejectLabel??''} onChange={e=>setDraft({...draft,rejectLabel:e.target.value})}/></label>
+                <p>Ret gerekçesi zorunludur.</p>
+                <fieldset className="space-y-2"><legend>Bu adımda düzenlenebilen alanlar</legend>
+                  {formFieldsOf(workflow).filter(f=>!f.computed && f.type!=='lookup').map(f=><label className="block" key={f.key}>
+                    <input type="checkbox" checked={draft.editable?.includes(f.key)??false} onChange={e=>setDraft({...draft, editable:e.target.checked?[...draft.editable??[],f.key]:draft.editable?.filter(k=>k!==f.key)})}/> {f.label}
+                  </label>)}
+                </fieldset>
+              </div>}</>
             )}
           </div>
         </div>

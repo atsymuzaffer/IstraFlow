@@ -1,3 +1,4 @@
+import { hasRole } from '../domain/access'
 import { countLabel, t } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ClipboardList, Plus } from 'lucide-react'
@@ -34,8 +35,9 @@ export function RequestsView() {
   const state = useDomainState()
   const { requests, workflows } = state
   const { persona } = useSelectedPersona()
-  const canSubmit = !team || persona?.role === 'Requester'
-  const [mode, setMode] = useState<'browse' | 'new' | Request>('browse')
+  const canSubmit = !team || hasRole(persona, 'Requester')
+  const launch = useUiStore(s=>s.launchId)
+  const [mode, setMode] = useState<'browse' | 'new' | Request>(launch!==null && canSubmit ? 'new' : 'browse')
   const [filter, setFilter] = useState<StatusFilter>('all')
   const selectedRequestId = useUiStore((s) => s.selectedRequestId)
   const setSelectedRequestId = useUiStore((s) => s.setSelectedRequestId)
@@ -184,15 +186,17 @@ export function RequestsView() {
           )}
           <div className="min-h-0 flex-1 overflow-auto">
             {mode !== 'browse' ? (
-              <NewRequestPanel
+              <NewRequestPanel initialId={launch || undefined}
                 source={source}
                 workflows={available}
                 actor={persona}
                 onCancel={() => {
+                  useUiStore.setState({launchId:null})
                   setMode('browse')
                   setMobileDetailOpen(false)
                 }}
                 onCreated={(id) => {
+                  useUiStore.setState({launchId:null})
                   setFilter('all')
                   setSelectedRequestId(id)
                   setMode('browse')

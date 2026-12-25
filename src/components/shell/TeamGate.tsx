@@ -7,7 +7,7 @@ import { Button } from '../ui/Button'
 import { inputClass } from '../ui/controls'
 
 export function TeamGate({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<'loading' | 'login' | 'ready'>('loading')
+  const [status, setStatus] = useState<'activate' | 'loading' | 'login' | 'ready'>('loading')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -20,10 +20,11 @@ export function TeamGate({ children }: { children: ReactNode }) {
       if (!ok) return setStatus('login')
       const role = workflowService.getState().personas[0].role
       useUiStore.getState().restoreNavigation(
-        role === 'Designer' ? 'designer' : role === 'Requester' ? 'requests' : 'inbox', null, null,
+        role === 'Admin' ? 'designer' : 'home', null, null,
       )
       setStatus('ready')
-    }).catch(() => {
+    }).catch(cause => {
+      if (active && cause.message === 'activation') return setStatus('activate')
       if (!active) return
       setStatus('login')
       setError(t('Sunucuya bağlanılamadı. Bağlantınızı kontrol edin.'))
@@ -36,7 +37,7 @@ export function TeamGate({ children }: { children: ReactNode }) {
     setBusy(true)
     setError('')
     try {
-      await api('login', Object.fromEntries(new FormData(event.currentTarget)))
+      await api(status === 'activate' ? 'activate' : 'login', Object.fromEntries(new FormData(event.currentTarget)))
       new BroadcastChannel('istra-session').postMessage('login')
       location.reload()
     } catch (cause) {
@@ -57,18 +58,19 @@ export function TeamGate({ children }: { children: ReactNode }) {
             {english ? 'Türkçe' : 'English (preview)'}
           </a>
         </div>
-        <h1 className="text-xl font-semibold">{t('Ekibinize giriş yapın')}</h1>
+        <h1 className="text-xl font-semibold">{status === 'activate' ? 'Yeni parola belirleyin' : t('Ekibinize giriş yapın')}</h1>
+        {status !== 'activate' && <>
         <label className="flex flex-col gap-1.5 text-xs text-(--fg-2)">
           {t('Kullanıcı adı')}
           <input className={inputClass()} required name="login" autoComplete="username" />
-        </label>
+        </label></>}
         <label className="flex flex-col gap-1.5 text-xs text-(--fg-2)">
           {t('Parola')}
-          <input className={inputClass()} required name="password" type="password" autoComplete="current-password" />
+          <input className={inputClass()} required name="password" type="password" minLength={12} autoComplete={status === 'activate' ? 'new-password' : 'current-password'} />
         </label>
         {error && <p role="alert" className="text-xs text-(--rejected)">{error}</p>}
         <Button type="submit" variant="primary" size="lg" disabled={busy}>
-          {busy ? t('Giriş yapılıyor…') : t('Giriş yap')}
+          {status === 'activate' ? 'Kaydet ve girişe dön' : busy ? t('Giriş yapılıyor…') : t('Giriş yap')}
         </Button>
       </form>
     </main>

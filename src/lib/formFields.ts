@@ -18,8 +18,10 @@ export function formatNumericValue(value: number): string {
  * Turkish display value for one submitted Form field. Currency-like numeric
  * values use the detail format; other numbers stay tabular but compact.
  */
-export function formatFormFieldValue(field: FormField, value: unknown): string {
+export function formatFormFieldValue(field: FormField, value: unknown, displayLabel?: string): string {
   if (value === undefined || value === null || value === '') return 'Belirtilmedi'
+  if (field.type === 'lookup' && displayLabel) return displayLabel
+  if (field.type === 'checkbox') return '✓'
   if (field.type === 'number') {
     const numeric = toNumber(value)
     if (numeric === null) return String(value)

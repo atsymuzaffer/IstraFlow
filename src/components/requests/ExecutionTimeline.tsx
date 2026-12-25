@@ -16,7 +16,7 @@ import { nodeDisplayLabel } from '../../lib/workflowNodes'
 import { roleLabel } from '../../lib/trLabels'
 
 const NODE_DOT_VARS: Record<WorkflowNode['type'], string> = {
-  start: 'var(--node-start)',
+  sql:'var(--node-form)', start: 'var(--node-start)',
   form: 'var(--node-form)',
   condition: 'var(--node-condition)',
   approval: 'var(--node-approval)',
@@ -93,7 +93,14 @@ function conditionExplanation(event: HistoryEvent, execution: Execution): string
 
 function eventTitle(event: HistoryEvent, execution: Execution): string {
   const label = nodeLabel(execution, event.nodeId)
+  const step = nodeById(execution.workflowSnapshot, event.nodeId ?? null)
+  if (step?.type==='approval') {
+    if (event.type==='approved' && step.config.approveLabel) return label+' / '+step.config.approveLabel+' (onaylandı)'
+    if (event.type==='rejected' && step.config.rejectLabel) return label+' / '+step.config.rejectLabel+' (reddedildi)'
+    if (event.type==='node-entered' && (step.config.approveLabel || step.config.rejectLabel)) return label+' / '+roleLabel(step.config.role)
+  }
   switch (event.type) {
+    case 'sql-written': return 'SQL / '+event.data?.operation+' tamamlandı'
     case 'cancelled':
       return t('Talep geri çekildi')
     case 'attached':
@@ -107,6 +114,7 @@ function eventTitle(event: HistoryEvent, execution: Execution): string {
     case 'node-entered': {
       const node = nodeById(execution.workflowSnapshot, event.nodeId ?? null)
       if (!node) return 'Akış ilerledi'
+      if (node.type === 'sql') return label+' adımına geçildi'
       if (node.type === 'start') return t('Akış başlatıldı')
       if (node.type === 'form') return t('Form bilgileri işlendi')
       if (node.type === 'condition') return english ? `${label} evaluated` : `${label} değerlendirildi`
@@ -202,6 +210,7 @@ export function ExecutionTimeline({
                 {String(event.data.name)}
               </a>
             )}
+            {Array.isArray(event.data?.changed) && <p className="text-xs text-(--fg-2)">Güncellenen alanlar — {event.data.changed.join(', ')}</p>}
             {detail && (
               <p className="mt-1 max-w-[75ch] wrap-anywhere text-xs leading-5 text-(--fg-2)">
                 {detail}

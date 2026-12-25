@@ -13,6 +13,7 @@ This file summarizes third-party license metadata relevant to IstraFlow v1.0.0. 
 | `react` | 19.3.1 | MIT |
 | `react-dom` | 19.3.1 | MIT |
 | `express` | 5.3.0 | MIT |
+| `tedious` | 19.2.2 | MIT |
 | `zod` | 4.6.7 | MIT |
 | `zustand` | 5.1.0 | MIT |
 

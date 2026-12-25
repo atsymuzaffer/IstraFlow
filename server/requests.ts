@@ -8,6 +8,11 @@ import { findWorkflow } from './workflows.ts'
 export function checkResubmission(state: AppState, actor: Persona, sourceId: string, workflow: Workflow) {
   const source = state.requests.find(r => r.id === sourceId && r.ownerId === actor.id)
   if (!source) throw new Problem(403, 'Bu talebi yeniden gönderemezsiniz.')
+  const original = state.executions.find(e=>e.requestId===sourceId)
+  if (original && state.historyEvents.some(e=>e.executionId===original.id &&
+    original.workflowSnapshot.nodes.some(n=>n.id===e.nodeId && n.type==='sql'))) {
+    throw new Problem(422,'SQL işlemi bulunan başvuruyu tekrar göndermeden önce yöneticinize başvurun.')
+  }
   const previous = findWorkflow(state, source.workflowId)
   if ((previous.familyId ?? previous.id) !== (workflow.familyId ?? workflow.id)
     || !['rejected', 'cancelled', 'failed'].includes(source.status)
@@ -28,17 +33,22 @@ export function updateRequest(db: DatabaseSync, state: AppState, actor: Persona,
   const request = state.requests.find(r => r.id === input.requestId)
   const execution = state.executions.find(e => e.requestId === input.requestId)
   const owner = request?.ownerId === actor.id
-  const assigned = listPendingApprovals(state, actor.role, actor.id).some(p => p.requestId === input.requestId)
+  const assigned = listPendingApprovals(state, actor.role, actor.id, actor.roles).some(p => p.requestId === input.requestId)
   const allowed = input.action === 'delegate' ? assigned : owner || (input.action === 'comment' && assigned)
   if (!request || !execution || !allowed) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
   if (execution.status !== 'running') throw new Problem(422, 'Talep zaten sonuçlandı.')
+  if (input.action==='cancel' && state.historyEvents.some(e=>e.executionId===execution.id &&
+    execution.workflowSnapshot.nodes.some(n=>n.id===e.nodeId && n.type==='sql'))) {
+    throw new Problem(422,'SQL adımına ulaşılan talep geri çekilemez.')
+  }
   const at = new Date().toISOString()
   let data: Record<string, unknown> = {}
   if (input.action === 'comment') data = { comment: input.comment }
   if (input.action === 'delegate') {
     if (overdue(execution.updatedAt)) throw new Problem(422, 'Geciken onaylar tüm role açıktır.')
-    const user = db.prepare('SELECT id, name FROM users WHERE login=? AND role=? AND id<>?')
-      .get(input.login, actor.role, actor.id)
+    const role = listPendingApprovals(state, actor.role, actor.id, actor.roles).find(p => p.requestId === request.id)!.role
+    const user = db.prepare(`SELECT id, name FROM users LEFT JOIN staff ON users.id=staff.user_id WHERE login=? AND (role=? OR ? IN (SELECT value FROM json_each(profile, '$.roles'))) AND id<>? AND id<>? AND coalesce(active,1)=1`)
+      .get(input.login, role, role, actor.id, request.ownerId ?? '')
     if (!user) throw new Problem(422, 'Aynı rolde başka bir kullanıcı adı girin.')
     execution.delegateId = String(user.id)
     data = { recipient: user.name, recipientId: user.id }

@@ -6,7 +6,7 @@ import { openDatabase, readWorkspace } from './database.ts'
 test('version, publish, copy and archive preserve historical graphs and hide drafts', t => {
   const db = openDatabase(':memory:')
   t.after(() => db.close())
-  const designer = { name: 'Ada', role: 'Designer', id: 'designer' }
+  const designer = { name: 'Ada', role: 'Admin', id: 'designer' }
   const owner = { name: 'Ece', role: 'Requester', id: 'owner' }
   for (const actor of [designer, owner]) {
     db.prepare("INSERT INTO users VALUES (?,?,?,?, '', x'00')").run(actor.id, actor.id, actor.name, actor.role)

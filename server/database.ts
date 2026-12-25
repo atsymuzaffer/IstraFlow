@@ -28,14 +28,36 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get()?.user_version
-    if (version === 2) return
-    if (version !== 0 && version !== 1) throw new Error('Unsupported database version')
+    if (version === 4) return
+    if (version !== 0 && version !== 1 && version !== 2 && version !== 3) throw new Error('Unsupported database version')
     if (version === 0) initialize(db)
-    db.exec(`
+    if (version < 2) db.exec(`
       CREATE TABLE files (
         id TEXT PRIMARY KEY, request_id TEXT NOT NULL, name TEXT NOT NULL, content BLOB NOT NULL
       ) STRICT;
       PRAGMA user_version=2;
+    `)
+    if (version < 3) db.exec(`
+      CREATE TABLE lookups (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, definition TEXT NOT NULL,
+        author TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL
+      ) STRICT;
+      PRAGMA user_version=3;
+    `)
+    db.exec(`
+      CREATE TABLE staff (
+        user_id TEXT PRIMARY KEY REFERENCES users(id), active INTEGER NOT NULL,
+        reset INTEGER NOT NULL, profile TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE drafts (
+        user_id TEXT REFERENCES users(id), workflow TEXT, content TEXT NOT NULL, updated TEXT NOT NULL,
+        PRIMARY KEY(user_id,workflow)
+      ) STRICT;
+      CREATE TABLE writes (
+        execution TEXT, node TEXT, request_id TEXT NOT NULL, status TEXT NOT NULL, started TEXT NOT NULL,
+        PRIMARY KEY(execution,node)
+      ) STRICT;
+      PRAGMA user_version=4;
     `)
   })
   return db

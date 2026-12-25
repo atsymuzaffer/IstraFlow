@@ -1,3 +1,6 @@
+import { team } from '../../domain/client'
+import { permitted } from '../../domain/access'
+import { useSelectedPersona } from '../../state/useSelectedPersona'
 import type { NodeType } from '../../domain/types'
 import { nodeTypeShortLabel } from '../../lib/workflowNodes'
 import { NODE_TYPE_ICONS } from './nodeVisuals'
@@ -10,9 +13,11 @@ interface NodePaletteProps {
 
 /** Floating 48px node palette rail (DESIGN.md §10). */
 export function NodePalette({ onAddNode }: NodePaletteProps) {
+  const {persona} = useSelectedPersona()
+  const types: NodeType[] = team && permitted(persona,'write') ? [...NODE_TYPES,'sql'] : NODE_TYPES
   return (
     <div className="workflow-node-rail" role="group" aria-label="Düğüm paleti">
-      {NODE_TYPES.map((type) => {
+      {types.map((type) => {
         const Icon = NODE_TYPE_ICONS[type]
         const label = nodeTypeShortLabel({ type })
         return (

@@ -1,3 +1,6 @@
+import { SourcesView } from './views/SourcesView'
+import { PeopleView, AuditView } from './views/PeopleView'
+import { WorkCenter } from './views/WorkCenter'
 import { OverviewView } from './views/OverviewView'
 import { team } from './domain/client'
 import { Updates } from './components/shell/Updates'
@@ -16,8 +19,8 @@ import { useSelectedPersona } from './state/useSelectedPersona'
 export default function App() {
   const requested = useUiStore((s) => s.view)
   const { persona } = useSelectedPersona()
-  const view = canNavigate(requested, persona?.role) ? requested
-    : persona?.role === 'Designer' ? 'designer' : 'requests'
+  const view = canNavigate(requested, persona) ? requested
+    : team ? 'home' : 'designer'
   const persistenceDegraded = usePersistenceDegraded()
   useViewHistory()
 
@@ -26,6 +29,10 @@ export default function App() {
       <Sidebar />
       <main className="flex min-w-0 flex-1 flex-col max-[1023px]:order-1">
         {team && <Updates />}
+        {view === 'sources' && <SourcesView />}
+        {view === 'people' && <PeopleView />}
+        {view === 'audit' && <AuditView />}
+        {view === 'home' && <WorkCenter />}
         {view === 'overview' && <OverviewView />}
         {persistenceDegraded && (
           <div role="alert" className="persistence-alert">

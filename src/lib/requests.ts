@@ -8,6 +8,7 @@ function text(value: unknown): string | null {
 /** Primary list-row title: the request's product name, with sane fallbacks. */
 export function requestTitle(request: Request): string {
   return (
+    text(request.title) ??
     text(request.formData.product) ??
     text(request.formData.description) ??
     `Talep #${request.id.slice(-6)}`

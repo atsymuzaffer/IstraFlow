@@ -1,4 +1,4 @@
-export type NavigationView = 'designer' | 'requests' | 'inbox' | 'overview'
+export type NavigationView = 'designer' | 'requests' | 'inbox' | 'overview' | 'home' | 'people' | 'sources' | 'audit'
 
 export interface NavigationSnapshot {
   view: NavigationView
@@ -7,7 +7,7 @@ export interface NavigationSnapshot {
 }
 
 const HISTORY_KEY = 'istraflow'
-const VIEWS: readonly NavigationView[] = ['designer', 'requests', 'inbox', 'overview']
+const VIEWS: readonly NavigationView[] = ['designer', 'requests', 'inbox', 'overview', 'home', 'people', 'sources', 'audit']
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null

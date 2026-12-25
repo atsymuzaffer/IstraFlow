@@ -2,6 +2,7 @@ import { t } from './i18n'
 /** Domain values → Turkish UI labels (sentence case, plain language). */
 
 const ROLE_LABELS: Record<string, string> = {
+  Admin: 'Sistem yöneticisi',
   Designer: t('Akış tasarımcısı'),
   Requester: t('Talep Sahibi'),
   Manager: t('Yönetici'),

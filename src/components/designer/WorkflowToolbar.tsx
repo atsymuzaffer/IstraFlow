@@ -14,7 +14,9 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
   select: (id: string) => void
 }) {
   const [name, setName] = useState('')
-  const [copy, setCopy] = useState(false)
+  const [copy, setCopy] = useState<false|'copy'|'createProcess'>(false)
+  const [template, setTemplate] = useState('general')
+  const [description, describe] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   function choose(id: string) {
@@ -22,13 +24,13 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
     select(id)
   }
 
-  async function change(action: 'copy' | 'version' | 'publish' | 'archive') {
+  async function change(action: 'createProcess' | 'copy' | 'version' | 'publish' | 'archive') {
     if (action === 'archive' && !window.confirm(t('Bu sürüm arşivlensin mi? Mevcut talepler etkilenmez.'))) return
     setBusy(true)
     setError('')
     try {
       const result = await sendCommand<Workflow>({
-        action, workflowId: workflow.id, name: action === 'copy' ? name : undefined,
+        action, workflowId: workflow.id, template, description, name: action === 'copy' || action === 'createProcess' ? name : undefined,
       })
       choose(result.id)
     } catch (cause) {
@@ -50,7 +52,14 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
         ))}
       </select>
       {copy ? (
-        <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); change('copy') }}>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); change(copy) }}>
+          {copy === 'createProcess' && <>
+            <select aria-label="Süreç şablonu" value={template} className={inputClass()+' max-w-48'} onChange={e=>setTemplate(e.target.value)}>
+              <option value="general">Genel başvuru</option><option value="leave">Yıllık izin</option>
+              <option value="support">Teknik destek</option><option value="blank">Boş tuval</option>
+            </select>
+            <input className={inputClass()+' max-w-48'} aria-label="Süreç açıklaması" placeholder="Süreç açıklaması" value={description} maxLength={300} onChange={e=>describe(e.target.value)}/>
+          </>}
           <input aria-label={t('Yeni akış adı')} placeholder={t('Yeni akış adı')} maxLength={80} required
             value={name} onChange={e => setName(e.target.value)} className={inputClass() + ' max-w-48'} />
           <Button type="submit" variant="primary" disabled={busy}>{t('Taslak oluştur')}</Button>
@@ -63,7 +72,8 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
           ) : (
             <Button variant="primary" disabled={busy} onClick={() => change('version')}>{t('Yeni sürüm')}</Button>
           )}
-          <Button disabled={busy} onClick={() => setCopy(true)}>{t('Kopyala')}</Button>
+          <Button disabled={busy} onClick={()=>setCopy('createProcess')}>Yeni süreç</Button>
+          <Button disabled={busy} onClick={() => setCopy('copy')}>{t('Kopyala')}</Button>
           {workflow.lifecycle !== 'archived' && (
             <Button variant="ghost" disabled={busy} onClick={() => change('archive')}>{t('Arşivle')}</Button>
           )}

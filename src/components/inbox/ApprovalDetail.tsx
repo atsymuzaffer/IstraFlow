@@ -5,6 +5,10 @@ import { formFieldsOf, nodeById } from '../../domain/engine'
 import type { HistoryEvent } from '../../domain/types'
 import type { InboxItem } from '../../lib/inbox'
 import { formatRequestTime } from '../../lib/format'
+import { ExecutionTimeline } from '../requests/ExecutionTimeline'
+import { FieldControl } from '../requests/NewRequestPanel'
+import { useDomainState } from '../../state/useDomainState'
+import { team } from '../../domain/client'
 import { formatFormFieldValue } from '../../lib/formFields'
 import { requestTitle } from '../../lib/requests'
 import { roleLabel } from '../../lib/trLabels'
@@ -20,7 +24,7 @@ function commentOf(event: HistoryEvent): string | null {
 interface ApprovalDetailProps {
   item: InboxItem
   decisions: HistoryEvent[]
-  onDecide: (decision: 'approve' | 'reject', comment?: string) => void
+  onDecide: (decision: 'approve' | 'reject', comment?: string, edits?: Record<string,string>) => void
   onOpenRequest: (requestId: string) => void
 }
 
@@ -35,6 +39,9 @@ export function ApprovalDetail({
   onDecide,
   onOpenRequest,
 }: ApprovalDetailProps) {
+  const [edits,setEdits] = useState<Record<string,string>>({})
+  const {historyEvents,personas}=useDomainState()
+  const history=historyEvents.filter(h=>h.executionId===item.execution.id)
   const [comment, setComment] = useState('')
   const [commentError, setCommentError] = useState<string | null>(null)
   const fields = formFieldsOf(item.execution.workflowSnapshot)
@@ -47,7 +54,7 @@ export function ApprovalDetail({
       return
     }
     setCommentError(null)
-    onDecide(decision, trimmed === '' ? undefined : trimmed)
+    onDecide(decision, trimmed === '' ? undefined : trimmed, decision==='approve'?edits:undefined)
   }
 
   return (
@@ -110,14 +117,20 @@ export function ApprovalDetail({
                   field.type === 'number' ? 'font-medium tabular-nums' : ''
                 }`}
               >
-                {formatFormFieldValue(field, item.request.formData[field.key])}
+                {item.node.config.editable?.includes(field.key) && !field.computed && field.type!=='lookup' ?
+                  <FieldControl field={field} value={edits[field.key]??String(item.request.formData[field.key]??'')} onChange={v=>setEdits({...edits,[field.key]:v})}/>
+                  : formatFormFieldValue(field, item.request.formData[field.key],item.request.lookupLabels?.[field.key])}
               </div>
             </div>
           ))}
         </div>
       </section>
 
-      {decisions.length > 0 && (
+      {team && <details open className="mb-5">
+        <summary className="mb-3 cursor-pointer font-semibold">Akış geçmişi ({history.length})</summary>
+        <ExecutionTimeline execution={item.execution} history={history} personas={personas}/>
+      </details>}
+      {!team && decisions.length > 0 && (
         <section className="mb-5" aria-labelledby="approval-previous-decisions">
           <h3 id="approval-previous-decisions" className="mb-2.5 text-[13px] font-semibold text-(--fg-1)">
             {t('Önceki kararlar')}
@@ -189,11 +202,11 @@ export function ApprovalDetail({
         <div className="mt-3 flex items-center gap-2">
           <Button variant="danger" onClick={() => submitDecision('reject')}>
             <X size={14} aria-hidden="true" />
-            {t('Reddet')}
+            {item.node.config.rejectLabel || t('Reddet')}
           </Button>
           <Button variant="primary" className="ml-auto" onClick={() => submitDecision('approve')}>
             <Check size={14} aria-hidden="true" />
-            {t('Onayla')}
+            {item.node.config.approveLabel || t('Onayla')}
           </Button>
         </div>
         <p className="mt-2.5 text-[11px] leading-4 text-(--fg-2)">

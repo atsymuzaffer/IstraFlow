@@ -79,11 +79,11 @@ export function InboxView() {
     return () => window.clearTimeout(timeout)
   }, [toast])
 
-  async function handleDecision(decision: 'approve' | 'reject', comment?: string) {
+  async function handleDecision(decision: 'approve' | 'reject', comment?: string, edits?:Record<string,string>) {
     if (!selected || !persona) return
     const input = {
       executionId: selected.approval.executionId,
-      actor: persona,
+      actor: persona, edits,
       comment,
     }
 

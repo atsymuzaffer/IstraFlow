@@ -13,7 +13,7 @@ import { overdue } from '../domain/engine'
 import type { HistoryEventType } from '../domain/types'
 
 const labels: Record<HistoryEventType, string> = {
-  submitted: t('Talep oluşturuldu'), approved: t('Onay verildi'), rejected: t('Reddedildi'),
+  'sql-written':'SQL işlemi tamamlandı', submitted: t('Talep oluşturuldu'), approved: t('Onay verildi'), rejected: t('Reddedildi'),
   cancelled: t('Geri çekildi'), failed: t('Süreç hatası'), commented: t('Yorum eklendi'),
   delegated: t('Devredildi'), attached: t('Dosya eklendi'), completed: t('Tamamlandı'),
   'node-entered': t('Adıma geçildi'),

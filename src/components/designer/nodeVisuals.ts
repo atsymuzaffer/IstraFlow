@@ -1,5 +1,5 @@
 import {
-  CircleDot,
+  Database, CircleDot,
   ClipboardList,
   Flag,
   GitFork,
@@ -9,7 +9,7 @@ import {
 import type { NodeType } from '../../domain/types'
 
 export const NODE_TYPE_ICONS: Record<NodeType, LucideIcon> = {
-  start: CircleDot,
+  sql: Database, start: CircleDot,
   form: ClipboardList,
   condition: GitFork,
   approval: ShieldCheck,

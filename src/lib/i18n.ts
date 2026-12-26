@@ -3,6 +3,12 @@ export const english = import.meta.env.MODE === 'team' && typeof window !== 'und
   && new URLSearchParams(window.location.search).get('lang') === 'en'
 
 const en = {
+  'Başlık, talep numarası, süreç, gönderen, adım veya rol': 'Title, request number, process, sender, step or role',
+  'İş ara': 'Search tasks', 'Tüm süreçler': 'All processes', 'Sürece göre filtrele': 'Filter by process',
+  'Süreçte iş kalmadı': 'No remaining tasks for this process', 'Bu filtrede iş yok.': 'No matching tasks.',
+  'Temizle': 'Clear', 'Önceki sayfa': 'Previous page', 'Sonraki sayfa': 'Next page',
+  'Ayrıntıları görmek için listeden bir iş seçin.': 'Select a task from the list to view details.',
+  'Kaydediliyor…': 'Saving…',
   'İş merkezim': 'My workspace', 'Kullanıcı portalı': 'User portal', 'İşleme al': 'Open task',
   'Bekleyen işlerim': 'My pending tasks', 'Süreç kataloğu': 'Process catalog', 'Son hareketler': 'Recent activity',
   'Bekleyen işiniz yok.': 'No pending tasks.', 'Henüz kayıt yok.': 'No records yet.', 'Süreç ara': 'Search processes',

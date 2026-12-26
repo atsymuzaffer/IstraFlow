@@ -41,6 +41,7 @@ export function ApprovalRow({ item, selected, onSelect }: ApprovalRowProps) {
       <span className="mt-1.5 flex items-center gap-2 text-xs text-(--fg-2)">
         <span className="min-w-0 flex-1 truncate">
           {item.submitter ?? 'Bilinmeyen talep sahibi'}
+          {team && ' · #' + item.request.id.slice(-6)}
         </span>
         <span className="flex-none">{formatRequestTime(item.approval.parkedAt)}</span>
         <span className="flex-none rounded-sm border border-(--border) px-1.5 py-0.5 text-[11px] leading-3 font-medium text-(--fg-2)">

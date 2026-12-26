@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Inbox, Plus, Workflow, Pin, FilePenLine } from 'lucide-react'
+import { QueueControls } from '../components/inbox/QueueControls'
+import { emptyQueueFilter, queuePage } from '../lib/taskQueue'
 import { NotificationCenter } from '../components/inbox/NotificationCenter'
 import { ViewHeader } from '../components/shell/ViewHeader'
 import { Button } from '../components/ui/Button'
@@ -45,6 +47,7 @@ export function WorkCenter() {
   const state = useDomainState()
   const { persona } = useSelectedPersona()
   const { startProcess, setView, setSelectedApprovalExecutionId, openRequest } = useUiStore()
+  const [taskFilter, setTaskFilter] = useState(emptyQueueFilter)
   const [query, search] = useState('')
   const [queue, filter] = useState<Queue>('all')
   const [now, tick] = useState(() => Date.now())
@@ -81,6 +84,7 @@ export function WorkCenter() {
     try {
       if (action === 'claim') {
         await sendCommand({ action: 'claim', requestId: id })
+        setTaskFilter(emptyQueueFilter)
         filter('mine')
       } else if (action === 'resume') {
         const { values } = await api('drafts/' + encodeURIComponent(id))
@@ -103,16 +107,19 @@ export function WorkCenter() {
   if (!persona) return null
   const items = buildInboxItems(state, listPendingApprovals(state, persona.role, persona.id))
   const tasks = items.map((i) => describeTask(i, now)).sort((a, b) => a.due.getTime() - b.due.getTime())
-  const shown = tasks.filter(
-    (item) =>
-      queue === 'all' ||
-      (queue === 'mine' ? item.personal : queue === 'shared' ? !item.personal : item[queue]),
+  const returned = new Set(
+    state.executions.filter((e) => e.returned && e.status === 'running').map((e) => e.requestId),
   )
-  const corrections = state.requests.filter(
-    (r) =>
-      r.ownerId === persona.id &&
-      state.executions.some((e) => e.requestId === r.id && e.returned && e.status === 'running'),
-  )
+  const workflows = new Map(state.workflows.map((w) => [w.id, w]))
+  const corrections = state.requests
+    .filter((r) => r.ownerId === persona.id && returned.has(r.id))
+    .map((request) => ({ request, workflow: workflows.get(request.workflowId), submitter: persona.name }))
+  const entries = [...corrections, ...tasks]
+  const shown = queuePage(entries.filter((item) => {
+    if (queue === 'all' || !items.length) return true
+    if (!('approval' in item)) return queue === 'mine'
+    return queue === 'mine' ? item.personal : queue === 'shared' ? !item.personal : item[queue]
+  }), taskFilter)
   const catalog = state.workflows
     .filter(
       (w) =>
@@ -125,11 +132,10 @@ export function WorkCenter() {
     )
     .sort((a, b) => Number(favorites.pinned.includes(b.id)) - Number(favorites.pinned.includes(a.id)))
   const events = [...state.historyEvents].reverse()
-  const recent = [
-    ...new Map(
-      events.map((event) => [event.executionId, state.executions.find((e) => e.id === event.executionId)]),
-    ).values(),
-  ].slice(0, 10)
+  const executions = new Map(state.executions.map((e) => [e.id, e]))
+  const recent = [...new Set(events.map((event) => event.executionId))]
+    .slice(0, 10)
+    .map((id) => executions.get(id))
   return (
     <>
       <ViewHeader
@@ -172,32 +178,32 @@ export function WorkCenter() {
                       size="sm"
                       aria-pressed={q === queue}
                       variant={q === queue ? 'secondary' : 'ghost'}
-                      onClick={() => filter(q)}
+                      onClick={() => {
+                        setTaskFilter({ ...taskFilter, page: 0 })
+                        filter(q)
+                      }}
                     >
                       {queues[q]}
                     </Button>
                   ))}
                 </div>
               )}
-              {(queue === 'all' || queue === 'mine' || !items.length) &&
-                corrections.map((r) => (
-                  <button key={r.id} className={row} onClick={() => openRequest(r.id)}>
-                    <span>{requestTitle(r)}</span>
-                    <span>Düzeltme bekliyor</span>
-                  </button>
-                ))}
-              {!items.length && !corrections.length && (
+              {entries.length ? (
+                <QueueControls filter={taskFilter} onChange={setTaskFilter} result={shown} />
+              ) : (
                 <p className="py-4 text-center text-(--fg-2)">{t('Bekleyen işiniz yok.')}</p>
               )}
-              {items.length > 0 && !shown.length && (queue !== 'mine' || !corrections.length) && (
-                <p className="text-xs text-(--fg-2)">Bu filtrede görev yok.</p>
-              )}
-              {shown.map((item) => (
+              {shown.rows.map((item) => !('approval' in item) ? (
+                <button key={item.request.id} className={row} onClick={() => openRequest(item.request.id)}>
+                  <span className="min-w-0 break-words">{requestTitle(item.request)}</span>
+                  <span>Düzeltme bekliyor</span>
+                </button>
+              ) : (
                 <div key={item.execution.id} className={row + ' flex-wrap'}>
                   <div className="min-w-0 break-words">
                     <p className="font-medium">{requestTitle(item.request)}</p>
                     <p className="text-xs text-(--fg-2)">
-                      {item.node.label} / {item.submitter}
+                      {item.node.label} / {item.submitter} · #{item.request.id.slice(-6)}
                     </p>
                     <span
                       className={

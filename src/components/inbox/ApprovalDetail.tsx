@@ -26,7 +26,7 @@ function commentOf(event: HistoryEvent): string | null {
 interface ApprovalDetailProps {
   item: InboxItem
   decisions: HistoryEvent[]
-  onDecide: (decision: 'approve' | 'reject' | 'return', comment?: string, edits?: Record<string,string>) => void
+  onDecide: (decision: 'approve' | 'reject' | 'return', comment?: string, edits?: Record<string,string>) => Promise<void>
   onOpenRequest: (requestId: string) => void
 }
 
@@ -44,27 +44,34 @@ export function ApprovalDetail({
   const [edits,setEdits] = useState<Record<string,string>>({})
   const {historyEvents,personas}=useDomainState()
   const history=historyEvents.filter(h=>h.executionId===item.execution.id)
+  const [sending, setSending] = useState(false)
   const [comment, setComment] = useState('')
   const [commentError, setCommentError] = useState<string | null>(null)
   const current = {...item.request.formData,...edits}
   const fields = formFieldsOf(item.execution.workflowSnapshot).filter(f=>fieldVisible(f,current))
   const waitingLabel = english ? 'Awaiting approval' : `${item.node.label ?? 'Onay'} bekliyor`
 
-  function submitDecision(decision: 'approve' | 'reject' | 'return') {
+  async function submitDecision(decision: 'approve' | 'reject' | 'return') {
+    if (sending) return
     const trimmed = comment.trim()
     if (decision !== 'approve' && trimmed === '') {
       setCommentError(decision==='return'?'İade gerekçesi zorunludur.':t('Reddetme açıklaması zorunludur.'))
       return
     }
     setCommentError(null)
-    onDecide(decision, trimmed === '' ? undefined : trimmed, decision==='approve'?edits:undefined)
+    setSending(true)
+    try {
+      await onDecide(decision, trimmed || undefined, decision === 'approve' ? edits : undefined)
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
-    <div className="px-7 py-6">
+    <fieldset className="min-w-0 px-7 py-6" disabled={sending} aria-busy={sending}>
       <div className="mb-5 flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-semibold tracking-[-0.015em] text-(--fg-1)">
+          <h2 className="text-xl font-semibold break-words tracking-[-0.015em] text-(--fg-1)">
             {requestTitle(item.request)}
           </h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--fg-2)">
@@ -221,7 +228,8 @@ export function ApprovalDetail({
         <p className="mt-2.5 text-[11px] leading-4 text-(--fg-2)">
           {t('Kararınız işlem geçmişine kaydedilir. Reddedilen talepler yeniden açılamaz.')}
         </p>
+        {sending && <p role="status" className="mt-2 text-xs text-(--fg-2)">{t('Kaydediliyor…')}</p>}
       </section>
-    </div>
+    </fieldset>
   )
 }

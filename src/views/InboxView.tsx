@@ -7,7 +7,9 @@ import { Toast } from '../components/ui/Toast'
 import { ViewHeader } from '../components/shell/ViewHeader'
 import { ApprovalRow } from '../components/inbox/ApprovalRow'
 import { ApprovalDetail } from '../components/inbox/ApprovalDetail'
-import { actions, sendCommand, workflowService } from '../domain/client'
+import { QueueControls } from '../components/inbox/QueueControls'
+import { emptyQueueFilter, queuePage } from '../lib/taskQueue'
+import { actions, sendCommand, team, workflowService } from '../domain/client'
 import { buildInboxItems, decisionEvents } from '../lib/inbox'
 import { useDomainState } from '../state/useDomainState'
 import { useSelectedPersona } from '../state/useSelectedPersona'
@@ -57,16 +59,21 @@ export function InboxView() {
   const [mobileDetailOpen, setMobileDetailOpen] = useState(
     () => selectedExecutionId !== null,
   )
+  const [filter, setFilter] = useState(emptyQueueFilter)
   const [toast, setToast] = useState<ToastState>(null)
 
   const pendingApprovals = persona
     ? workflowService.listPendingApprovals(persona.role, persona.id)
     : []
   const items = buildInboxItems(state, pendingApprovals)
-  const selected =
-    items.find((item) => item.approval.executionId === selectedExecutionId) ?? items[0] ?? null
+  // In team mode never put a second decision under the previous task's buttons.
+  const selected = items.find((item) => item.approval.executionId === selectedExecutionId)
+    ?? (team ? null : items[0] ?? null)
   const visibleExecutionId = selected?.approval.executionId ?? null
-  const showMobileDetail = mobileDetailOpen || items.length === 0
+  const result = team ? queuePage(items, filter, selected) : null
+  const shown = result?.rows ?? items
+  const detailVisible = selected && shown.includes(selected)
+  const showMobileDetail = (mobileDetailOpen && !!detailVisible) || items.length === 0
 
   useEffect(() => {
     if (visibleExecutionId !== selectedExecutionId) {
@@ -136,9 +143,14 @@ export function InboxView() {
             <p className="mt-0.5 text-xs text-(--fg-2)">
               {t('Rolünüz')}: {persona ? roleLabel(persona.role) : t('Bilinmiyor')}
             </p>
+            {result && items.length > 0 && (
+              <div className="mt-3">
+                <QueueControls result={result} filter={filter} onChange={setFilter} />
+              </div>
+            )}
           </div>
-          <div className="flex flex-1 flex-col gap-1.5 overflow-auto px-2 pb-3">
-            {items.map((item) => (
+          <div key={result?.page} className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto px-2 pb-3">
+            {shown.map((item) => (
               <ApprovalRow
                 key={item.approval.executionId}
                 item={item}
@@ -159,7 +171,7 @@ export function InboxView() {
             showMobileDetail ? '' : 'max-[1023px]:hidden'
           }`}
         >
-          {mobileDetailOpen && selected && (
+          {mobileDetailOpen && detailVisible && (
             <div className="hidden flex-none items-center border-b border-(--border) px-2 py-1.5 max-[1023px]:flex">
               <Button variant="ghost" size="sm" onClick={() => setMobileDetailOpen(false)}>
                 <ArrowLeft size={14} aria-hidden="true" />
@@ -167,7 +179,16 @@ export function InboxView() {
               </Button>
             </div>
           )}
-          <div className="min-h-0 flex-1 overflow-auto">
+          {items.length > 0 && !detailVisible && (
+            <div className="flex flex-1 items-center justify-center p-6 text-sm text-(--fg-2)">
+              {t('Ayrıntıları görmek için listeden bir iş seçin.')}
+            </div>
+          )}
+          <div
+            key={team ? visibleExecutionId : undefined}
+            className="min-h-0 flex-1 overflow-auto"
+            hidden={items.length > 0 && !detailVisible}
+          >
             {selected ? (
               <ApprovalDetail
                 key={`${selected.approval.executionId}:${selected.approval.nodeId}`}

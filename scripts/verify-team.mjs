@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { launchSystemBrowser } from './browser.mjs'
+import { dispatch } from '../server/commands.ts'
 import { createApp } from '../server/api.ts'
 import { createUser } from '../server/auth.ts'
 import { openDatabase, readWorkspace } from '../server/database.ts'
@@ -526,6 +527,65 @@ try {
   await capture(asker,'notifications-owner')
   await messages.getByRole('button',{name:/Donanım seti/}).first().click()
   await asker.getByText('Sipariş kalemleri',{exact:true}).first().waitFor()
+  // Exercise a real second page across two processes without changing earlier examples.
+  function issue(login, command) {
+    const actor = db.prepare('SELECT id, name, role FROM users WHERE login = ?').get(login)
+    return dispatch(db, actor, { revision: readWorkspace(db).revision, userId: actor.id, command })
+  }
+  const orderId = readWorkspace(db).state.workflows.find(w => w.name === 'Satır aktarımı').id
+  issue('eda', { action: 'createProcess', template: 'general', name: 'İdari işler' })
+  const officeId = readWorkspace(db).state.workflows.at(-1).id
+  issue('eda', { action: 'publish', workflowId: officeId })
+  issue('deniz', { action: 'submitRequest', workflowId: officeId, formData: { subject: 'Kırtasiye dağıtımı' } })
+  for (let i = 1; i <= 25; i++) {
+    issue('deniz', { action: 'submitRequest', workflowId: orderId, formData: {
+      subject: 'Kırtasiye ' + String(i).padStart(2, '0'),
+      items: JSON.stringify([{ product: 'Kalem', price: '10', units: '1' }]),
+    } })
+  }
+  await manager.reload()
+  const taskSearch = manager.getByRole('searchbox', { name: 'İş ara' })
+  const openTasks = manager.getByRole('button', { name: 'İşleme al', exact: true })
+  await taskSearch.fill('kirtasiye DENİZ')
+  await manager.getByLabel('Sürece göre filtrele').selectOption({ label: 'Satır aktarımı' })
+  assert.equal(await openTasks.count(), 20)
+  await manager.getByText('1–20 / 25').waitFor()
+  await capture(manager, 'queue-search')
+  await button(manager, 'Sonraki sayfa').click()
+  assert.equal(await openTasks.count(), 5)
+  await manager.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await manager.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await capture(manager, 'mobile-search')
+  await manager.setViewportSize({ width: 1440, height: 900 })
+  await taskSearch.fill('KIRTASİYE 25')
+  assert.equal(await openTasks.count(), 1)
+  await openTasks.click()
+  const detail = manager.getByRole('region', { name: 'Onay ayrıntısı' })
+  await detail.getByRole('heading', { name: 'Kırtasiye 25' }).waitFor()
+  const list = manager.getByRole('region', { name: 'Onay listesi' })
+  await list.getByRole('button', { name: /Kırtasiye 25/ }).waitFor()
+  await manager.locator('#decision-comment').fill('Gerekçe taslağı')
+  await taskSearch.fill('Kırtasiye 01')
+  await list.getByRole('button', { name: /Kırtasiye 01/ }).waitFor()
+  assert.equal(await button(manager, 'Reddet').count(), 0)
+  await taskSearch.fill('eşleşmeyen iş')
+  await list.getByText('Bu filtrede iş yok.').waitFor()
+  await button(manager, 'Temizle').click()
+  await button(manager, 'Reddet').waitFor()
+  assert.equal(await manager.locator('#decision-comment').inputValue(), 'Gerekçe taslağı')
+  await capture(manager, 'queue-inbox')
+  await manager.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await manager.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await button(manager, 'Onaylara dön').click()
+  await capture(manager, 'queue-phone')
+  await list.getByRole('button', { name: /Kırtasiye 25/ }).click()
+  await manager.setViewportSize({ width: 1440, height: 900 })
+  assert.equal(await manager.locator('#decision-comment').inputValue(), 'Gerekçe taslağı')
+  await button(manager, 'Reddet').click()
+  await manager.getByText(/Red kararı kaydedildi/).waitFor()
+  assert.equal(await button(manager, 'Reddet').count(), 0)
+  assert.equal(readWorkspace(db).state.requests.at(-1).status, 'rejected')
+  assert.equal(readWorkspace(db).state.requests.at(-2).status, 'in-progress')
   assert.deepEqual(errors, [])
   console.log('Team browser checks passed')
 } finally {

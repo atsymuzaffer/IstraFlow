@@ -313,6 +313,20 @@ Parallel and overdue items cannot be claimed. The work center orders tasks
 by deadline and separates shared, personal, due today and overdue work.
 Requests can be searched by title, process name, full ID or displayed suffix.
 
+The team work center and approval list page already-visible tasks in groups of
+20. Search matches all words in the title, process, submitter, approval step,
+role or request ID (including the displayed #suffix). Turkish dotted and
+dotless I are interchangeable. The process picker groups workflow versions.
+The home queue includes returned forms under all and personal tasks. Filtering
+never grants access or searches other form fields. Pagination limits rendered
+rows, not the permission-filtered HTTP state.
+
+Opening a task from home locates its page. Filtering an open approval off
+screen hides its decision controls while preserving the draft until another
+task is opened or the view is left. Clear the filter to resume. The form is
+disabled during submission. After a task leaves the queue, explicitly select
+the next task to review it.
+
 SQLite schema v5 adds a pins table for account-specific favorites. Stop the
 server and back up the database before upgrading. Favorites follow the active
 version of the same workflow family. Saved drafts retain the original version.

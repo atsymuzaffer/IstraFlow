@@ -56,7 +56,7 @@ type ComputedRule = NonNullable<FormField['computed']>
 
 type PanelDraft =
   | { type: 'start' | 'end'; label: string }
-  | { type:'sql'; label:string; connection:string; statement:string }
+  | { type:'sql'; label:string; connection:string; statement:string; each?:string }
   | { type: 'form'; label: string; fields: DraftFormField[] }
   | {
       type: 'condition'

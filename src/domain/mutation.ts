@@ -2,6 +2,7 @@
 // and bound parameters, never executing the input string.
 export interface Mutation {
   connection: string
+  each?: string
   statement: string
 }
 export type Binding = { column: string; key: string }

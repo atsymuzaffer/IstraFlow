@@ -1203,7 +1203,7 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
           }
           if (configuration.type === 'sql' && candidate.type === 'sql') {
             configured = { ...candidate, label: configuration.label,
-              config: { connection: configuration.connection, statement: configuration.statement } }
+              config: { connection: configuration.connection, statement: configuration.statement, each:configuration.each } }
             return configured
           }
           if (configuration.type === 'approval' && candidate.type === 'approval') {

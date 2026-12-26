@@ -1,3 +1,4 @@
+import { rowsOf, numeric, checkGrid } from '../src/domain/grid.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { finishSql, formFieldsOf } from '../src/domain/engine.ts'
 import { parseMutation, type Binding, type Mutation } from '../src/domain/mutation.ts'
@@ -16,11 +17,30 @@ export function plan(config: Mutation, graph: WorkflowSnapshot) {
   if (!src.writable.includes(query.table))
     throw new Problem(403, 'Bu tablo için SQL yazma izni tanımlanmamış.')
   const fields = formFieldsOf(graph)
+  const grid = fields.find((f) => f.key === config.each && f.type === 'grid')
+  const rowKeys = new Set<string>()
+  if (config.each) {
+    if (!grid?.grid) throw new Problem(422, 'Satır kaynağı bulunamadı.')
+    rowKeys.add('_rowNumber')
+    for (const column of grid.grid) rowKeys.add('_row_' + column.key)
+    if (fields.some((f) => rowKeys.has(f.key)))
+      throw new Problem(422, 'Satır değişkeni ile form anahtarı çakışıyor.')
+    if (query.operation === 'INSERT') {
+      if (!query.bindings.some((b) => rowKeys.has(b.key)))
+        throw new Problem(422, 'En az bir satır değişkeni seçin.')
+    } else if (
+      !query.where.some((b) => rowKeys.has(b.key)) ||
+      !query.where.some((b) => ['_requestId', '_ownerId'].includes(b.key))
+    ) {
+      throw new Problem(422, 'Satır filtresi ile başvuru veya başvuran kimliği birlikte kullanılmalı.')
+    }
+  }
   for (const b of [...query.bindings, ...query.where]) {
+    if (rowKeys.has(b.key)) continue
     if (b.key !== '_requestId' && b.key !== '_ownerId' && !fields.some((f) => f.key === b.key))
       throw new Problem(422, 'Formda bulunmayan SQL değişkeni @' + b.key)
   }
-  return { query, src }
+  return { query, src, grid }
 }
 
 export function compileWrite(
@@ -28,6 +48,7 @@ export function compileWrite(
   schema: string[],
   data: FormValues,
   owner?: string,
+  offset = 0,
 ) {
   const ms = owner !== undefined
   const quote = (s: string) =>
@@ -39,7 +60,7 @@ export function compileWrite(
     return quote(b.column)
   }
   function param(b: Binding) {
-    const placeholder = ms ? '@p' + values.length : '?'
+    const placeholder = ms ? '@p' + (values.length + offset) : '?'
     values.push(Object.hasOwn(data, b.key) ? data[b.key] : null)
     return placeholder
   }
@@ -85,34 +106,68 @@ export async function applyMutation(
   requestId: string,
   ownerId?: string,
 ) {
-  const { query, src } = plan(config, graph)
-  const schema = await columns(src.id, query.table)
-  const valuesToBind = { ...data, _requestId: requestId }
-  if (ownerId) Object.assign(valuesToBind, { _ownerId: ownerId })
-  if (query.where.some((b) => !Object.hasOwn(valuesToBind, b.key))) throw new Error('Missing filter value')
-  const { sql, values } = compileWrite(
-    query,
-    schema.map((c) => c.name),
-    valuesToBind,
-    src.driver === 'mssql' ? src.schema : undefined,
-  )
+  const { query, src, grid } = plan(config, graph)
+  const schema = (await columns(src.id, query.table)).map((c) => c.name)
+  const base: FormValues = { ...data, _requestId: requestId }
+  if (ownerId) base._ownerId = ownerId
+  const records: FormValues[] = []
+  if (grid?.grid) {
+    const cols = grid.grid
+    const rows = rowsOf(checkGrid(cols, String(data[grid.key] ?? '')))
+    if (!rows.length) throw new Error('A row write requires a non-empty table')
+    for (const [i, row] of rows.entries()) {
+      const record: FormValues = { ...base, _rowNumber: i + 1 }
+      for (const c of cols) {
+        const value = row[c.key]
+        if (!value) continue
+        record['_row_' + c.key] = numeric(c) ? value.replace(',', '.') : value
+      }
+      records.push(record)
+    }
+  } else records.push(base)
+  const values: (string | number | null)[] = []
+  const filters = new Set<string>()
+  const statements = records.map((record) => {
+    if (query.where.some((b) => !Object.hasOwn(record, b.key) || record[b.key] === ''))
+      throw new Error('Missing filter value')
+    if (query.where.length) {
+      const filter = JSON.stringify(query.where.map((b) => record[b.key]))
+      if (filters.has(filter)) throw new Error('Repeated row filter')
+      filters.add(filter)
+    }
+    const command = compileWrite(
+      query,
+      schema,
+      record,
+      src.driver === 'mssql' ? src.schema : undefined,
+      values.length,
+    )
+    values.push(...command.values)
+    return command
+  })
   if (src.driver === 'sqlite') {
     const external = new DatabaseSync(src.path, { enableDoubleQuotedStringLiterals: false })
     try {
       transaction(external, () => {
-        if (external.prepare(sql).run(...values).changes !== 1) throw new Error('Expected one row')
+        const statement = external.prepare(statements[0].sql)
+        for (const command of statements) {
+          if (statement.run(...command.values).changes !== 1) throw new Error('Expected one row')
+        }
       })
     } finally {
       external.close()
     }
   } else {
+    if (values.length > 2000) throw new Error('Too many parameters in SQL Server batch')
+    const sql = statements
+      .map((c) => c.sql + "; IF @@ROWCOUNT <> 1 THROW 50001, 'Expected one row', 1;")
+      .join('\n')
     await sqlServer(
       src,
       `SET XACT_ABORT ON;
       BEGIN TRY
         BEGIN TRANSACTION;
-        ${sql};
-        IF @@ROWCOUNT <> 1 THROW 50001, 'Expected one row', 1;
+        ${sql}
         COMMIT TRANSACTION;
       END TRY
       BEGIN CATCH

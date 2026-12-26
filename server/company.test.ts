@@ -512,3 +512,51 @@ test('grid orders verify selected products, calculate totals and limit edits to 
   assert.equal((await change({units:'4'})).status,200)
   assert.equal(readWorkspace(db).state.requests[0].formData.total,170)
 })
+
+test('table writes bind final computed amounts and roll back the entire set on a partial failure',async t=>{
+  const folder=mkdtempSync(join(tmpdir(),'grid-'))
+  const path=join(folder,'external.sqlite')
+  const external=new DatabaseSync(path)
+  const previous=process.env.ISTRA_SQL_CONFIG
+  process.env.ISTRA_SQL_CONFIG=join(folder,'connections.json')
+  writeFileSync(process.env.ISTRA_SQL_CONFIG,JSON.stringify([{id:'ERP',driver:'sqlite',path,tables:['OrderLines'],writable:['OrderLines']}]))
+  t.after(()=>{
+    external.close()
+    if(previous)process.env.ISTRA_SQL_CONFIG=previous
+    else delete process.env.ISTRA_SQL_CONFIG
+    rmSync(folder,{recursive:true})
+  })
+  external.exec('CREATE TABLE OrderLines(RequestId TEXT, Seq INTEGER, Item TEXT, Qty NUMERIC, Amount NUMERIC, Owner TEXT, PRIMARY KEY(RequestId,Seq))')
+  const {command,call}=await fixture(t)
+  const draft=await command('Admin',{action:'createProcess',name:'Order',template:'order'})
+  const workflow=(await draft.json() as { result: Workflow }).result
+  const rows=[{product:"A's",units:'2',price:'1,75'},{product:'B',units:'3',price:'5',discount:'2'}]
+  const insert='INSERT INTO OrderLines (RequestId,Seq,Item,Qty,Amount,Owner) VALUES (@_requestId,@_rowNumber,@_row_product,@_row_units,@_row_amount,@_ownerId)'
+  const where=' WHERE RequestId=@_requestId AND Seq=@_rowNumber'
+  const run=(statement:string,items=rows)=>applyMutation({connection:'ERP',statement,each:'items'},workflow,{items:JSON.stringify(items)},'r','Requester')
+  const inspect=(statement:string)=>call('Admin','studio/validate-write',{workflowId:workflow.id,connection:'ERP',statement,each:'items'})
+  const records=()=>external.prepare('SELECT * FROM OrderLines ORDER BY Seq').all().map(o=>({...o}))
+  assert.equal((await inspect(insert)).status,200)
+  assert.equal((await inspect('DELETE FROM OrderLines WHERE Seq=@_rowNumber')).status,422)
+  assert.equal((await inspect('DELETE FROM OrderLines WHERE Owner=@_ownerId')).status,422)
+  const ms=compileWrite(parseMutation(insert),['RequestId','Seq','Item','Qty','Amount','Owner'],{},'dbo',6)
+  assert.match(ms.sql,/VALUES \(@p6, @p7, @p8, @p9, @p10, @p11\)/)
+  assert.deepEqual(records(),[])
+  await assert.rejects(run(insert,[]))
+  external.exec("INSERT INTO OrderLines (RequestId,Seq) VALUES ('r',2)")
+  await assert.rejects(run(insert))
+  assert.deepEqual(records().map(r=>r.Seq),[2])
+  external.exec('DELETE FROM OrderLines')
+  assert.equal(await run(insert),'INSERT')
+  assert.deepEqual(records(),[
+    {RequestId:'r',Seq:1,Item:"A's",Qty:2,Amount:3.5,Owner:'Requester'},
+    {RequestId:'r',Seq:2,Item:'B',Qty:3,Amount:13,Owner:'Requester'},
+  ])
+  await assert.rejects(run('UPDATE OrderLines SET Amount=@_row_amount WHERE RequestId=@_requestId AND Item=@_row_product',[rows[0],rows[0]]),/Repeated/)
+  await run('UPDATE OrderLines SET Amount=@_row_amount'+where,[{...rows[0],units:'3'},rows[1]])
+  assert.equal(records()[0].Amount,5.25)
+  await assert.rejects(run('DELETE FROM OrderLines'+where,[...rows,rows[1]]),/Expected one row/)
+  assert.equal(records().length,2)
+  await run('DELETE FROM OrderLines'+where)
+  assert.deepEqual(records(),[])
+})

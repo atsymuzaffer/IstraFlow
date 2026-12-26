@@ -119,6 +119,7 @@ export function createApp(db: DatabaseSync) {
     const parsed=z.object({
       workflowId:z.string().min(1).max(128),
       connection:z.string().min(1).max(128),
+      each:z.string().min(1).max(128).optional(),
       statement:z.string().min(1).max(4000),
     }).safeParse(req.body)
     if (!parsed.success) throw new Problem(400,'Bağlantı ve SQL komutunu kontrol edin.')

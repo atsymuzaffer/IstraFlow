@@ -395,3 +395,25 @@ and use plain values, ISO dates and SQL option codes. The importer rejects
 spreadsheet formulas, files above 1 MiB and sheet data above 2 MiB. It
 recomputes mapped columns and formulas before replacing any rows.
 Nested detail values use JSON. Downloads contain the entire table.
+
+### Write one SQL record per grid row
+
+Use **Çalışma biçimi** to select an editable table in the SQL node. Bind
+`@_rowNumber` (one-based, original row order) or `@_row_<column key>`
+alongside header values. A submitted order with two rows produces two
+statements. Sorting and filtering the display do not change this order.
+
+```sql
+INSERT INTO OrderLines (RequestId, LineNo, Amount)
+VALUES (@_requestId, @_rowNumber, @_row_amount)
+```
+
+The server checks the final rows and recalculates formulas before writing.
+For row updates and deletes include both a row parameter and a request or
+owner identifier in the filter. Use a unique key in the destination, such
+as (RequestId, LineNo). Missing filter values and identical repeated filter
+tuples fail before execution. An empty grid fails the write. Each statement
+must affect exactly one record. An error rolls back all rows in this node's
+external transaction. Separate nodes and the workflow database are separate
+transactions. The SQL Server batch limit here is 2,000 bound values. After a
+timeout, inspect the target and the write journal before any manual retry.

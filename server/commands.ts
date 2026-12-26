@@ -69,7 +69,7 @@ const command = z.discriminatedUnion('action', [
       approveLabel: z.string().max(48).optional(), rejectLabel: z.string().max(48).optional(),
       editable: z.array(key).max(100).optional(), supervisor: z.boolean().optional(),
       parallel: z.array(id).max(10).optional(), deadline: z.int().min(1).max(8760).optional() }),
-    z.object({ ...config, type: z.literal('sql'), connection:id, statement:z.string().trim().min(1).max(4000) }),
+    z.object({ ...config, type: z.literal('sql'), connection:id, each:key.optional(), statement:z.string().trim().min(1).max(4000) }),
     z.object({ ...config, type: z.literal('form'), fields: z.array(field).max(100) }),
     z.object({ ...config, type: z.literal('condition'),
       rule: predicate, group: z.object({ mode: z.enum(['all', 'any']), rules: z.array(predicate).min(1).max(9) }).optional(),

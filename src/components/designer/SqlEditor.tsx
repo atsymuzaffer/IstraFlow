@@ -44,10 +44,19 @@ export function SqlEditor({
   const validTable = source?.writable.includes(target ?? '')
   const schema =
     columns && columns.connection === draft.connection && columns.table === target ? columns.schema : []
+  const fields = formFieldsOf(workflow)
+  const grids = fields.filter((f) => f.type === 'grid')
+  const each = grids.find((f) => f.key === draft.each)
   const variables = [
     { key: '_requestId', label: 'Başvuru numarası' },
     { key: '_ownerId', label: 'Başvuranın kimliği' },
-    ...formFieldsOf(workflow),
+    ...(each
+      ? [
+          { key: '_rowNumber', label: 'Satır numarası' },
+          ...(each.grid ?? []).map((c) => ({ key: '_row_' + c.key, label: 'Satır / ' + c.label })),
+        ]
+      : []),
+    ...fields,
   ]
   useEffect(() => {
     let active = true
@@ -117,6 +126,7 @@ export function SqlEditor({
         workflowId: workflow.id,
         connection: draft.connection,
         statement: draft.statement,
+        each: draft.each,
       })
       notify(
         result.operation +
@@ -222,6 +232,29 @@ export function SqlEditor({
         )}
         {manual && source && (
           <p className="text-xs text-(--fg-2)">İzinli tablolar — {source.writable.join(', ')}</p>
+        )}
+        {!!grids.length && (
+          <label className={label}>
+            Çalışma biçimi
+            <select
+              className={inputClass()}
+              value={draft.each ?? ''}
+              onChange={(e) => change({ each: e.target.value || undefined })}
+            >
+              <option value="">Form için bir kez</option>
+              {grids.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label} / Her satır için
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {each && (
+          <p className="text-xs text-(--fg-2)">
+            Tüm satırlar birlikte kaydedilir. Güncelleme veya silmede satır anahtarı ile başvuru ya da
+            başvuran kimliğini birlikte kullanın.
+          </p>
         )}
         <h3 className="border-t border-(--border) pt-3 font-medium">Son form değerleri</h3>
         {variables.map((v) => (

@@ -1,14 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Persona } from '../src/domain/types.ts'
 import { noticesFor } from '../src/domain/notifications.ts'
-import { notificationView } from './workspaceView.ts'
+import { currentView } from './workspaceView.ts'
 import { transaction } from './database.ts'
 
 // Receipts are account-local. Reading notices must never move the workflow
 // revision or invalidate an unrelated form in another user's browser.
 export function notifications(db: DatabaseSync, actor: Persona, mark?: string[]) {
   function collect() {
-    const visible = notificationView(db, actor)
+    const visible = currentView(db, actor).state
     const recent = noticesFor(visible, actor).slice(0, 100)
     if (mark?.length) {
       const selected = new Set(mark)

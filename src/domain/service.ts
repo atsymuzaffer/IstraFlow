@@ -99,6 +99,7 @@ export interface ConfigurationIssue {
 }
 
 export interface SubmitRequestInput {
+  submissionId?: string
   correctionId?: string
   sourceId?: string
   workflowId: string
@@ -382,13 +383,14 @@ function isEnvelope(value: unknown): value is PersistedEnvelope {
 export function isAppState(value: unknown): value is AppState {
   if (typeof value !== 'object' || value === null) return false
   const s = value as Record<string, unknown>
+  const checkedGraphs=new Set<unknown>()
   return (
     Array.isArray(s.workflows) &&
     s.workflows.every(isWorkflow) &&
     Array.isArray(s.requests) &&
     s.requests.every(isRequest) &&
     Array.isArray(s.executions) &&
-    s.executions.every(isExecution) &&
+    s.executions.every(e=>isExecution(e,checkedGraphs)) &&
     Array.isArray(s.personas) &&
     s.personas.every(isPersona) &&
     Array.isArray(s.roles) &&
@@ -440,13 +442,16 @@ function isRequest(value: unknown): boolean {
   )
 }
 
-function isExecution(value: unknown): boolean {
+function isExecution(value: unknown, checkedGraphs:Set<unknown>): boolean {
   if (!isRecord(value)) return false
+  if (!checkedGraphs.has(value.workflowSnapshot)) {
+    if (!isWorkflowSnapshot(value.workflowSnapshot)) return false
+    checkedGraphs.add(value.workflowSnapshot)
+  }
   return (
     typeof value.id === 'string' &&
     typeof value.requestId === 'string' &&
     typeof value.workflowId === 'string' &&
-    isWorkflowSnapshot(value.workflowSnapshot) &&
     (typeof value.currentNodeId === 'string' || value.currentNodeId === null) &&
     Array.isArray(value.steps) &&
     value.steps.every((step) => typeof step === 'string') &&

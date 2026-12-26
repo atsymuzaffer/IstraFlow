@@ -58,6 +58,7 @@ export function workspaceView(db: DatabaseSync, actor: Persona, previous?: unkno
   return previous === watch ? info : { ...info, state: visibleState(state, actor) }
 }
 
-export function notificationView(db: DatabaseSync, actor: Persona) {
-  return visibleState(current(db).state, actor)
+export function currentView(db: DatabaseSync, actor: Persona) {
+  const {state,revision}=current(db)
+  return {revision,state:visibleState(state,actor)}
 }

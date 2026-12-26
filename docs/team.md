@@ -515,3 +515,30 @@ private tasks and 50 shared tasks. The test checks task isolation, payload
 sizes, 100 notification reads and 50 independent simultaneous decisions.
 Read its timing data as a local regression baseline. It does not simulate
 real network latency, password hashing at login, or an external SQL server.
+
+### Safe submission retries and workspace storage
+
+Back up the workspace before upgrading to schema 7. A fresh team form
+creates a UUID in browsers with `crypto.randomUUID` (HTTPS or localhost).
+A new submission can proceed past unrelated edits. The server still checks
+the current account, audience, active version, options and input. If the
+response is lost, resending the same form from the open panel returns
+the existing request. The server stores only the account, key, input
+fingerprint and request ID in the receipt table. The receipt is committed
+with the request. It prevents a second SQL write even after a restart.
+Reusing that key with different data is refused. Reopening the form
+creates a new key. Corrections, resubmissions from a prior request and
+clients without a key retain the original revision checks. Always verify
+the request list before starting over after a lost connection.
+
+Identical graph snapshots are stored once per serialized workspace, using
+exact content equality. On read, executions reference immutable historical
+graphs. The live editable workflow never replaces a submitted version.
+Old inline graphs remain readable and compact on the next workspace write.
+The HTTP state format stays expanded and permission-filtered. Restore with
+a team server supporting the backup's schema version.
+
+The load check also submits 50 independent forms concurrently and repeats
+all 50 with the original keys. It asserts unique requests, receipts and
+audit counts, and reports encoded and inline JSON byte counts. These sizes
+exclude SQLite metadata, files, indexes and backups.

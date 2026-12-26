@@ -185,6 +185,8 @@ export function NewRequestPanel({
   onCancel,
   onCreated,
 }: NewRequestPanelProps) {
+  // A retry after a lost response keeps the same key for this open form.
+  const [submissionId] = useState(() => team && !source ? globalThis.crypto?.randomUUID?.() : undefined)
   const [step, setStep] = useState<Step>(source || initialId ? 'form' : 'pick')
   const [workflowId, setWorkflowId] = useState<string | null>(
     initialId ?? workflows[0]?.id ?? null,
@@ -305,6 +307,7 @@ export function NewRequestPanel({
     try {
       setBusy(true)
       const request = await actions.submitRequest({
+        submissionId,
         correctionId: correcting ? source?.id : undefined,
         sourceId: correcting ? undefined : source?.id,
         workflowId: workflow.id,

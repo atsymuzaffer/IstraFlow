@@ -1,5 +1,6 @@
 // Run only on loopback against an isolated SQLite file. No real users or data.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -29,6 +30,8 @@ function seed() {
       id,
       id === owner.id ? 'Requester' : 'Manager',
     )
+    if (id !== owner.id)
+      db.prepare('INSERT INTO staff VALUES (?,1,0,?)').run(id, JSON.stringify({ roles: ['Requester'] }))
     db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(id), id, Date.now() + 600000)
   }
   const service = createWorkflowService(null, readWorkspace(db).state)
@@ -129,7 +132,6 @@ try {
       body: { userId, revision, lastEventId, command: { action: 'approve', executionId } },
     }
   })
-  console.log(JSON.stringify({ accounts: accounts.length, requests: count, storage: 'file', stats }))
   const after = readWorkspace(db)
   assert.ok(decisions.every((r) => r.status === 200))
   assert.equal(after.revision, accounts.length)
@@ -137,6 +139,37 @@ try {
   assert.equal(after.state.historyEvents.filter((h) => h.type === 'approved').length, accounts.length)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit').get().n, accounts.length)
   assert.ok(polled.every((r) => !r.data.state && r.data.watch === initial[r.index].data.watch))
+  const keys = accounts.map(() => randomUUID())
+  const send = (index, userId) => ({
+    route: 'commands',
+    body: {
+      userId,
+      revision: after.revision,
+      command: {
+        action: 'submitRequest',
+        workflowId: 'wf-purchase-approval',
+        submissionId: keys[index],
+        formData: { product: 'Parallel ' + index, quantity: 1, unitPrice: 1 },
+      },
+    },
+  })
+  const created = await sample('submissions', send)
+  const repeated = await sample('retries', send)
+  const bytes=db.prepare('SELECT length(CAST(state AS BLOB)) AS n FROM workspace WHERE id=1').get().n
+  const inlineBytes=Buffer.byteLength(JSON.stringify(readWorkspace(db).state))
+  console.log(JSON.stringify({ accounts: accounts.length, requests: count, storage: 'file', bytes,inlineBytes,stats }))
+  assert.ok(bytes<inlineBytes)
+  assert.ok(created.every((r) => r.status === 200 && !r.data.replayed))
+  assert.ok(
+    repeated.every(
+      (r) => r.status === 200 && r.data.replayed && r.data.result.id === created[r.index].data.result.id,
+    ),
+  )
+  const final = readWorkspace(db)
+  assert.equal(final.revision, accounts.length * 2)
+  assert.equal(final.state.requests.length, count + accounts.length)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM submissions').get().n, accounts.length)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit').get().n, accounts.length * 2)
 } finally {
   server.close()
   db.close()

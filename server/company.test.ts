@@ -127,7 +127,8 @@ test('a published workflow writes the final validated form once and does not dis
   }
   await design({action:'publish',workflowId})
   assert.equal((await call('Requester','options/'+workflowId)).status,200)
-  const submit=(city:string)=>command('Requester',{action:'submitRequest',workflowId,formData:{subject:'initial',city}})
+  const submissionId=crypto.randomUUID()
+  const submit=(city:string)=>command('Requester',{action:'submitRequest',workflowId,submissionId,formData:{subject:'initial',city}})
   assert.equal((await submit('06')).status,422)
   const submitted=await (await submit('35')).json() as {state:AppState;result:Request}
   assert.equal(submitted.result.lookupLabels?.city,'İzmir')
@@ -142,6 +143,20 @@ test('a published workflow writes the final validated form once and does not dis
   assert.equal(outcome.result.status,'approved',JSON.stringify(outcome.error))
   assert.ok(!JSON.stringify(outcome).includes(statement))
   assert.equal((await command('Manager',approve)).status,403)
+  const revisionAfterWrite=readWorkspace(db).revision
+  const config=process.env.ISTRA_SQL_CONFIG
+  process.env.ISTRA_SQL_CONFIG=join(folder,'unavailable.json')
+  try{
+    const repeated=await submit('35')
+    assert.equal(repeated.status,200)
+    const replay=await repeated.json() as {replayed:boolean;result:Request}
+    assert.equal(replay.replayed,true)
+    assert.equal(replay.result.id,submitted.result.id)
+    assert.equal(replay.result.status,'approved')
+    assert.equal(readWorkspace(db).revision,revisionAfterWrite)
+  }finally{
+    process.env.ISTRA_SQL_CONFIG=config
+  }
   await runWrites(db,{id:'Manager',role:'Manager',name:'Manager'},executionId)
   assert.deepEqual(external.prepare('SELECT * FROM Records').all().map(r=>({...r})),[{Id:submitted.result.id,Name:subject}])
   const run=(statement:string)=>applyMutation({connection:'ERP',statement},workflow,{subject:'new'},submitted.result.id)
@@ -437,13 +452,13 @@ test('upgrading an isolated schema v4 keeps requests, audit and drafts and opens
   } })
   previous.prepare("INSERT INTO drafts VALUES ('user',?,'{}','test')").run(workflowId)
   // Only the fresh test fixture is rolled back to the pre-pins schema.
-  previous.exec('DROP TABLE read_notices; DROP TABLE pins; PRAGMA user_version=4')
+  previous.exec('DROP TABLE submissions; DROP TABLE read_notices; DROP TABLE pins; PRAGMA user_version=4')
   const before = readWorkspace(previous)
   previous.close()
   for (let round = 0; round < 2; round++) {
     const reopened = openDatabase(path)
     try {
-      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 6)
+      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 7)
       assert.deepEqual(readWorkspace(reopened), before)
       for (const table of ['audit','users','drafts']) {
         assert.equal(reopened.prepare('SELECT count(*) AS n FROM ' + table).get()?.n, 1)
@@ -742,4 +757,41 @@ test('conditional polling respects session, profile, assignment expiry and chang
   assert.equal(next.state?.requests.length,2)
   db.exec("UPDATE staff SET active=0 WHERE user_id='Peer'")
   assert.equal((await call('Peer','state?watch='+next.watch)).status,401)
+})
+
+test('parallel forms and lost responses preserve distinct submissions and never duplicate a request',async t=>{
+  const {db,call}=await fixture(t)
+  const workflowId=readWorkspace(db).state.workflows[0].id
+  db.exec("INSERT INTO users VALUES ('Other','other','Other','Requester','',x'00')")
+  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest('Other'),'Other',Date.now()+90000)
+  const formData={product:'Device',quantity:1,unitPrice:2}
+  const submit=(submissionId:string,extra:object={},userId='Requester')=>call(userId,'commands',{userId,revision:0,
+    command:{action:'submitRequest',workflowId,formData,submissionId,...extra}})
+  const one=crypto.randomUUID(),two=crypto.randomUUID()
+  assert.equal((await submit(one,{formData:{}})).status,422)
+  const responses=await Promise.all([submit(one),submit(one),submit(two)])
+  const results=await Promise.all(responses.map(async r=>{
+    assert.equal(r.status,200)
+    return await r.json() as {replayed:boolean;result:Request}
+  }))
+  assert.equal(results[0].result.id,results[1].result.id)
+  assert.notEqual(results[0].result.id,results[2].result.id)
+  assert.equal(results.filter(r=>r.replayed).length,1)
+  const retry=await submit(one,{formData:{unitPrice:2,product:'Device',quantity:1}})
+  assert.equal(retry.status,200)
+  assert.equal((await retry.json() as {replayed:boolean}).replayed,true)
+  assert.equal((await submit(one,{formData:{...formData,quantity:3}})).status,409)
+  assert.equal((await submit(one,{sourceId:results[0].result.id})).status,409)
+  assert.equal((await submit(one,{},'Manager')).status,403)
+  const peer=await submit(one,{},'Other')
+  assert.equal(peer.status,200)
+  const data=await peer.json() as {state:AppState;result:Request}
+  assert.equal(data.state.requests.length,1)
+  assert.equal(data.result.ownerId,'Other')
+  assert.ok(!JSON.stringify(data).includes(one))
+  const stored=readWorkspace(db)
+  assert.equal(stored.state.requests.length,3)
+  assert.equal(stored.revision,3)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit').get()?.n,3)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM submissions').get()?.n,3)
 })

@@ -1,3 +1,4 @@
+import { digest } from './auth.ts'
 import { randomUUID } from 'node:crypto'
 import { checkGrid, columnTypes, gridLimit } from '../src/domain/grid.ts'
 import { linkLookups } from './lookup.ts'
@@ -54,7 +55,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('claim'), requestId: id }),
   z.object({ action: z.literal('cancel'), requestId: id }),
   z.object({ action: z.literal('comment'), requestId: id, comment: z.string().trim().min(1).max(2000) }),
-  z.object({ action: z.literal('submitRequest'), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, formValue) }),
+  z.object({ action: z.literal('submitRequest'), submissionId:z.uuidv4().optional(), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, formValue) }),
   z.object({ action: z.enum(['approve', 'reject','returnForCorrection']), ...decision }),
   z.object({ action: z.literal('addWorkflowNode'), ...graph, position, edgeId:id.optional(),
     type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql','timer','notify']) }),
@@ -81,13 +82,16 @@ const command = z.discriminatedUnion('action', [
 ])
 const envelope = z.object({ revision: z.int().nonnegative(), userId: id, lastEventId: id.optional(), command })
 
-// Only a command on an existing execution may proceed past unrelated
-// workspace writes. This check runs under BEGIN IMMEDIATE and never replaces
+// A guarded task action or a unique new form may proceed past unrelated
+// writes. This check runs under BEGIN IMMEDIATE and never replaces
 // authorization, assignment checks, or the normal command validation.
 function versionMatches(input:z.infer<typeof envelope>, revision:number, state:AppState) {
   if(input.revision>revision)return false
-  if(!input.lastEventId)return input.revision===revision
   const c=input.command
+  if(c.action==='submitRequest' && c.submissionId) {
+    return !c.correctionId && !c.sourceId && !input.lastEventId
+  }
+  if(!input.lastEventId)return input.revision===revision
   const executionId='executionId' in c ? c.executionId :
     'requestId' in c ? state.executions.find(e=>e.requestId===c.requestId)?.id : undefined
   if(!executionId)return false
@@ -254,6 +258,38 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
   return { state: next, result, action, target }
 }
 
+function checkSubmission(db:DatabaseSync,actor:Persona,c:z.infer<typeof command>){
+  if(c.action!=='submitRequest' || !c.submissionId)return
+  requireAccess(hasRole(actor,'Requester'))
+  const key=c.submissionId
+  const fingerprint=digest(JSON.stringify([c.workflowId,Object.keys(c.formData).sort().map(k=>[k,c.formData[k]])]))
+  const existing=db.prepare('SELECT fingerprint,request_id FROM submissions WHERE user_id=? AND key=?').get(actor.id,key)
+  if(existing && existing.fingerprint!==fingerprint) {
+    throw new Problem(409,'Bu form daha önce kaydedildi. Yeni bir talep için yeni form açın.')
+  }
+  return {key,fingerprint,requestId:existing?String(existing.request_id):undefined}
+}
+
+function repeatSubmission(revision:number,state:AppState,actor:Persona,requestId:string){
+  const result=state.requests.find(r=>r.id===requestId && r.ownerId===actor.id)
+  if(!result)throw new Problem(409,'Önceki başvuru bulunamadı. Talep listenizi kontrol edin.')
+  return {revision,state,result,replayed:true}
+}
+
+// Resolve retries before contacting any external data source. The transaction
+// also checks for a receipt because two first attempts can overlap SQL reads.
+export function findReplay(db:DatabaseSync,actor:Persona,body:unknown,view:()=>{revision:number;state:AppState}){
+  const parsed=envelope.safeParse(body)
+  if(!parsed.success)return
+  const input=parsed.data
+  requireAccess(input.userId===actor.id)
+  const previous=checkSubmission(db,actor,input.command)
+  if(!previous?.requestId)return
+  const {revision,state}=view()
+  if(!versionMatches(input,revision,state))throw new Problem(409,'Başvuru bilgilerini kontrol edin.')
+  return repeatSubmission(revision,state,actor,previous.requestId)
+}
+
 export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, options: Options = new Map()) {
   const parsed = envelope.safeParse(body)
   if (!parsed.success) throw new Problem(400, 'Geçersiz işlem veya alan değeri.')
@@ -264,6 +300,8 @@ export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, option
     if (!versionMatches(input,revision,state)) {
       throw new Problem(409, 'Veriler değişti. Güncel durumu kontrol edip tekrar deneyin.')
     }
+    const submission=checkSubmission(db,actor,input.command)
+    if(submission?.requestId)return repeatSubmission(revision,visibleState(state,actor),actor,submission.requestId)
     let change
     try {
       change = execute(db, state, actor, input.command, options)
@@ -271,10 +309,13 @@ export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, option
       if (error instanceof Problem) throw error
       throw new Problem(422, error instanceof Error ? error.message : 'İşlem geçersiz.')
     }
+    if(submission){
+      db.prepare('INSERT INTO submissions VALUES (?,?,?,?)').run(actor.id,submission.key,submission.fingerprint,change.target)
+    }
     writeWorkspace(db, actor, change.action, change.target, revision + 1, change.state)
     const view = visibleState(change.state,actor)
     const result = input.command.action==='approve' || input.command.action==='reject'
       ? view.executions.find(e=>e.id===change.target) : change.result
-    return { revision: revision + 1, state: view, result }
+    return { revision: revision + 1, state: view, result, replayed:false }
   })
 }

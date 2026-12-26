@@ -1,3 +1,4 @@
+import { encodeWorkspace, decodeWorkspace } from './workspaceCodec.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { seedAppState } from '../src/domain/seed.ts'
 import { isAppState } from '../src/domain/service.ts'
@@ -28,8 +29,8 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get()?.user_version
-    if (version === 6) return
-    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) throw new Error('Unsupported database version')
+    if (version === 7) return
+    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) throw new Error('Unsupported database version')
     if (version === 0) initialize(db)
     if (version < 2) db.exec(`
       CREATE TABLE files (
@@ -67,7 +68,7 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
       PRAGMA user_version=5;
     `)
     // A null actor denotes a server action, without creating a login account.
-    db.exec(`
+    if(version<6) db.exec(`
       ALTER TABLE audit RENAME TO previous_audit;
       CREATE TABLE audit (
         revision INTEGER PRIMARY KEY, actor TEXT REFERENCES users(id),
@@ -80,6 +81,14 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
         PRIMARY KEY(user_id, notice)
       ) STRICT;
       PRAGMA user_version=6;
+    `)
+    db.exec(`
+      CREATE TABLE submissions (
+        user_id TEXT NOT NULL REFERENCES users(id), key TEXT NOT NULL,
+        fingerprint TEXT NOT NULL, request_id TEXT NOT NULL,
+        PRIMARY KEY(user_id, key)
+      ) STRICT;
+      PRAGMA user_version=7;
     `)
   })
   return db
@@ -111,8 +120,7 @@ function initialize(db: DatabaseSync) {
 
 export function readWorkspace(db: DatabaseSync) {
   const row = db.prepare('SELECT revision,state FROM workspace WHERE id=1').get()
-  const state: unknown = JSON.parse(String(row?.state))
-  if (!isAppState(state)) throw new Error('Invalid workspace data')
+  const state=decodeWorkspace(String(row?.state))
   return { revision: Number(row?.revision), state }
 }
 
@@ -144,7 +152,7 @@ export function writeWorkspace(db: DatabaseSync, actor: Persona | null, action: 
   assignSupervisor(db,state)
   if (!isAppState(state)) throw new Error('Invalid command result')
   db.prepare('UPDATE workspace SET revision=?,state=? WHERE id=1')
-    .run(revision, JSON.stringify(state))
+    .run(revision, encodeWorkspace(state))
   db.prepare('INSERT INTO audit VALUES (?,?,?,?,?)')
     .run(revision, actor?.id ?? null, action, target, new Date().toISOString())
 }

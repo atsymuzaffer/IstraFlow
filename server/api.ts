@@ -1,4 +1,4 @@
-import { workspaceView } from './workspaceView.ts'
+import { workspaceView, currentView } from './workspaceView.ts'
 import { notifications } from './notifications.ts'
 import { report, csvReport } from './reports.ts'
 import { z } from 'zod'
@@ -8,7 +8,7 @@ import { activate, auditLog, directory, updateStaff } from './staff.ts'
 import express from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { currentUser, digest, lifetime, signIn } from './auth.ts'
-import { dispatch, visibleState } from './commands.ts'
+import { dispatch, findReplay, visibleState } from './commands.ts'
 import { columns, connections, formOptions, listLookups, parseLookup, queryLookup, saveLookup } from './lookup.ts'
 import { findWorkflow, isActive } from './workflows.ts'
 import { Problem, readWorkspace } from './database.ts'
@@ -157,7 +157,7 @@ export function createApp(db: DatabaseSync) {
       state.executions.some(e=>e.requestId===r.id && e.returned && e.status==='running'))
     if (!isActive(workflow) && !correction) throw new Problem(409, 'Bu sürüm artık yayında değil. Güncel sürümle yeni bir talep başlatın.')
     const result=await formOptions(db,actor,workflow, input && typeof input==='object' ? input as Record<string,unknown> : {})
-    if (currentUser(db,token(req)).id!==actor.id) throw new Problem(403,'Oturum değişti.')
+    if (JSON.stringify(currentUser(db,token(req)))!==JSON.stringify(actor)) throw new Problem(403,'Oturum değişti.')
     return result
   }
   app.get('/api/catalog', (req, res) => {
@@ -216,11 +216,17 @@ export function createApp(db: DatabaseSync) {
         await inspectWrite(node.config,graph)
       }
     }
+    if(command?.action==='submitRequest' && command.submissionId){
+      const actor=currentUser(db,token(req))
+      const prior=findReplay(db,actor,req.body,()=>currentView(db,actor))
+      if(prior)return res.json(prior)
+    }
     const values = command?.action === 'submitRequest' && typeof command.workflowId === 'string'
       ? await loadOptions(req, command.workflowId, command.formData) : undefined
     // Recheck session and workspace revision after all external I/O.
     const actor=currentUser(db,token(req))
     const outcome=dispatch(db, actor, req.body, values)
+    if(outcome.replayed)return res.json(outcome)
     const submitted=command.action==='submitRequest'
     const exec=outcome.state.executions.find(e=>submitted ? e.requestId===outcome.result?.id : command.action==='approve' && e.id===command.executionId)
     if (exec?.status==='running' && exec.workflowSnapshot.nodes.some(n=>n.id===exec.currentNodeId && n.type==='sql')) {

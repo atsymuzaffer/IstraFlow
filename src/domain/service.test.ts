@@ -1467,3 +1467,26 @@ describe('condition groups', () => {
     }
   })
 })
+
+describe('inserting a workflow step',()=>{
+  it('splits one condition branch atomically and keeps its label and target',()=>{
+    const service=createWorkflowService(null,seedAppState())
+    const workflow=seededWorkflow(service.getState())
+    const original=workflow.edges.find(e=>e.label==='otherwise')!
+    const before=structuredClone(workflow)
+    const input={workflowId:workflow.id,edgeId:original.id,position:{x:0,y:0}}
+    let commits=0
+    service.subscribe(()=>commits++)
+    const node=service.addWorkflowNode({...input,type:'timer'})
+    const edited=seededWorkflow(service.getState())
+    expect(edited.edges.find(e=>e.id===original.id)).toEqual({...original,targetNodeId:node.id})
+    expect(edited.edges.find(e=>e.sourceNodeId===node.id)?.targetNodeId).toBe(original.targetNodeId)
+    expect(edited.edges.find(e=>e.label==='match')).toEqual(before.edges.find(e=>e.label==='match'))
+    expect(edited.nodes.filter(n=>n.position.x===node.position.x && n.position.y===node.position.y)).toHaveLength(1)
+    expect(service.validateWorkflow(edited).filter(i=>i.severity==='error')).toEqual([])
+    expect(workflow).toEqual(before)
+    expect(()=>service.addWorkflowNode({...input,type:'approval',edgeId:'missing'})).toThrow()
+    expect(()=>service.addWorkflowNode({...input,type:'end'})).toThrow()
+    expect(commits).toBe(1)
+  })
+})

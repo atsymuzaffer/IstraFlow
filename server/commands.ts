@@ -55,7 +55,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('comment'), requestId: id, comment: z.string().trim().min(1).max(2000) }),
   z.object({ action: z.literal('submitRequest'), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, formValue) }),
   z.object({ action: z.enum(['approve', 'reject','returnForCorrection']), ...decision }),
-  z.object({ action: z.literal('addWorkflowNode'), ...graph, position,
+  z.object({ action: z.literal('addWorkflowNode'), ...graph, position, edgeId:id.optional(),
     type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql','timer','notify']) }),
   z.object({ action: z.literal('moveWorkflowNode'), ...node, position }),
   z.object({ action: z.literal('removeWorkflowNode'), ...node }),

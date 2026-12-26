@@ -445,3 +445,12 @@ There is no new system login. A null audit actor is displayed as **Sistem**.
   notices follow the approval queue's existing delegation and role rules.
   Completed tasks leave that queue. Owners also see decisions, corrections
   requested, comments from others and failures in their updates.
+
+### Insert steps without rewiring
+
+In a team draft, use **Araya adım ekle** at the top of the node palette.
+Choose a connection (the selected edge is preselected) and an approval,
+timer, notification or authorized SQL step. A single revision replaces the
+edge with two connected segments. The original source, branch label and edge
+ID stay together. The editor moves downstream cards to make space in a
+left-to-right diagram. Free-standing steps still use the regular palette.

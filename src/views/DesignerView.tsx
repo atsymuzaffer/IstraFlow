@@ -24,6 +24,7 @@ import { FIT_VIEW_OPTIONS } from '../components/designer/fitViewOptions'
 import { IstraEdge } from '../components/designer/IstraEdge'
 import { IstraNode } from '../components/designer/IstraNode'
 import { NodeConfigPanel } from '../components/designer/NodeConfigPanel'
+import { freePosition } from '../domain/placement'
 import { NodePalette } from '../components/designer/NodePalette'
 import { ValidationPanel } from '../components/designer/ValidationPanel'
 import {
@@ -203,13 +204,12 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
   )
 
   const handleAddNode = useCallback(
-    async (type: NodeType) => {
+    async (type: NodeType, edgeId?: string) => {
       const rect = canvasRef.current?.getBoundingClientRect()
       const screenPoint = rect
         ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
         : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
       const center = screenToFlowPosition(screenPoint)
-      const stagger = (workflow.nodes.length % 5) * 28
       const width = type === 'start' || type === 'end' ? 120 : 216
       const height = type === 'start' || type === 'end' ? 32 : 76
 
@@ -217,15 +217,21 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
         const node = await actions.addWorkflowNode({
           workflowId: workflow.id,
           type,
-          position: {
-            x: center.x - width / 2 + stagger,
-            y: center.y - height / 2 + stagger,
-          },
+          edgeId,
+          position: freePosition(workflow.nodes,{
+            x: center.x - width / 2,
+            y: center.y - height / 2,
+          }),
         })
         const committedWorkflow = workflowService
           .getState()
           .workflows.find((candidate) => candidate.id === workflow.id)
         if (committedWorkflow) {
+          if (edgeId) {
+            setEdges(workflowToFlowEdges(committedWorkflow))
+            const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+            void setCenter(node.position.x+216,node.position.y+40,{zoom:0.88,duration:reduced?0:200})
+          }
           setNodes((current) =>
             workflowToFlowNodes(committedWorkflow, current, validationSeverityByNode).map((candidate) => ({
               ...candidate,
@@ -241,7 +247,7 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
         setToast({ kind: 'error', message: errorMessage(error, 'İşlem tamamlanamadı.') })
       }
     },
-    [screenToFlowPosition, workflow, setNodes, validationSeverityByNode],
+    [screenToFlowPosition, workflow, setNodes, setEdges, setCenter, validationSeverityByNode],
   )
 
   const closeInspector = useCallback(() => {
@@ -361,7 +367,8 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
           </div>
         </div>
       )}
-      {editable && <NodePalette onAddNode={handleAddNode} />}
+      {editable && <NodePalette onAddNode={handleAddNode} workflow={workflow}
+        selectedEdge={edges.find(e=>e.selected)?.id}/>}
       <ValidationPanel issues={validationIssues} workflow={workflow} onSelectNode={selectNode} />
       {editable && selectedNode && (
         <NodeConfigPanel

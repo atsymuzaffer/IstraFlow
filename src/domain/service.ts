@@ -1,3 +1,4 @@
+import { insertStep } from './placement.ts'
 import { gridIssue, numeric } from './grid.ts'
 import { FIELD_TYPES } from './fields.ts'
 import { CONDITION_BRANCH_KEYS } from './branches.ts'
@@ -113,6 +114,7 @@ export interface DecisionInput {
 }
 
 export interface AddWorkflowNodeInput {
+  edgeId?: string
   workflowId: string
   type: NodeType
   position: Position
@@ -1099,10 +1101,9 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
         x: input.position.x,
         y: input.position.y,
       })
-      commitWorkflow(input.workflowId, (workflow) => ({
-        ...workflow,
-        nodes: [...workflow.nodes, node],
-      }))
+      commitWorkflow(input.workflowId, (workflow) => input.edgeId
+        ? insertStep(workflow,input.edgeId,node,nextEntityId('edge'))
+        : { ...workflow, nodes: [...workflow.nodes, node] })
       return node
     },
     moveWorkflowNode(input) {

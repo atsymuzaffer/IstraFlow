@@ -35,6 +35,10 @@ const definition = z.strictObject({
   name,
   connection: name,
   table: name,
+  extra: z
+    .array(name.refine((c) => !c.startsWith('$') && !(c in Object.prototype)))
+    .max(8)
+    .optional(),
   valueColumn: name,
   labelColumn: name,
   join: z.object({ table: name, local: name, foreign: name }).optional(),
@@ -57,7 +61,7 @@ function config() {
     id: 'IstraFlow',
     driver: 'sqlite',
     path: ':memory:',
-    tables: ['Departmanlar', 'Hizmetler', 'Cihazlar'],
+    tables: ['Departmanlar', 'Hizmetler', 'Cihazlar', 'Stoklar'],
     writable: [],
   }
   if (!path) return [demo]
@@ -89,6 +93,8 @@ function sqlite(src: Extract<Source, { driver: 'sqlite' }>) {
     INSERT INTO Departmanlar VALUES ('IT','Bilgi Teknolojileri',1),('HR','İnsan Kaynakları',1),('FN','Finans',1),('OLD','Eski birim',0);
     CREATE TABLE Cihazlar (Kod TEXT, Ad TEXT, Birim TEXT);
     INSERT INTO Cihazlar VALUES ('PC1','Teknik bilgisayar','IT'),('PC2','Görüşme odası bilgisayarı','HR'),('PR1','Muhasebe yazıcısı','FN');
+    CREATE TABLE Stoklar (Kod TEXT, Ad TEXT, Fiyat NUMERIC, Birim TEXT, Grup TEXT);
+    INSERT INTO Stoklar VALUES ('STK001','Monitör',5000,'Adet','Donanım'),('STK002','Klavye',500,'Adet','Donanım'),('STK003','Ağ kablosu',42.5,'Metre','Ağ');
     CREATE TABLE Hizmetler (Kod TEXT, Ad TEXT, Kategori TEXT);
     INSERT INTO Hizmetler VALUES ('VPN','Uzaktan erişim','Ağ'),('PC','Bilgisayar','Donanım'),('NET','İnternet','Ağ');
   `)
@@ -224,10 +230,11 @@ export function buildQuery(
       where.push(ms ? `CHARINDEX(${param}, ${column}) > 0` : `instr(${column}, ${param}) > 0`)
     } else where.push(`${column} ${operators[filter.operator]} ${param}`)
   }
+  const projection = (lookup.extra ?? []).map((name, i) => ', ' + col(name) + ' AS x' + i).join('')
   const top = ms ? `TOP (${lookup.limit}) ` : ''
   const limit = ms ? '' : ` LIMIT ${lookup.limit}`
   return {
-    sql: `SELECT ${top}${key} AS v, ${label} AS l FROM ${table} WHERE ${where.join(' AND ')} ORDER BY ${label} ${lookup.descending ? 'DESC' : 'ASC'}, ${key}${limit}`,
+    sql: `SELECT ${top}${key} AS v, ${label} AS l${projection} FROM ${table} WHERE ${where.join(' AND ')} ORDER BY ${label} ${lookup.descending ? 'DESC' : 'ASC'}, ${key}${limit}`,
     values,
   }
 }
@@ -256,7 +263,9 @@ export async function queryLookup(
       try {
         const statement = db.prepare(sql)
         statement.setReadBigInts(true)
-        rows = statement.all(...values).map((row) => [row.v, row.l])
+        rows = statement
+          .all(...values)
+          .map((row) => [row.v, row.l, ...(lookup.extra ?? []).map((_, i) => row['x' + i])])
       } finally {
         db.close()
       }
@@ -265,7 +274,7 @@ export async function queryLookup(
     throw databaseError()
   }
   const seen = new Set<string>()
-  return rows.map(([key, text]) => {
+  return rows.map(([key, text, ...projected]) => {
     const value = String(key).trim()
     const label = String(text).trim()
     if (
@@ -280,7 +289,18 @@ export async function queryLookup(
       throw new Problem(422, 'Benzersiz ve kısa bir değer sütunu ile geçerli bir etiket sütunu seçin.')
     }
     seen.add(value)
-    return { value, label }
+    if (!lookup.extra?.length) return { value, label }
+    const extra = Object.fromEntries(
+      lookup.extra.map((column, i) => {
+        const raw = projected[i]
+        const result = raw instanceof Date ? raw.toISOString() : String(raw ?? '').trim()
+        if (result.length > 512 || (raw != null && typeof raw === 'object' && !(raw instanceof Date))) {
+          throw new Problem(422, 'Ek sütun için kısa bir metin veya sayı seçin.')
+        }
+        return [column, result]
+      }),
+    )
+    return { value, label, extra }
   })
 }
 
@@ -294,6 +314,8 @@ export function parseLookup(body: unknown) {
   ) {
     throw new Problem(422, 'Bağlı liste için üst alanın değişken adını girin.')
   }
+  if (new Set(parsed.data.extra).size !== (parsed.data.extra?.length ?? 0))
+    throw new Problem(422, 'Ek sütunları bir kez seçin.')
   return parsed.data
 }
 
@@ -329,6 +351,17 @@ export function linkLookups(db: DatabaseSync, workflow: Workflow) {
   if (fields.filter((f) => f.type === 'lookup').length > 8)
     throw new Problem(422, 'En fazla sekiz SQL alanı kullanın.')
   for (const [index, field] of fields.entries()) {
+    if (field.fill) {
+      const { from, column } = field.fill
+      const parent = fields.find((f) => f.key === from && f.type === 'lookup')
+      if (
+        !parent?.lookupId ||
+        editable.has(field.key) ||
+        !['$label', '$value', ...(definitionById(db, parent.lookupId).extra ?? [])].includes(column)
+      ) {
+        throw new Problem(422, field.label + ' için SQL eşlemesini ve düzenleme izinlerini kontrol edin.')
+      }
+    }
     if (field.type !== 'lookup') continue
     const lookup = definitionById(db, field.lookupId ?? '')
     const parents = lookup.filters.filter((f) => f.operator === 'selection').map((f) => f.value)
@@ -354,12 +387,22 @@ export async function formOptions(
 ) {
   const options = new Map<string, LookupOption[]>()
   const selected: Record<string, string> = Object.create(null)
-  for (const field of formFieldsOf(workflow)) {
+  const fields = formFieldsOf(workflow)
+  for (const field of fields) {
     const value = typeof input[field.key] === 'string' ? String(input[field.key]).trim() : ''
     if (field.type === 'select' && field.choices?.includes(value)) selected[field.key] = value
     if (field.type !== 'lookup' || !field.lookupId) continue
     if (!options.has(field.lookupId)) {
       const def = definitionById(db, field.lookupId)
+      const used = new Set(
+        fields.flatMap((f) =>
+          f.fill &&
+          fields.some((parent) => parent.key === f.fill?.from && parent.lookupId === field.lookupId)
+            ? [f.fill.column]
+            : [],
+        ),
+      )
+      def.extra = def.extra?.filter((c) => used.has(c))
       const missing = def.filters.some((f) => f.operator === 'selection' && !selected[f.value])
       options.set(field.lookupId, missing ? [] : await queryLookup(def, actor, selected))
     }

@@ -587,6 +587,14 @@ function analyzeFormFields(input: FormConfigurationInput): {
       type: field.type,
       required: field.required === true,
     }
+    if (field.tab?.trim()) normalized.tab = field.tab.trim()
+    if (field.fill) {
+      const source = input.fields.find(f=>f.key.trim()===field.fill?.from)
+      if(source?.type!=='lookup' || !['text','textarea','number','email','tel'].includes(field.type) || field.computed || !field.fill.column) {
+        issues.push({target:'form-field-type',index,message:'Otomatik doldurma için SQL listesi ve sütun seçin.'})
+      }
+      normalized.fill={...field.fill}
+    }
     if (field.half) normalized.half=true
     if (field.money && field.type==='number') normalized.money=true
     if (field.section?.trim()) normalized.section=field.section.trim()

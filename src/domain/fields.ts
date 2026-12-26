@@ -91,6 +91,7 @@ export function lineTotal(raw: string): number | null {
 export function renameDependencies<T extends FormField>(field: T, oldKey: string, nextKey: string): T {
   const name = (value: string) => value === oldKey ? nextKey : value
   const next = { ...field }
+  if (field.fill) next.fill = { ...field.fill, from: name(field.fill.from) }
   if (field.visibleIf) next.visibleIf = { ...field.visibleIf, key: name(field.visibleIf.key) }
   if (field.requiredAbove) next.requiredAbove = { ...field.requiredAbove, key: name(field.requiredAbove.key) }
   const rule = field.computed
@@ -100,4 +101,11 @@ export function renameDependencies<T extends FormField>(field: T, oldKey: string
       : { op: rule.op, operands: [name(rule.operands[0])] }
   }
   return next
+}
+
+export function formPages(fields: FormField[], values: Record<string,string>, selected: string) {
+  const visible=fields.filter(f=>fieldVisible(f,values))
+  const names=[...new Set(visible.map(f=>f.tab || 'Genel'))]
+  const current=names.includes(selected)?selected:names[0]??'Genel'
+  return {names,current,items:visible.filter(f=>(f.tab||'Genel')===current)}
 }

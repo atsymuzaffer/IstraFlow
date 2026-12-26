@@ -1,5 +1,7 @@
 import { LineEditor } from './LineEditor'
-import { fieldVisible, selections } from '../../domain/fields'
+import { FormTabs } from './FormTabs'
+import { fillForms } from '../../domain/lookup'
+import { formPages, selections } from '../../domain/fields'
 import { countLabel, t } from '../../lib/i18n'
 import type { LookupOption } from '../../domain/lookup'
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
@@ -30,6 +32,7 @@ interface NewRequestPanelProps {
 }
 
 export function FieldControl({
+  locked,
   fields,
   options,
   field,
@@ -39,6 +42,7 @@ export function FieldControl({
   onChange,
 }: {
   field: FormField
+  locked?: boolean
   fields?: FormField[]
   options?: LookupOption[]
   value: string
@@ -69,7 +73,9 @@ export function FieldControl({
         {field.label}{field.money?' (₺)':''}
         {field.required && <span className="text-(--fg-3)"> *</span>}
       </label>
-      {field.computed ? (
+      {locked ? (
+        <input {...shared} type="text" readOnly placeholder="SQL listesinden doldurulur"/>
+      ) : field.computed ? (
         <input
           id={id}
           type="text"
@@ -178,7 +184,8 @@ export function NewRequestPanel({
   const [workflowId, setWorkflowId] = useState<string | null>(
     initialId ?? workflows[0]?.id ?? null,
   )
-  const [values, setValues] = useState<Record<string, string>>(() =>
+  const [tab, selectTab] = useState('')
+  const [inputs, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(source?.formData ?? initialDraft ?? {}).map(([k, v]) => [k, String(v)])),
   )
   const [busy, setBusy] = useState(false)
@@ -203,11 +210,13 @@ export function NewRequestPanel({
   const [draftMsg,notify] = useState('')
   const lookup = fields.some(f=>f.type==='lookup')
   const filters = JSON.stringify(Object.fromEntries(
-    fields.flatMap(field => (field.parents ?? []).map(key => [key, values[key] ?? ''])),
+    fields.flatMap(field => (field.parents ?? []).map(key => [key, inputs[key] ?? ''])),
   ))
   const queryKey = JSON.stringify([workflowId, filters, attempt])
   const current = selection?.key === queryKey ? selection : undefined
   const options = current?.data ?? {}
+  const values = {...inputs,...fillForms(fields,inputs,options)}
+  const pages = formPages(fields,values,tab)
   const lookupError = current?.error
   const waiting = lookup && !current?.data
   useEffect(() => {
@@ -262,6 +271,8 @@ export function NewRequestPanel({
     if (waiting || busy) return
     const found = validate()
     setErrors(found)
+    const invalid = fields.find(f=>found[f.key])
+    if(invalid) selectTab(invalid.tab||'Genel')
     setSubmitError(null)
     if (Object.keys(found).length > 0 || !workflow) return
     if (!actor) {
@@ -276,7 +287,7 @@ export function NewRequestPanel({
       const raw = (values[field.key] ?? '').trim()
       if (raw === '') continue
       formData[field.key] =
-        field.type === 'number' ? Number(raw) : raw
+        field.type === 'number' && !field.fill ? Number(raw) : raw
     }
 
     try {
@@ -422,7 +433,7 @@ export function NewRequestPanel({
         </p>
       </div>
 
-      <form
+      <form noValidate
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
@@ -450,12 +461,14 @@ export function NewRequestPanel({
         </div>}
         {waiting && !lookupError && <p role="status" className="text-xs text-(--fg-2)">Seçenekler yükleniyor…</p>}
         {lookup && lookupError && <p role="alert">{lookupError} <Button onClick={()=>retry(n=>n+1)}>Tekrar dene</Button></p>}
+        {lookup && !waiting && <div><Button size="sm" onClick={()=>retry(n=>n+1)}>SQL verilerini yenile</Button></div>}
+        <FormTabs names={pages.names} current={pages.current} choose={selectTab}/>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {fields.filter(f=>fieldVisible(f,values)).map((field,i,visible) => (
+        {pages.items.map((field,i,visible) => (
           <div key={field.key} className={field.half?'min-w-0':'min-w-0 sm:col-span-2'}>
           {field.section && field.section!==visible[i-1]?.section && <h3 className="mb-3 border-b border-(--border) pb-2 font-semibold">{field.section}</h3>}
           <FieldControl
-            key={field.key} fields={fields} options={field.lookupId ? options[field.lookupId] : undefined}
+            key={field.key} locked={!!field.fill} fields={fields} options={field.lookupId ? options[field.lookupId] : undefined}
             field={{...field, required:isRequired(field, fields, values)}}
             value={values[field.key] ?? ''}
             error={errors[field.key]}

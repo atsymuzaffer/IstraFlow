@@ -38,6 +38,8 @@ export type ComputedFieldRule =
   | { op: 'sumLines'; operands: [string] }
 
 export interface FormField {
+  tab?: string
+  fill?: { from: string; column: string }
   section?: string
   half?: boolean
   money?: boolean

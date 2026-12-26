@@ -4,6 +4,7 @@ import { plan } from './mutation.ts'
 import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
 import { checkResubmission, updateRequest } from './requests.ts'
 import type { LookupOption } from '../src/domain/lookup.ts'
+import { fillForms } from '../src/domain/lookup.ts'
 import { FIELD_TYPES, fieldVisible } from '../src/domain/fields.ts'
 import { createProcess, findWorkflow, isActive, manageWorkflow } from './workflows.ts'
 import { z } from 'zod'
@@ -19,6 +20,7 @@ const label = z.string().max(200)
 const key = id.refine(value => !(value.trim() in Object.prototype) && value.trim() !== 'prototype')
 const field = z.object({
   key:key.refine(k=>!['_requestId','_ownerId'].includes(k.trim())), label, required: z.boolean(), type: z.enum(FIELD_TYPES),
+  tab: z.string().trim().max(60).optional(), fill:z.object({ from:key, column:id }).optional(),
   section:label.optional(), half:z.boolean().optional(), money:z.boolean().optional(),
   requiredAbove: z.object({ key, threshold: z.number().nonnegative() }).optional(),
   visibleIf:z.object({key,value:label}).optional(),
@@ -113,6 +115,16 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     if (input.sourceId) checkResubmission(state, actor, input.sourceId, findWorkflow(state, input.workflowId))
     const workflow = findWorkflow(state, input.workflowId)
     requireAccess(inAudience(actor,workflow))
+    const fields = formFieldsOf(workflow)
+    const derived = fillForms(fields, input.formData, Object.fromEntries(options))
+    for (const field of fields) {
+      if (!field.fill) continue
+      const supplied = input.formData[field.key]
+      if (supplied !== undefined && String(supplied).trim() !== String(derived[field.key] ?? '')) {
+        throw new Problem(422, field.label + ' kaynaktaki değerle eşleşmiyor. Seçenekleri yenileyin.')
+      }
+      input.formData[field.key] = derived[field.key] ?? ''
+    }
     const labels: Record<string, string> = {}
     for (const field of formFieldsOf(workflow)) {
       if (field.type !== 'lookup' || !fieldVisible(field, input.formData)) continue

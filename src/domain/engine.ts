@@ -288,7 +288,7 @@ export function validateWorkflow(
       if (group.length>1 && (node.config.supervisor || node.config.editable?.length)) {
         error('Paralel adımda kişisel atama ve eşzamanlı alan düzenlemesi kullanılamaz.',node.id)
       }
-      if (node.config.editable?.some(key=>!formFieldsByKey.has(key) || formFieldsByKey.get(key)?.computed || formFieldsByKey.get(key)?.type==='lookup')) {
+      if (node.config.editable?.some(key=>!formFieldsByKey.has(key) || formFieldsByKey.get(key)?.computed || formFieldsByKey.get(key)?.fill || formFieldsByKey.get(key)?.type==='lookup')) {
         error('Düzenleme izni verilen alanları kontrol edin.',node.id)
       }
       const captions = [node.config.approveLabel || 'Onayla',node.config.rejectLabel || 'Reddet',node.config.returnLabel].filter(Boolean)
@@ -1030,7 +1030,7 @@ export function approveExecution(
     const values = { ...nextRequest.formData }
     for (const key of keys) {
       const field = fields.find(f => f.key === key)
-      if (!field || field.computed || field.type === 'lookup' || !node.config.editable?.includes(key)) {
+      if (!field || field.computed || field.fill || field.type === 'lookup' || !node.config.editable?.includes(key)) {
         throw new Error('Bu alanı değiştirme yetkiniz yok.')
       }
       values[key] = input.edits![key]

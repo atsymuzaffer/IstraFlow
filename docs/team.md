@@ -345,3 +345,20 @@ identifiers or field values from the underlying requests. A replacement
 must share every affected role. The server repeats eligibility checks under
 the workspace revision lock, invalidates prior sessions and refuses a change
 that would leave a pending role unstaffed.
+
+## Tabs and SQL autofill
+
+Give form fields the same **Sekme** name to display them together. Unnamed
+fields appear in **Genel**. Submission checks the whole form and opens the
+first invalid tab. In **Veri kaynakları** select up to eight additional base
+table columns. In the form studio bind a text, numeric, email or phone field
+to a SQL selection under **Otomatik doldur**. Choose the option code, label
+or an approved additional column. Only mapped projections are included in
+the end-user options response. Users with access can inspect those columns
+for every returned row. Use a scoped view to restrict data.
+
+Saved forms retain their values. On submission and correction the server
+reads the source again, verifies the selection and rebuilds the derived
+fields. A conflicting supplied value blocks submission. Use **SQL verilerini
+yenile** to review changes. Approval steps cannot override the projected
+fields. In a local path preview enter sample values in place of live SQL.

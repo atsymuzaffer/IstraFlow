@@ -2,7 +2,9 @@ import { useEffect, useState, type DragEvent } from 'react'
 import { ArrowDown, ArrowUp, Copy, Eye, GripVertical, Pencil, Trash2, Undo2 } from 'lucide-react'
 import type { FormField, FormFieldType } from '../../domain/types'
 import { computedFormFieldValue, isRequired, validateFormValues } from '../../domain/engine'
-import { fieldVisible, renameDependencies } from '../../domain/fields'
+import { FormTabs } from '../requests/FormTabs'
+import type { SavedLookup } from '../../domain/lookup'
+import { formPages, renameDependencies } from '../../domain/fields'
 import { api } from '../../domain/client'
 import { FieldControl } from '../requests/NewRequestPanel'
 import { Button } from '../ui/Button'
@@ -32,7 +34,9 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
   const [values, fill] = useState<Record<string, string>>({})
   const [errors, validate] = useState<Record<string, string>>()
   const [undo, remember] = useState<Field[][]>([])
-  const [sources, list] = useState<{ id: string; name: string }[]>([])
+  const [sources, list] = useState<SavedLookup[]>([])
+  const [tab, selectTab] = useState('')
+  const pages = formPages(fields, values, tab)
   const [message, notify] = useState('')
   const field = fields.find((f) => f.draftId === selection) ?? fields[0]
   const index = fields.indexOf(field)
@@ -93,6 +97,10 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
     (f) => f !== field && !f.visibleIf && (f.type === 'checkbox' || f.type === 'select'),
   )
   const parent = controllers.find((f) => f.key === field?.visibleIf?.key)
+  const lookups = fields.filter((f) => f.type === 'lookup' && f.lookupId)
+  const selectedSource = sources.find(
+    (s) => s.id === lookups.find((f) => f.key === field?.fill?.from)?.lookupId,
+  )
   const tables = fields.filter((f) => f.type === 'lines' && !f.visibleIf)
   const amounts = fields.filter((f) => f !== field && f.type === 'number' && !f.visibleIf)
   const numbers = fields.filter((f) => f !== field && f.type === 'number' && !f.visibleIf && !f.computed)
@@ -148,9 +156,10 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
             if (!preview) drop(e, fields.length)
           }}
         >
+          {preview && <FormTabs names={pages.names} current={pages.current} choose={selectTab} />}
           <div className={'grid gap-3 ' + (narrow ? 'grid-cols-1' : 'grid-cols-2')}>
             {fields.map((f, i) =>
-              preview && !fieldVisible(f, values) ? null : (
+              preview && !pages.items.includes(f) ? null : (
                 <div className={'min-w-0 ' + (f.half && !narrow ? '' : 'col-span-full')} key={f.draftId}>
                   {f.section && f.section !== fields[i - 1]?.section && (
                     <p className="mb-2 font-medium">{f.section}</p>
@@ -187,6 +196,8 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                       </span>
                       <span className="mt-1 block truncate text-xs text-(--fg-2)">
                         {tools[f.type]} / @{f.key}
+                        {f.tab ? ' / ' + f.tab : ''}
+                        {f.fill ? ' / SQL' : ''}
                         {f.visibleIf || f.requiredAbove ? ' / Koşullu' : ''}
                       </span>
                     </button>
@@ -262,6 +273,59 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                 onChange={(e) => patch({ key: e.target.value })}
               />
             </label>
+            <label className={label}>
+              Sekme
+              <input
+                className={inputClass()}
+                placeholder="Genel"
+                maxLength={60}
+                value={field.tab ?? ''}
+                onChange={(e) => patch({ tab: e.target.value })}
+              />
+            </label>
+            {!field.computed &&
+              ['text', 'textarea', 'number', 'email', 'tel'].includes(field.type) &&
+              (lookups.length > 0 || field.fill) && (
+                <>
+                  <label className={label}>
+                    Otomatik doldur
+                    <select
+                      className={inputClass()}
+                      value={field.fill?.from ?? ''}
+                      onChange={(e) =>
+                        patch({
+                          fill: e.target.value ? { from: e.target.value, column: '$label' } : undefined,
+                        })
+                      }
+                    >
+                      <option value="">Kullanıcı girsin</option>
+                      {lookups.map((f) => (
+                        <option key={f.draftId} value={f.key}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {field.fill && (
+                    <label className={label}>
+                      Kaynak sütun
+                      <select
+                        className={inputClass()}
+                        value={field.fill.column}
+                        onChange={(e) =>
+                          patch({ fill: { from: field.fill!.from, column: e.target.value } })
+                        }
+                      >
+                        <option value="$label">Görünen metin</option>
+                        <option value="$value">Kayıt kodu</option>
+                        {selectedSource?.extra?.map((c) => (
+                          <option key={c}>{c}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </>
+              )}
             <label className={label}>
               Bölüm
               <input
@@ -342,6 +406,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                   Para tutarı (₺)
                 </label>
                 {!field.visibleIf &&
+                  !field.fill &&
                   !field.requiredAbove &&
                   field.computed?.op !== 'multiply' &&
                   !!(tables.length || field.computed) && (
@@ -369,6 +434,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                     </label>
                   )}
                 {!field.visibleIf &&
+                  !field.fill &&
                   !field.requiredAbove &&
                   field.computed?.op !== 'sumLines' &&
                   (numbers.length >= 2 || field.computed) && (

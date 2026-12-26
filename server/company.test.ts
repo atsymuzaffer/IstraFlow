@@ -450,3 +450,33 @@ test('upgrading an isolated schema v4 keeps requests, audit and drafts and opens
     } finally { reopened.close() }
   }
 })
+
+test('mapped columns are scoped to the form and verified from the selected SQL row', async t => {
+  const {call,command}=await fixture(t)
+  const source={name:'Price list',connection:'IstraFlow',table:'Stoklar',labelColumn:'Ad',
+    valueColumn:'Kod',extra:['Fiyat','Birim','Grup'],limit:10,filters:[],descending:false}
+  assert.equal((await call('Admin','studio/preview',{...source,extra:['Missing']})).status,422)
+  const lookupId=(await (await call('Admin','studio/sources',source)).json() as {id:string}).id
+  const workflowId=(await (await command('Admin',{action:'createProcess',name:'Quote',template:'general'})).json() as {result:Workflow}).result.id
+  const fields=[
+    {key:'stock',label:'Stock',type:'lookup',lookupId,required:true},
+    {key:'product',label:'Product',type:'text',fill:{from:'stock',column:'$label'},required:true},
+    {key:'price',label:'Price',type:'number',fill:{from:'stock',column:'Fiyat'},tab:'Costs',required:true},
+    {key:'unit',label:'Unit',type:'text',fill:{from:'stock',column:'Birim'},required:true},
+  ]
+  const configure=(fields:object[])=>command('Admin',{action:'configureWorkflowNode',
+    config:{workflowId,nodeId:'form',type:'form',label:'Form',fields}})
+  const publish=()=>command('Admin',{action:'publish',workflowId})
+  assert.equal((await configure([...fields,{...fields[1],key:'secret',fill:{from:'stock',column:'Private'}}])).status,200)
+  assert.equal((await publish()).status,422)
+  assert.equal((await configure(fields)).status,200)
+  assert.equal((await publish()).status,200)
+  const options=await (await call('Requester','options/'+workflowId)).json() as Record<string,{value:string,extra:object}[]>
+  assert.deepEqual(options[lookupId].find(o=>o.value==='STK003')?.extra,{Fiyat:'42.5',Birim:'Metre'})
+  const submit=(extra:object)=>command('Requester',{action:'submitRequest',workflowId,formData:{stock:'STK003',...extra}})
+  assert.equal((await submit({price:'0'})).status,422)
+  assert.equal((await submit({product:'Other'})).status,422)
+  assert.equal((await submit({stock:'UNKNOWN'})).status,422)
+  const saved=await (await submit({})).json() as {result:Request}
+  assert.deepEqual(saved.result.formData,{stock:'STK003',product:'Ağ kablosu',price:42.5,unit:'Metre'})
+})

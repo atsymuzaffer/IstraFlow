@@ -177,7 +177,7 @@ function configurationFromDraft(
           label: field.label,
           type: field.type,
           required: field.required,
-          requiredAbove:field.requiredAbove, section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf,
+          tab:field.tab, fill:field.fill, requiredAbove:field.requiredAbove, section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf,
           lookupId: field.lookupId,
           choices: field.choices,
           computed: copyComputedRule(field.computed),
@@ -707,7 +707,7 @@ export function NodeConfigPanel({
                               value={field.type}
                               onChange={(value) =>
                                 updateFormField(field.draftId, {
-                                  type: value as FormFieldType, lookupId:undefined, choices:undefined, computed:undefined,
+                                  type: value as FormFieldType, lookupId:undefined, choices:undefined, computed:undefined, fill:undefined,
                                 })
                               }
                               invalid={Boolean(typeIssue)}
@@ -997,7 +997,7 @@ export function NodeConfigPanel({
                   </select>}
                 </fieldset>
                 <fieldset className="space-y-2"><legend>Bu adımda düzenlenebilen alanlar</legend>
-                  {formFieldsOf(workflow).filter(f=>!f.computed && f.type!=='lookup').map(f=><label className="block" key={f.key}>
+                  {formFieldsOf(workflow).filter(f=>!f.computed && !f.fill && f.type!=='lookup').map(f=><label className="block" key={f.key}>
                     <input type="checkbox" disabled={!!draft.parallel?.length} checked={draft.editable?.includes(f.key)??false} onChange={e=>setDraft({...draft, editable:e.target.checked?[...draft.editable??[],f.key]:draft.editable?.filter(k=>k!==f.key)})}/> {f.label}
                   </label>)}
                 </fieldset>

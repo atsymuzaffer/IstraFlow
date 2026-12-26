@@ -32,6 +32,7 @@ function empty(s: DataConnection): Lookup {
     connection: s.id,
     table: s.tables[0],
     join: undefined,
+    extra: [],
     valueColumn: '',
     labelColumn: '',
     filters: [],
@@ -200,6 +201,7 @@ export function SourcesView() {
                     change({
                       table: e.target.value,
                       join: undefined,
+                      extra: [],
                       filters: [],
                       valueColumn: '',
                       labelColumn: '',
@@ -226,7 +228,7 @@ export function SourcesView() {
                   onClick={() => {
                     const copy: Partial<SavedLookup> = { ...s }
                     delete copy.id
-                    change({ ...copy, join: s.join, name: s.name + ' kopyası' })
+                    change({ ...copy, extra: s.extra ?? [], join: s.join, name: s.name + ' kopyası' })
                   }}
                 >
                   {s.name}
@@ -345,6 +347,32 @@ export function SourcesView() {
                     />
                   </label>
                 </div>
+                <fieldset className="space-y-2">
+                  <legend className="font-medium">Otomatik doldurma sütunları</legend>
+                  <p className="text-xs text-(--fg-2)">
+                    Form ve tablo alanlarına aktarılabilecek en fazla 8 ek sütun seçin. Yalnızca bu alanları
+                    görmeye yetkili kişilerle paylaşın.
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    {schema.map((c) => (
+                      <label className="text-xs" key={c.name}>
+                        <input
+                          type="checkbox"
+                          checked={!!draft.extra?.includes(c.name)}
+                          disabled={!draft.extra?.includes(c.name) && (draft.extra?.length ?? 0) >= 8}
+                          onChange={(e) =>
+                            change({
+                              extra: e.target.checked
+                                ? [...(draft.extra ?? []), c.name]
+                                : draft.extra?.filter((v) => v !== c.name),
+                            })
+                          }
+                        />{' '}
+                        {c.name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
                 <div className="flex justify-between">
                   <h3 className="font-medium">Filtreler</h3>
                   <Button
@@ -448,6 +476,9 @@ export function SourcesView() {
                           {join ? join.table + '.' : ''}
                           {draft.labelColumn}
                         </th>
+                        {draft.extra?.map((c) => (
+                          <th key={c}>{c}</th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
@@ -455,6 +486,9 @@ export function SourcesView() {
                         <tr className="border-t border-(--border)" key={row.value}>
                           <td className="py-2">{row.value}</td>
                           <td>{row.label}</td>
+                          {draft.extra?.map((c) => (
+                            <td key={c}>{row.extra?.[c]}</td>
+                          ))}
                         </tr>
                       ))}
                     </tbody>

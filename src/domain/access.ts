@@ -40,6 +40,7 @@ export interface Staff extends Persona {
 }
 
 export interface Directory {
+  assignments: { personId: string; role: string; count: number }[]
   staff: Staff[]
   roles: string[]
   revision: number

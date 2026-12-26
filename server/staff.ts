@@ -33,7 +33,21 @@ export function directory(db: DatabaseSync, actor: Persona): Directory {
   authorize(actor)
   const { state, revision } = readWorkspace(db)
   const audit = permitted(actor, 'audit') ? auditLog(db) : []
-  return { staff: staff(db), roles: ['Admin', ...state.roles.map(r => r.name)], revision, audit }
+  // Return only aggregate personal assignments. Managing users does not
+  // confer access to request titles, form data, IDs or attachments.
+  const buckets = new Map<string, Directory['assignments'][number]>()
+  for (const execution of state.executions) {
+    if (!execution.delegateId || execution.status !== 'running' || execution.returned) continue
+    const node = execution.workflowSnapshot.nodes.find(n => n.id === execution.currentNodeId)
+    if (node?.type !== 'approval' || node.config.parallel?.length) continue
+    const personId = execution.delegateId
+    const role = node.config.role
+    const key = JSON.stringify([personId, role])
+    const bucket = buckets.get(key) ?? { personId, role, count: 0 }
+    bucket.count++
+    buckets.set(key, bucket)
+  }
+  return { assignments: [...buckets.values()], staff: staff(db), roles: ['Admin', ...state.roles.map(r => r.name)], revision, audit }
 }
 
 export function auditLog(db: DatabaseSync) {

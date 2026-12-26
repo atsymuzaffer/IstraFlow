@@ -335,3 +335,13 @@ numeric field and enter the threshold. The field becomes mandatory only
 when visible and strictly above the threshold. Values are recomputed and
 validated after permitted approval edits and on resubmission. Give reviewers
 access to dependent inputs if their edits could make those inputs mandatory.
+
+## Permission change preview
+
+In **Kullanıcılar**, select an account and edit its roles to preview grants,
+revocations, affected personal assignments and direct reports. The directory
+exposes assignment counts by user and role. It does not expose titles,
+identifiers or field values from the underlying requests. A replacement
+must share every affected role. The server repeats eligibility checks under
+the workspace revision lock, invalidates prior sessions and refuses a change
+that would leave a pending role unstaffed.

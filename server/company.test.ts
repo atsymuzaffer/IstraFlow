@@ -344,6 +344,8 @@ test('a queue claim is exclusive, rejects self-assignment and preserves the dead
   assert.equal(after.executions[0].updatedAt,before.updatedAt)
   assert.equal(after.executions[0].delegateId,'Manager')
   assert.equal(after.historyEvents.at(-1)?.type,'claimed')
+  const profile = await (await call('Admin','staff')).json() as { assignments:object[] }
+  assert.deepEqual(profile.assignments,[{personId:'Manager',role:'Manager',count:1}])
   assert.equal((await command('Peer',claim)).status,403)
   assert.equal((await command('Peer',{action:'approve',executionId:before.id})).status,403)
   assert.equal((await command('Manager',claim)).status,422)
@@ -396,4 +398,55 @@ test('expense totals and conditional requirements are recomputed on submission a
   assert.equal((await approve({items:rows('5000')})).status,422)
   assert.equal((await approve({items:rows('5000'),reason:'Extra fee'})).status,200)
   assert.equal(readWorkspace(db).state.requests[0].formData.total,10000.1)
+})
+
+test('account changes transfer personal work without disclosing the request to an account operator', async t => {
+  const {db, call, command} = await fixture(t)
+  db.prepare("INSERT INTO staff VALUES ('Admin',1,0,?)").run(JSON.stringify({permissions:['accounts']}))
+  const workflowId=readWorkspace(db).state.workflows[0].id
+  await command('Requester',{action:'submitRequest',workflowId,formData:{product:'Confidential',quantity:1,unitPrice:10}})
+  const id=readWorkspace(db).state.requests[0].id
+  assert.equal((await command('Manager',{action:'claim',requestId:id})).status,200)
+  const directory=await (await call('Admin','staff')).text()
+  assert.ok(!directory.includes(id) && !directory.includes('Confidential'))
+  const {revision,staff}=JSON.parse(directory)
+  const update={revision,...staff.find((p: {id:string})=>p.id==='Manager'),active:false,reset:false}
+  assert.equal((await call('Admin','staff',update)).status,422)
+  assert.equal(readWorkspace(db).state.executions[0].delegateId,'Manager')
+  db.prepare("INSERT INTO users VALUES ('Backup','backup','Backup','Manager','',x'00')").run()
+  assert.equal((await call('Admin','staff',{...update,successor:'Requester'})).status,422)
+  assert.equal((await call('Admin','staff',{...update,successor:'Backup'})).status,200)
+  const {state}=readWorkspace(db)
+  assert.equal(state.executions[0].delegateId,'Backup')
+  assert.equal(state.historyEvents.at(-1)?.data?.recipient,'Backup')
+  assert.equal((await call('Manager','state')).status,401)
+})
+
+test('upgrading an isolated schema v4 keeps requests, audit and drafts and opens twice', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'istra-upgrade-'))
+  t.after(() => rmSync(folder, { recursive:true }))
+  const path = join(folder, 'test.sqlite')
+  const previous = openDatabase(path)
+  const actor = { id:'user',name:'User',role:'Requester' }
+  previous.prepare("INSERT INTO users VALUES ('user','user','User','Requester','',x'00')").run()
+  const workflowId = readWorkspace(previous).state.workflows[0].id
+  dispatch(previous, actor, { revision:0, userId:actor.id, command:{
+    action:'submitRequest', workflowId, formData:{product:'Test',quantity:1,unitPrice:1},
+  } })
+  previous.prepare("INSERT INTO drafts VALUES ('user',?,'{}','test')").run(workflowId)
+  // Only the fresh test fixture is rolled back to the pre-pins schema.
+  previous.exec('DROP TABLE pins; PRAGMA user_version=4')
+  const before = readWorkspace(previous)
+  previous.close()
+  for (let round = 0; round < 2; round++) {
+    const reopened = openDatabase(path)
+    try {
+      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 5)
+      assert.deepEqual(readWorkspace(reopened), before)
+      for (const table of ['audit','users','drafts']) {
+        assert.equal(reopened.prepare('SELECT count(*) AS n FROM ' + table).get()?.n, 1)
+      }
+      assert.equal(reopened.prepare('SELECT count(*) AS n FROM pins').get()?.n, 0)
+    } finally { reopened.close() }
+  }
 })

@@ -2,6 +2,8 @@ import { useEffect, useState, type DragEvent } from 'react'
 import { ArrowDown, ArrowUp, Copy, Eye, GripVertical, Pencil, Trash2, Undo2 } from 'lucide-react'
 import type { FormField, FormFieldType } from '../../domain/types'
 import { computedFormFieldValue, isRequired, validateFormValues } from '../../domain/engine'
+import { GridStudio } from './GridStudio'
+import { numeric, orderColumns } from '../../domain/grid'
 import { FormTabs } from '../requests/FormTabs'
 import type { SavedLookup } from '../../domain/lookup'
 import { formPages, renameDependencies } from '../../domain/fields'
@@ -25,6 +27,7 @@ const tools: Record<FormFieldType, string> = {
   multi: 'Çoklu seçim',
   lookup: 'SQL listesi',
   lines: 'Detay tablosu',
+  grid: 'Veri tablosu',
 }
 
 export function FormStudio({ fields, update }: { fields: Field[]; update: (fields: Field[]) => void }) {
@@ -65,6 +68,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
     const item: Field = {
       type,
       required: false,
+      grid: type === 'grid' ? orderColumns() : undefined,
       ...copy,
       label: copy ? copy.label + ' kopyası' : tools[type],
       key: 'alan' + num,
@@ -101,7 +105,17 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
   const selectedSource = sources.find(
     (s) => s.id === lookups.find((f) => f.key === field?.fill?.from)?.lookupId,
   )
-  const tables = fields.filter((f) => f.type === 'lines' && !f.visibleIf)
+  const tables = fields
+    .filter((f) => !f.visibleIf)
+    .flatMap((f) =>
+      f.type === 'lines'
+        ? [{ value: JSON.stringify([f.key]), label: f.label }]
+        : f.type === 'grid'
+          ? (f.grid ?? [])
+              .filter(numeric)
+              .map((c) => ({ value: JSON.stringify([f.key, c.key]), label: f.label + ' / ' + c.label }))
+          : [],
+    )
   const amounts = fields.filter((f) => f !== field && f.type === 'number' && !f.visibleIf)
   const numbers = fields.filter((f) => f !== field && f.type === 'number' && !f.visibleIf && !f.computed)
   return (
@@ -395,6 +409,9 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
               />{' '}
               Yarım genişlik
             </label>
+            {field.type === 'grid' && (
+              <GridStudio key={field.draftId} field={field} sources={sources} patch={patch} />
+            )}
             {field.type === 'number' && (
               <>
                 <label>
@@ -414,19 +431,25 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                       Tablo toplamı
                       <select
                         className={inputClass()}
-                        value={field.computed?.operands[0] ?? ''}
-                        onChange={(e) =>
+                        value={
+                          field.computed
+                            ? JSON.stringify([
+                                ...field.computed.operands,
+                                ...(field.computed.column ? [field.computed.column] : []),
+                              ])
+                            : ''
+                        }
+                        onChange={(e) => {
+                          const [key, column] = e.target.value ? JSON.parse(e.target.value) : []
                           patch({
-                            computed: e.target.value
-                              ? { op: 'sumLines', operands: [e.target.value] }
-                              : undefined,
+                            computed: key ? { op: 'sumLines', operands: [key], column } : undefined,
                             money: true,
                           })
-                        }
+                        }}
                       >
                         <option value="">Hesaplama yok</option>
                         {tables.map((source) => (
-                          <option key={source.draftId} value={source.key}>
+                          <option key={source.value} value={source.value}>
                             {source.label}
                           </option>
                         ))}

@@ -5,6 +5,7 @@ import type { RequestDetailReadModel } from '../../domain/service'
 import { formFieldsOf } from '../../domain/engine'
 import type { Persona, RequestStatus } from '../../domain/types'
 import { formatDateTime, formatTryDetail } from '../../lib/format'
+import {DataGrid} from '../requests/DataGrid'
 import { formatFormFieldValue } from '../../lib/formFields'
 import { requestTitle, requestTotal } from '../../lib/requests'
 import { requestStatusLabel, roleLabel } from '../../lib/trLabels'
@@ -178,7 +179,7 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
               <div
                 key={field.key}
                 className={`bg-(--surface) px-4 py-3 ${
-                  field.type === 'textarea' ? 'col-span-2 max-[720px]:col-span-1' : ''
+                  field.type === 'textarea' || field.type==='grid' ? 'min-w-0 col-span-2 max-[720px]:col-span-1' : ''
                 }`}
               >
                 <div className="mb-0.5 text-xs text-(--fg-2)">{field.label}</div>
@@ -187,7 +188,8 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
                     field.type === 'number' ? 'font-medium tabular-nums' : ''
                   }`}
                 >
-                  {formatFormFieldValue(field, request.formData[field.key], request.lookupLabels?.[field.key])}
+                  {field.type==='grid'?<DataGrid label={field.label} columns={field.grid??[]} text={String(request.formData[field.key]??'')}/>:
+                  formatFormFieldValue(field, request.formData[field.key], request.lookupLabels?.[field.key])}
                 </div>
               </div>
             ))}

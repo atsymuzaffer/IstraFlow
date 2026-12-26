@@ -1,7 +1,8 @@
+import { checkGrid } from './grid.ts'
 import type { FormField } from './types.ts'
 
 export const FIELD_TYPES = [
-  'text', 'number', 'textarea', 'date', 'time', 'email', 'tel', 'checkbox', 'select', 'lookup', 'multi', 'lines',
+  'text', 'number', 'textarea', 'date', 'time', 'email', 'tel', 'checkbox', 'select', 'lookup', 'multi', 'lines', 'grid',
 ] as const
 
 /** Shared browser and server checks for the non-numeric form controls. */
@@ -23,6 +24,10 @@ export function inputIssue(field: FormField, value: string) {
       break
     case 'tel':
       if (!/^\+?[\d ()-]{7,24}$/.test(value) || value.replace(/\D/g, '').length < 7) return invalid
+      break
+    case 'grid':
+      try { checkGrid(field.grid??[],value) }
+      catch(e){return field.label+' — '+(e as Error).message}
       break
     case 'lines': {
       const rows=readLines(value)
@@ -98,7 +103,7 @@ export function renameDependencies<T extends FormField>(field: T, oldKey: string
   if (rule) {
     next.computed = rule.op === 'multiply'
       ? { op: rule.op, operands: [name(rule.operands[0]), name(rule.operands[1])] }
-      : { op: rule.op, operands: [name(rule.operands[0])] }
+      : { ...rule, operands: [name(rule.operands[0])] }
   }
   return next
 }

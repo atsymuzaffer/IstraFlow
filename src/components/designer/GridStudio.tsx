@@ -1,0 +1,244 @@
+import { useState } from 'react'
+import { Plus, ArrowUp, ArrowDown, Trash2 } from 'lucide-react'
+import { columnTypes, numeric, locked, type GridColumn } from '../../domain/grid'
+import type { FormField } from '../../domain/types'
+import type { SavedLookup } from '../../domain/lookup'
+import { Button } from '../ui/Button'
+import { inputClass } from '../ui/controls'
+
+const labels = {
+  text: 'Metin',
+  number: 'Sayı',
+  checkbox: 'Onay',
+  date: 'Tarih',
+  lookup: 'SQL listesi',
+  select: 'Seçim',
+  formula: 'Formül',
+  detail: 'Alt tablo',
+}
+const label = 'grid gap-1 text-xs text-(--fg-2)'
+export function GridStudio({
+  field,
+  sources,
+  patch,
+}: {
+  field: FormField
+  sources: SavedLookup[]
+  patch: (update: Partial<FormField>) => void
+}) {
+  const cols = field.grid ?? []
+  const [position, set] = useState(0)
+  const i = Math.min(position, cols.length - 1)
+  const col = cols[i]
+  const source = sources.find((s) => s.id === field.lookupId)
+  function save(grid: GridColumn[], lookupId = field.lookupId) {
+    patch({ grid, lookupId: grid.some((c) => c.type === 'lookup') ? lookupId : undefined })
+  }
+  function change(update: Partial<GridColumn>) {
+    save(cols.map((c, j) => (i === j ? { ...c, ...update } : c)))
+  }
+  function move(dir: number) {
+    const next = [...cols]
+    next.splice(i, 1)
+    next.splice(i + dir, 0, col)
+    save(next)
+    set(i + dir)
+  }
+  function add() {
+    let n = cols.length + 1
+    while (cols.some((c) => c.key === 'col' + n)) n++
+    save([...cols, { key: 'col' + n, type: 'text', label: 'Sütun ' + n }])
+    set(cols.length)
+  }
+  return (
+    <section className="grid min-w-0 gap-3 border-t border-(--border) pt-3">
+      <div className="flex items-center justify-between">
+        <b>Sütunlar</b>
+        <Button size="sm" disabled={cols.length >= 20} onClick={add}>
+          <Plus size={14} />
+          Sütun ekle
+        </Button>
+      </div>
+      {col && (
+        <>
+          <select
+            aria-label="Sütun seç"
+            className={inputClass()}
+            value={i}
+            onChange={(e) => set(Number(e.target.value))}
+          >
+            {cols.map((c, j) => (
+              <option key={j} value={j}>
+                {j + 1}. {c.label} / {c.key}
+              </option>
+            ))}
+          </select>
+          <div className="flex gap-2">
+            <Button size="sm" aria-label="Sütunu sola taşı" disabled={!i} onClick={() => move(-1)}>
+              <ArrowUp size={14} />
+            </Button>
+            <Button
+              size="sm"
+              aria-label="Sütunu sağa taşı"
+              disabled={i === cols.length - 1}
+              onClick={() => move(1)}
+            >
+              <ArrowDown size={14} />
+            </Button>
+            <Button
+              size="sm"
+              aria-label="Sütunu sil"
+              disabled={cols.length === 1}
+              onClick={() => save(cols.filter((_, j) => j !== i))}
+            >
+              <Trash2 size={14} />
+            </Button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className={label}>
+              Başlık
+              <input
+                className={inputClass()}
+                value={col.label}
+                maxLength={80}
+                onChange={(e) => change({ label: e.target.value })}
+              />
+            </label>
+            <label className={label}>
+              Sütun anahtarı
+              <input
+                className={inputClass()}
+                maxLength={40}
+                value={col.key}
+                onChange={(e) => change({ key: e.target.value })}
+              />
+            </label>
+          </div>
+          <label className={label}>
+            Sütun türü
+            <select
+              className={inputClass()}
+              value={col.type}
+              onChange={(e) => {
+                const type = e.target.value as GridColumn['type']
+                change({
+                  type,
+                  formula: undefined,
+                  choices: undefined,
+                  bind: undefined,
+                  review: false,
+                  sum: type === 'formula',
+                  required: type === 'lookup' || type === 'formula' ? true : col.required,
+                })
+              }}
+            >
+              {columnTypes.map((type) => (
+                <option
+                  key={type}
+                  value={type}
+                  disabled={type === 'lookup' && cols.some((c, j) => c.type === 'lookup' && j !== i)}
+                >
+                  {labels[type]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {col.type === 'lookup' && (
+            <label className={label}>
+              Tablo veri kaynağı
+              <select
+                className={inputClass()}
+                value={field.lookupId ?? ''}
+                onChange={(e) => patch({ lookupId: e.target.value || undefined })}
+              >
+                <option value="">Liste seçin</option>
+                {sources.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {col.type === 'select' && (
+            <label className={label}>
+              Seçenekler (virgülle ayırın)
+              <input
+                className={inputClass()}
+                value={col.choices?.join(',') ?? ''}
+                onChange={(e) => change({ choices: e.target.value.split(',').map((v) => v.trim()) })}
+              />
+            </label>
+          )}
+          {col.type === 'formula' && (
+            <label className={label}>
+              Satır formülü
+              <input
+                className={inputClass()}
+                maxLength={160}
+                value={col.formula ?? ''}
+                onChange={(e) => change({ formula: e.target.value })}
+              />
+              Önceki sayısal sütunlar —{' '}
+              {cols
+                .slice(0, i)
+                .filter(numeric)
+                .map((c) => c.key)
+                .join(', ') || 'Yok'}
+            </label>
+          )}
+          {['text', 'number'].includes(col.type) && (source || col.bind) && (
+            <label className={label}>
+              SQL’den getir
+              <select
+                className={inputClass()}
+                value={col.bind ?? ''}
+                onChange={(e) => change({ bind: e.target.value || undefined, review: false })}
+              >
+                <option value="">Elle giriş</option>
+                <option value="$label">Görünen metin</option>
+                <option value="$value">Kayıt kodu</option>
+                {source?.extra?.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {numeric(col) && (
+            <label>
+              <input
+                type="checkbox"
+                checked={!!col.sum}
+                onChange={(e) => change({ sum: e.target.checked })}
+              />{' '}
+              Alt toplam göster
+            </label>
+          )}
+          {col.type !== 'formula' && (
+            <label>
+              <input
+                type="checkbox"
+                checked={!!col.required}
+                onChange={(e) => change({ required: e.target.checked })}
+              />{' '}
+              Hücre zorunlu
+            </label>
+          )}
+          {!locked(col) && col.type !== 'lookup' && (
+            <label>
+              <input
+                type="checkbox"
+                checked={!!col.review}
+                onChange={(e) => change({ review: e.target.checked })}
+              />{' '}
+              Onayda düzenlenebilir
+            </label>
+          )}
+          <p className="text-xs text-(--fg-2)">
+            Onay düğümünde tabloya da düzenleme izni verin. Hesap ve SQL sütunları salt okunur.
+          </p>
+        </>
+      )}
+    </section>
+  )
+}

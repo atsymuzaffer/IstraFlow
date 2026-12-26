@@ -10,6 +10,7 @@ import { ExecutionTimeline } from '../requests/ExecutionTimeline'
 import { FieldControl } from '../requests/NewRequestPanel'
 import { useDomainState } from '../../state/useDomainState'
 import { team } from '../../domain/client'
+import {DataGrid} from '../requests/DataGrid'
 import { formatFormFieldValue } from '../../lib/formFields'
 import { requestTitle } from '../../lib/requests'
 import { roleLabel } from '../../lib/trLabels'
@@ -112,16 +113,18 @@ export function ApprovalDetail({
             <div
               key={field.key}
               className={`bg-(--surface) px-4 py-3 ${
-                field.type === 'textarea' ? 'col-span-2 max-[720px]:col-span-1' : ''
+                field.type === 'textarea' || field.type==='grid' ? 'min-w-0 col-span-2 max-[720px]:col-span-1' : ''
               }`}
             >
-              {!item.node.config.editable?.includes(field.key) && <div className="mb-0.5 text-xs text-(--fg-2)">{field.label}</div>}
+              {(field.type==='grid' || !item.node.config.editable?.includes(field.key)) && <div className="mb-0.5 text-xs text-(--fg-2)">{field.label}</div>}
               <div
                 className={`text-[13px] text-(--fg-1) ${
                   field.type === 'number' ? 'font-medium tabular-nums' : ''
                 }`}
               >
-                {item.node.config.editable?.includes(field.key) && !field.computed && field.type!=='lookup' ?
+                {field.type==='grid' ? <DataGrid label={field.label} columns={field.grid??[]} text={String(current[field.key]??'')} review
+                  onChange={item.node.config.editable?.includes(field.key)?v=>setEdits({...edits,[field.key]:v}):undefined}/> :
+                  item.node.config.editable?.includes(field.key) && !field.computed && field.type!=='lookup' ?
                   <FieldControl fields={fields} field={{...field, required:isRequired(field,fields,current)}} value={edits[field.key]??String(item.request.formData[field.key]??'')} onChange={v=>setEdits({...edits,[field.key]:v})}/>
                   : formatFormFieldValue(field, field.computed ? computedFormFieldValue(field,current) ?? undefined : current[field.key],item.request.lookupLabels?.[field.key])}
               </div>

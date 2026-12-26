@@ -348,7 +348,7 @@ export function linkLookups(db: DatabaseSync, workflow: Workflow) {
   const editable = new Set(
     workflow.nodes.flatMap((n) => (n.type === 'approval' ? (n.config.editable ?? []) : [])),
   )
-  if (fields.filter((f) => f.type === 'lookup').length > 8)
+  if (fields.filter((f) => !!f.lookupId).length > 8)
     throw new Problem(422, 'En fazla sekiz SQL alanı kullanın.')
   for (const [index, field] of fields.entries()) {
     if (field.fill) {
@@ -362,8 +362,11 @@ export function linkLookups(db: DatabaseSync, workflow: Workflow) {
         throw new Problem(422, field.label + ' için SQL eşlemesini ve düzenleme izinlerini kontrol edin.')
       }
     }
-    if (field.type !== 'lookup') continue
+    if (field.type !== 'lookup' && !(field.type==='grid' && field.lookupId)) continue
     const lookup = definitionById(db, field.lookupId ?? '')
+    if(field.grid?.some(c=>c.bind && !['$value','$label',...lookup.extra??[]].includes(c.bind))){
+      throw new Problem(422,field.label+' için geçersiz SQL sütunu.')
+    }
     const parents = lookup.filters.filter((f) => f.operator === 'selection').map((f) => f.value)
     for (const key of parents) {
       if (
@@ -391,7 +394,7 @@ export async function formOptions(
   for (const field of fields) {
     const value = typeof input[field.key] === 'string' ? String(input[field.key]).trim() : ''
     if (field.type === 'select' && field.choices?.includes(value)) selected[field.key] = value
-    if (field.type !== 'lookup' || !field.lookupId) continue
+    if (!field.lookupId || !['grid','lookup'].includes(field.type)) continue
     if (!options.has(field.lookupId)) {
       const def = definitionById(db, field.lookupId)
       const used = new Set(
@@ -402,6 +405,7 @@ export async function formOptions(
             : [],
         ),
       )
+      for(const f of fields) if(f.lookupId===field.lookupId) for(const c of f.grid??[]) if(c.bind) used.add(c.bind)
       def.extra = def.extra?.filter((c) => used.has(c))
       const missing = def.filters.some((f) => f.operator === 'selection' && !selected[f.value])
       options.set(field.lookupId, missing ? [] : await queryLookup(def, actor, selected))

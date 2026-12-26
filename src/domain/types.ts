@@ -35,9 +35,10 @@ export type FormFieldType = typeof import('./fields.ts').FIELD_TYPES[number]
  */
 export type ComputedFieldRule =
   | { op: 'multiply'; operands: [string, string] }
-  | { op: 'sumLines'; operands: [string] }
+  | { op: 'sumLines'; operands: [string]; column?:string }
 
 export interface FormField {
+  grid?: import('./grid.ts').GridColumn[]
   tab?: string
   fill?: { from: string; column: string }
   section?: string

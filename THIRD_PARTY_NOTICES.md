@@ -8,6 +8,8 @@ This file summarizes third-party license metadata relevant to IstraFlow v1.0.0. 
 | --- | ---: | --- |
 | `@fontsource/geist-sans` | 5.3.1 | OFL-1.1 |
 | `@xyflow/react` | 13.1.0 | MIT |
+| `decimal.js` | 10.6.0 | MIT |
+| `fflate` | 0.8.4 | MIT |
 | `lucide-react` | 1.91.0 | ISC |
 | `motion` | 15.0.2 | MIT |
 | `react` | 19.3.1 | MIT |

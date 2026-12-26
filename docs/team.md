@@ -362,3 +362,36 @@ reads the source again, verifies the selection and rebuilds the derived
 fields. A conflicting supplied value blocks submission. Use **SQL verilerini
 yenile** to review changes. Approval steps cannot override the projected
 fields. In a local path preview enter sample values in place of live SQL.
+
+## Configurable tables
+
+Create a draft from **Sipariş formu** or add **Veri tablosu** in the form
+studio. The existing fixed **Detay tablosu** remains available. Add, reorder
+and label up to 20 columns. Keys are unique identifiers. Cells support text,
+numbers, dates, checkboxes, choices, one SQL list per table, formulas and
+an expandable detail table with the original line item format.
+Select an SQL list and bind text or numeric columns using **SQL’den getir**.
+Selecting a product fills the mapped cells in that row. **SQL listesini
+getir** replaces the rows with all available options up to the table limit.
+Only mapped additional columns are returned to form users.
+
+Formulas support parentheses, literals and +, -, * and / over earlier
+numeric columns. Example: units * price - discount. An empty optional
+operand means zero. Decimal calculations round each formula result to two
+places. Define a number field with **Tablo toplamı** to make a column sum
+available for thresholds, routing and writing. Totals cover all rows
+regardless of the current search, sort order or grouping. Row numbers refer
+to stored order. Group totals cover the visible group.
+
+Grant edits both on individual columns and on the approval node's grid field.
+Reviewers cannot add or remove rows, change SQL cells or bypass formulas.
+The server rechecks the submitted SQL rows, role permissions, locked cells,
+formula outputs and aggregate totals independently of the browser.
+
+A table holds up to 100 rows and 48,000 serialized characters. The JSON
+request limit is 256 KiB. Excel download uses .xlsx with stable field keys
+as headers. For imports edit the downloaded single-sheet template in place
+and use plain values, ISO dates and SQL option codes. The importer rejects
+spreadsheet formulas, files above 1 MiB and sheet data above 2 MiB. It
+recomputes mapped columns and formulas before replacing any rows.
+Nested detail values use JSON. Downloads contain the entire table.

@@ -1,3 +1,4 @@
+import { orderColumns } from '../src/domain/grid.ts'
 import { randomUUID } from 'node:crypto'
 import { validateWorkflow } from '../src/domain/engine.ts'
 import type { AppState, Workflow } from '../src/domain/types.ts'
@@ -53,7 +54,7 @@ export function manageWorkflow(state: AppState, workflow: Workflow,
 export function createProcess(state: AppState, input: {
   name: string
   description?: string
-  template: 'general' | 'leave' | 'support' | 'expense' | 'blank'
+  template: 'general' | 'leave' | 'support' | 'expense' | 'order' | 'blank'
 }) {
   const { name, description, template } = input
   if (state.workflows.some(w => w.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'))) {
@@ -70,6 +71,10 @@ export function createProcess(state: AppState, input: {
   if (template === 'support') fields.push(
     { key: 'priority', label: 'Öncelik', type: 'select', choices: ['Normal', 'Yüksek', 'Acil'], required: true },
     { key: 'email', label: 'İletişim adresi', type: 'email', required: true },
+  )
+  if (template === 'order') fields.push(
+    {key:'items',label:'Sipariş kalemleri',type:'grid',required:true,grid:orderColumns()},
+    {key:'total',label:'Genel toplam',type:'number',money:true,required:true,computed:{op:'sumLines',operands:['items'],column:'amount'}},
   )
   if (template === 'expense') fields.push(
     { key: 'items', label: 'Harcama kalemleri', type: 'lines', required: true },

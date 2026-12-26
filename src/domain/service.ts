@@ -1,3 +1,4 @@
+import { gridIssue, numeric } from './grid.ts'
 import { FIELD_TYPES } from './fields.ts'
 import { CONDITION_BRANCH_KEYS } from './branches.ts'
 import { seedAppState } from './seed.ts'
@@ -279,6 +280,7 @@ function isFormField(value: unknown): boolean {
     typeof value.label === 'string' &&
     typeof value.type === 'string' &&
     FORM_FIELD_TYPES.has(value.type) &&
+    (value.type !== 'grid' || (Array.isArray(value.grid) && value.grid.every(isRecord))) &&
     (value.type !== 'lookup' || typeof value.lookupId === 'string') &&
     ((value.type !== 'select' && value.type !== 'multi') || (Array.isArray(value.choices) && value.choices.every(item => typeof item === 'string'))) &&
     typeof value.required === 'boolean' &&
@@ -622,6 +624,12 @@ function analyzeFormFields(input: FormConfigurationInput): {
       }
       normalized.choices = choices
     }
+    if (field.type === 'grid') {
+      const problem=gridIssue(field.grid,field.lookupId)
+      if(problem)issues.push({target:'form-field-type',index,message:problem})
+      normalized.grid=structuredClone(field.grid)
+      normalized.lookupId=field.lookupId
+    }
     if (field.type === 'lookup') {
       if (!field.lookupId) issues.push({ target: 'form-field-type', index, message: 'Veri kaynağı seçin.' })
       normalized.lookupId = field.lookupId
@@ -634,7 +642,7 @@ function analyzeFormFields(input: FormConfigurationInput): {
           message: `Hesaplanan alan sayı tipinde olmalı: ${key}`,
         })
       } else if (field.computed.op === 'sumLines') {
-        normalized.computed = { op: 'sumLines', operands: [field.computed.operands[0]] }
+        normalized.computed = structuredClone(field.computed)
         normalized.money = true
       } else if (
         field.computed.op !== 'multiply' ||
@@ -663,7 +671,9 @@ function analyzeFormFields(input: FormConfigurationInput): {
     if (!field.computed) continue
     if (field.computed.op === 'sumLines') {
       const source = fieldsByKey.get(field.computed.operands[0])
-      if (source?.type !== 'lines' || source.visibleIf) {
+      const column=field.computed.column
+      const valid=column ? source?.type==='grid' && source.grid?.some(c=>c.key===column && numeric(c)) : source?.type==='lines'
+      if (!valid || source?.visibleIf) {
         issues.push({ target:'computed-rule', index, message:'Toplam için her zaman görünen bir detay tablosu seçin.' })
       }
       continue

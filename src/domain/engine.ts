@@ -1,3 +1,4 @@
+import { checkGrid, checkReview, gridIssue, numeric, rowsOf, sumColumn } from './grid.ts'
 import { fieldVisible, inputIssue, lineTotal } from './fields.ts'
 import type {
   AppState,
@@ -182,6 +183,10 @@ export function validateWorkflow(
         node.config.fields.map((field) => [field.key, field] as const),
       )
       for (const field of node.config.fields) {
+        if(field.type==='grid'){
+          const problem=gridIssue(field.grid,field.lookupId)
+          if(problem)error(problem,node.id)
+        }
         if (field.requiredAbove) {
           const { key, threshold } = field.requiredAbove
           const source = fieldsByKey.get(key)
@@ -195,7 +200,9 @@ export function validateWorkflow(
           error(`Hesaplanan alan sayı tipinde olmalı: ${field.key}`, node.id)
         } else if (field.computed.op === 'sumLines') {
           const source = fieldsByKey.get(field.computed.operands[0])
-          if (source?.type !== 'lines' || source.visibleIf || field.computed.operands.length !== 1) {
+          const column=field.computed.column
+          const valid=column ? source?.type==='grid' && source.grid?.some(c=>c.key===column && numeric(c)) : source?.type==='lines'
+          if (!valid || source?.visibleIf || field.computed.operands.length !== 1) {
             error(field.label + ' için detay tablosunu kontrol edin.', node.id)
           }
         } else if (
@@ -497,7 +504,11 @@ export function computedFormFieldValue(
   values: FormValues,
 ): number | null {
   if (field.computed?.op === 'sumLines') {
-    return lineTotal(String(values[field.computed.operands[0]] ?? ''))
+    const raw=String(values[field.computed.operands[0]] ?? '')
+    if(field.computed.column){
+      try { return sumColumn(rowsOf(raw),field.computed.column) } catch { return null }
+    }
+    return lineTotal(raw)
   }
   if (!field.computed || field.computed.op !== 'multiply') return null
   const operands = field.computed.operands.map((key) =>
@@ -607,9 +618,10 @@ export function normalizeFormData(
       continue
     }
     const text = String(raw).trim()
+    if(field.type!=='grid' && text.length>4096)problems.push(field.label+' çok uzun.')
     const issue = inputIssue(field, text)
     if (issue) problems.push(issue)
-    normalized[field.key] = text
+    normalized[field.key] = field.type==='grid' && !issue ? checkGrid(field.grid??[],text) : text
   }
 
   // Pass 2: computed fields — derived from normalized operands. The supplied
@@ -1033,6 +1045,7 @@ export function approveExecution(
       if (!field || field.computed || field.fill || field.type === 'lookup' || !node.config.editable?.includes(key)) {
         throw new Error('Bu alanı değiştirme yetkiniz yok.')
       }
+      if(field.type==='grid')checkReview(field.grid??[],String(values[key]??''),String(input.edits![key]))
       values[key] = input.edits![key]
     }
     for (const field of fields) if (field.computed) delete values[field.key]

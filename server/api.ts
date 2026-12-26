@@ -33,7 +33,7 @@ export function createApp(db: DatabaseSync) {
     currentUser(db, token(req))
     next()
   }, express.json({ limit: '1400kb', inflate: false }))
-  app.use('/api', express.json({ limit: '64kb', inflate: false }))
+  app.use('/api', express.json({ limit: '256kb', inflate: false }))
 
   const secure = process.env.ISTRA_SECURE === '1'
   const cookie = secure ? '__Host-istra' : 'istra'

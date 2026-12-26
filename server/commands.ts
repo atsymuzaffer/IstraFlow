@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { checkGrid, columnTypes, gridLimit } from '../src/domain/grid.ts'
 import { linkLookups } from './lookup.ts'
 import { plan } from './mutation.ts'
 import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
@@ -20,6 +21,10 @@ const label = z.string().max(200)
 const key = id.refine(value => !(value.trim() in Object.prototype) && value.trim() !== 'prototype')
 const field = z.object({
   key:key.refine(k=>!['_requestId','_ownerId'].includes(k.trim())), label, required: z.boolean(), type: z.enum(FIELD_TYPES),
+  grid: z.array(z.object({
+    key, label:label.trim().min(1), type:z.enum(columnTypes), required:z.boolean().optional(), review:z.boolean().optional(),
+    sum:z.boolean().optional(), choices:z.array(label).max(100).optional(), formula:z.string().max(160).optional(), bind:id.optional(),
+  })).min(1).max(20).optional(),
   tab: z.string().trim().max(60).optional(), fill:z.object({ from:key, column:id }).optional(),
   section:label.optional(), half:z.boolean().optional(), money:z.boolean().optional(),
   requiredAbove: z.object({ key, threshold: z.number().nonnegative() }).optional(),
@@ -27,27 +32,28 @@ const field = z.object({
   choices: z.array(z.string().max(160)).max(100).optional(), lookupId: id.optional(),
   computed: z.discriminatedUnion('op', [
     z.object({ op: z.literal('multiply'), operands: z.tuple([key, key]) }),
-    z.object({ op: z.literal('sumLines'), operands: z.tuple([key]) }),
+    z.object({ op: z.literal('sumLines'), operands: z.tuple([key]), column:key.optional() }),
   ]).optional(),
 })
 const scalar = z.union([z.string().max(4096), z.number()])
+const formValue = z.union([z.string().max(gridLimit),z.number()])
 const predicate = z.object({ field: key, operator: z.enum(['eq','neq','gt','gte','lt','lte','contains']), value: scalar })
 const graph = { workflowId: id }
 const node = { ...graph, nodeId: id }
 const config = { ...node, label }
-const decision = { edits: z.record(key, scalar).optional(), executionId: id, comment: z.string().max(2000).optional() }
+const decision = { edits: z.record(key, formValue).optional(), executionId: id, comment: z.string().max(2000).optional() }
 const command = z.discriminatedUnion('action', [
   z.object({ action:z.literal('audience'),...graph,roles:z.array(id).max(32),
     branch:z.string().trim().max(80),department:z.string().trim().max(80) }),
   z.object({ action: z.literal('createProcess'), name: z.string().trim().min(1).max(80),
-    template: z.enum(['general', 'leave', 'support', 'expense', 'blank']), description: z.string().trim().max(300).optional() }),
+    template: z.enum(['general', 'leave', 'support', 'expense', 'order', 'blank']), description: z.string().trim().max(300).optional() }),
   z.object({ action: z.enum(['copy','version','publish','archive']), ...graph, name: z.string().trim().min(1).max(80).optional() }),
   z.object({ action: z.literal('delegate'), requestId: id, login: z.string().trim().toLowerCase().max(96) }),
   z.object({ action: z.literal('attach'), requestId: id, name: z.string().max(140).regex(/^[\p{L}\p{N} _()-]+\.(pdf|png)$/iu), content: z.base64().max(1398104) }),
   z.object({ action: z.literal('claim'), requestId: id }),
   z.object({ action: z.literal('cancel'), requestId: id }),
   z.object({ action: z.literal('comment'), requestId: id, comment: z.string().trim().min(1).max(2000) }),
-  z.object({ action: z.literal('submitRequest'), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, scalar) }),
+  z.object({ action: z.literal('submitRequest'), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, formValue) }),
   z.object({ action: z.enum(['approve', 'reject','returnForCorrection']), ...decision }),
   z.object({ action: z.literal('addWorkflowNode'), ...graph, position,
     type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql']) }),
@@ -118,6 +124,9 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     const fields = formFieldsOf(workflow)
     const derived = fillForms(fields, input.formData, Object.fromEntries(options))
     for (const field of fields) {
+      if (field.type==='grid' && fieldVisible(field,input.formData) && input.formData[field.key]) {
+        input.formData[field.key]=checkGrid(field.grid??[],String(input.formData[field.key]), options.get(field.lookupId??'')??[])
+      }
       if (!field.fill) continue
       const supplied = input.formData[field.key]
       if (supplied !== undefined && String(supplied).trim() !== String(derived[field.key] ?? '')) {

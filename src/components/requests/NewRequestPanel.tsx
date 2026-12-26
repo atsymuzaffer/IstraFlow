@@ -1,3 +1,5 @@
+import {DataGrid} from './DataGrid'
+import {recalculate,rowsOf,gridText} from '../../domain/grid'
 import { LineEditor } from './LineEditor'
 import { FormTabs } from './FormTabs'
 import { fillForms } from '../../domain/lookup'
@@ -85,6 +87,8 @@ export function FieldControl({
           value={computedValue != null ? formatTryDetail(computedValue) : ''}
           className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
         />
+      ) : field.type==='grid' ? (
+        <DataGrid columns={field.grid??[]} options={options} label={field.label} text={value} onChange={onChange}/>
       ) : field.type==='lines' ? (
         <LineEditor value={value} onChange={onChange}/>
       ) : field.type==='multi' ? (
@@ -208,7 +212,7 @@ export function NewRequestPanel({
   }>()
   const [attempt,retry] = useState(0)
   const [draftMsg,notify] = useState('')
-  const lookup = fields.some(f=>f.type==='lookup')
+  const lookup = fields.some(f=>!!f.lookupId)
   const filters = JSON.stringify(Object.fromEntries(
     fields.flatMap(field => (field.parents ?? []).map(key => [key, inputs[key] ?? ''])),
   ))
@@ -216,6 +220,13 @@ export function NewRequestPanel({
   const current = selection?.key === queryKey ? selection : undefined
   const options = current?.data ?? {}
   const values = {...inputs,...fillForms(fields,inputs,options)}
+  for(const field of fields){
+    if (!field.grid || !field.lookupId || !options[field.lookupId] || !inputs[field.key]) continue
+    try {
+      const rows=rowsOf(inputs[field.key]).map(row=>recalculate(field.grid!,row,options[field.lookupId!]))
+      values[field.key]=gridText(rows)
+    } catch { /* The control and submission validator report invalid draft content. */ }
+  }
   const pages = formPages(fields,values,tab)
   const lookupError = current?.error
   const waiting = lookup && !current?.data

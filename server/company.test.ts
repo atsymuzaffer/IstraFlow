@@ -480,3 +480,35 @@ test('mapped columns are scoped to the form and verified from the selected SQL r
   const saved=await (await submit({})).json() as {result:Request}
   assert.deepEqual(saved.result.formData,{stock:'STK003',product:'Ağ kablosu',price:42.5,unit:'Metre'})
 })
+
+test('grid orders verify selected products, calculate totals and limit edits to permitted cells',async t=>{
+  const {db,call,command}=await fixture(t)
+  const source={name:'Catalog',connection:'IstraFlow',table:'Stoklar',labelColumn:'Ad',
+    valueColumn:'Kod',extra:['Fiyat','Grup'],limit:10,filters:[],descending:false}
+  const lookupId=(await (await call('Admin','studio/sources',source)).json() as {id:string}).id
+  const draft=await command('Admin',{action:'createProcess',template:'order',name:'Order'})
+  const wf=(await draft.json() as {result:Workflow}).result
+  const workflowId=wf.id
+  const fields=wf.nodes.find(n=>n.type==='form')!.config.fields
+  const items=fields[1]
+  items.lookupId=lookupId
+  items.grid![0].type='lookup'
+  items.grid![2].bind='Fiyat'
+  const configure=(config:object)=>command('Admin',{action:'configureWorkflowNode',config:{workflowId,label:'Stage',...config}})
+  assert.equal((await configure({nodeId:'form',type:'form',fields})).status,200)
+  assert.equal((await configure({nodeId:'approval',type:'approval',role:'Manager',editable:['items']})).status,200)
+  assert.equal((await command('Admin',{action:'publish',workflowId})).status,200)
+  const row={product:'STK003',units:'2'}
+  const submit=(extra:object)=>command('Requester',{action:'submitRequest',workflowId,formData:{subject:'Order',items:JSON.stringify([{...row,...extra}])}})
+  for(const change of [{product:'not available'},{price:'1'},{amount:'1'},{bogus:'hidden'}])assert.equal((await submit(change)).status,422)
+  assert.equal((await submit({})).status,200)
+  const {state}=readWorkspace(db)
+  const values=state.requests[0].formData
+  assert.equal(values.total,85)
+  const change=(extra:object)=>command('Manager',{action:'approve',executionId:state.executions[0].id,
+    edits:{items:JSON.stringify([{...row,price:'42.5',...extra}])}})
+  assert.equal((await change({price:'0'})).status,422)
+  assert.equal((await change({product:'STK002'})).status,422)
+  assert.equal((await change({units:'4'})).status,200)
+  assert.equal(readWorkspace(db).state.requests[0].formData.total,170)
+})

@@ -33,16 +33,15 @@ export type FormFieldType = typeof import('./fields.ts').FIELD_TYPES[number]
  * from other fields and never trusts a manually supplied one. `multiply`
  * uses exact decimal arithmetic (kuruş precision, no float drift).
  */
-export interface ComputedFieldRule {
-  op: 'multiply'
-  /** Keys of the two number fields multiplied into this field's value. */
-  operands: [string, string]
-}
+export type ComputedFieldRule =
+  | { op: 'multiply'; operands: [string, string] }
+  | { op: 'sumLines'; operands: [string] }
 
 export interface FormField {
   section?: string
   half?: boolean
   money?: boolean
+  requiredAbove?: { key: string; threshold: number }
   visibleIf?: {key:string;value:string}
   choices?: string[]
   lookupId?: string

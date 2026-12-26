@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { FormStudio } from './FormStudio'
 import { SqlEditor } from './SqlEditor'
+import { renameDependencies } from '../../domain/fields'
 import { formFieldsOf } from '../../domain/engine'
 import { team, api, actions, workflowService } from '../../domain/client'
 import type {
@@ -107,7 +108,7 @@ function newDraftId(): string {
 }
 
 function copyComputedRule(rule: ComputedRule | undefined): ComputedRule | undefined {
-  return rule ? { op: rule.op, operands: [...rule.operands] } : undefined
+  return rule && structuredClone(rule)
 }
 
 function conditionBranchDrafts(workflow: Workflow, nodeId: string): ConditionBranchDraft[] {
@@ -176,7 +177,7 @@ function configurationFromDraft(
           label: field.label,
           type: field.type,
           required: field.required,
-          section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf,
+          requiredAbove:field.requiredAbove, section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf,
           lookupId: field.lookupId,
           choices: field.choices,
           computed: copyComputedRule(field.computed),
@@ -260,6 +261,7 @@ function computedHint(field: DraftFormField, fields: DraftFormField[]): string {
     const source = fields.find((candidate) => candidate.key === key)
     return source?.label.trim() || source?.key || key
   })
+  if (field.computed.op === 'sumLines') return 'Tablo toplamı — ' + sources[0]
   return `Hesaplama: ${sources.join(' × ')}`
 }
 
@@ -447,21 +449,7 @@ export function NodeConfigPanel({
         fields: current.fields.map((field) => {
           const renamed =
             field.draftId === draftId ? { ...field, key } : field
-          if (!renamed.computed) return renamed
-          return {
-            ...renamed,
-            computed: {
-              ...renamed.computed,
-              operands: [
-                renamed.computed.operands[0] === previousKey
-                  ? key
-                  : renamed.computed.operands[0],
-                renamed.computed.operands[1] === previousKey
-                  ? key
-                  : renamed.computed.operands[1],
-              ],
-            },
-          }
+          return renameDependencies(renamed, previousKey, key)
         }),
       }
     })
@@ -719,7 +707,7 @@ export function NodeConfigPanel({
                               value={field.type}
                               onChange={(value) =>
                                 updateFormField(field.draftId, {
-                                  type: value as FormFieldType, lookupId:undefined, choices:undefined,
+                                  type: value as FormFieldType, lookupId:undefined, choices:undefined, computed:undefined,
                                 })
                               }
                               invalid={Boolean(typeIssue)}
@@ -742,7 +730,7 @@ export function NodeConfigPanel({
                               checked={field.required}
                               onChange={(event) =>
                                 updateFormField(field.draftId, {
-                                  required: event.target.checked,
+                                  required: event.target.checked, requiredAbove: undefined,
                                 })
                               }
                               className="size-3.5 accent-(--accent)"

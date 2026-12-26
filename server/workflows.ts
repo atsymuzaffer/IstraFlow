@@ -53,7 +53,7 @@ export function manageWorkflow(state: AppState, workflow: Workflow,
 export function createProcess(state: AppState, input: {
   name: string
   description?: string
-  template: 'general' | 'leave' | 'support' | 'blank'
+  template: 'general' | 'leave' | 'support' | 'expense' | 'blank'
 }) {
   const { name, description, template } = input
   if (state.workflows.some(w => w.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'))) {
@@ -71,7 +71,14 @@ export function createProcess(state: AppState, input: {
     { key: 'priority', label: 'Öncelik', type: 'select', choices: ['Normal', 'Yüksek', 'Acil'], required: true },
     { key: 'email', label: 'İletişim adresi', type: 'email', required: true },
   )
-  fields.push({ key: 'description', label: 'Açıklama', type: 'textarea', required: false })
+  if (template === 'expense') fields.push(
+    { key: 'items', label: 'Harcama kalemleri', type: 'lines', required: true },
+    { key: 'total', label: 'Genel toplam', type: 'number', required: true, money: true,
+      computed: { op: 'sumLines', operands: ['items'] } },
+    { key: 'reason', label: 'Harcama gerekçesi', type: 'textarea', required: false,
+      requiredAbove: { key: 'total', threshold: 10000 } },
+  )
+  if (template !== 'expense') fields.push({ key: 'description', label: 'Açıklama', type: 'textarea', required: false })
   const draft: Workflow = {
     id, name, description, lifecycle: 'draft', version: 1, familyId: id, createdAt: new Date().toISOString(),
     nodes: template === 'blank' ? [] : [

@@ -265,9 +265,9 @@ function isPosition(value: unknown): boolean {
 function isComputedRule(value: unknown): boolean {
   if (!isRecord(value)) return false
   return (
-    value.op === 'multiply' &&
     Array.isArray(value.operands) &&
-    value.operands.length === 2 &&
+    ((value.op === 'multiply' && value.operands.length === 2) ||
+      (value.op === 'sumLines' && value.operands.length === 1)) &&
     value.operands.every((operand) => typeof operand === 'string')
   )
 }
@@ -590,6 +590,15 @@ function analyzeFormFields(input: FormConfigurationInput): {
     if (field.half) normalized.half=true
     if (field.money && field.type==='number') normalized.money=true
     if (field.section?.trim()) normalized.section=field.section.trim()
+    if (field.requiredAbove && !field.required) {
+      const { key: sourceKey, threshold } = field.requiredAbove
+      const source = input.fields.find(f => f.key.trim() === sourceKey)
+      if (!source || source === field || source.type !== 'number' || source.visibleIf ||
+          field.computed || !Number.isFinite(threshold) || threshold < 0) {
+        issues.push({ target: 'form-field-type', index, message: 'Zorunluluk koşulunu kontrol edin.' })
+      }
+      normalized.requiredAbove = { key: sourceKey, threshold }
+    }
     if (field.visibleIf) {
       const controller=input.fields.find(f=>f.key.trim()===field.visibleIf?.key)
       if (!controller || controller===field || controller.visibleIf || field.computed || field.type==='lookup' ||
@@ -616,6 +625,9 @@ function analyzeFormFields(input: FormConfigurationInput): {
           index,
           message: `Hesaplanan alan sayı tipinde olmalı: ${key}`,
         })
+      } else if (field.computed.op === 'sumLines') {
+        normalized.computed = { op: 'sumLines', operands: [field.computed.operands[0]] }
+        normalized.money = true
       } else if (
         field.computed.op !== 'multiply' ||
         field.computed.operands.length !== 2 ||
@@ -641,6 +653,13 @@ function analyzeFormFields(input: FormConfigurationInput): {
   )
   for (const { field, index } of analyzedFields) {
     if (!field.computed) continue
+    if (field.computed.op === 'sumLines') {
+      const source = fieldsByKey.get(field.computed.operands[0])
+      if (source?.type !== 'lines' || source.visibleIf) {
+        issues.push({ target:'computed-rule', index, message:'Toplam için her zaman görünen bir detay tablosu seçin.' })
+      }
+      continue
+    }
     const sourcesValid = field.computed.operands.every((operand) => {
       const source = fieldsByKey.get(operand)
       return source?.type === 'number' && !source.computed && !source.visibleIf

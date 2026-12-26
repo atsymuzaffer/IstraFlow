@@ -318,3 +318,20 @@ server and back up the database before upgrading. Favorites follow the active
 version of the same workflow family. Saved drafts retain the original version.
 Only currently authorized and active entries appear on the home screen.
 Draft contents load on demand and are excluded from browser storage.
+
+## Expense tables, calculations and conditional requirements
+
+The **Masraf bildirimi** template starts with line items, a derived numeric
+total and a reason above 10,000 TRY. This is a sample threshold. Adjust it to
+the organization's own policy in the studio.
+
+To build the same rule, add **Detay tablosu**, then **Sayı**. Select the table
+under **Tablo toplamı**. The resulting read-only value is available in routing
+rules and parameterized SQL like any other numeric field. The server calculates
+the sum in integer kuruş and rejects conflicting submitted totals.
+
+For an optional field, use **Koşullu zorunluluk**, choose an always-visible
+numeric field and enter the threshold. The field becomes mandatory only
+when visible and strictly above the threshold. Values are recomputed and
+validated after permitted approval edits and on resubmission. Give reviewers
+access to dependent inputs if their edits could make those inputs mandatory.

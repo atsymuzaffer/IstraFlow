@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Play, X } from 'lucide-react'
-import { computedFormFieldValue, formFieldsOf, validateFormValues } from '../../domain/engine'
+import { computedFormFieldValue, formFieldsOf, isRequired, validateFormValues } from '../../domain/engine'
 import { fieldVisible } from '../../domain/fields'
 import { simulatePath, type SimulatedStep } from '../../domain/simulation'
 import type { Workflow, Role } from '../../domain/types'
@@ -113,7 +113,12 @@ export function PathPreview({
             .map((f) => (
               <div key={f.key}>
                 <FieldControl
-                  field={f.type === 'lookup' ? { ...f, type: 'text' } : f}
+                  fields={fields}
+                  field={{
+                    ...f,
+                    type: f.type === 'lookup' ? 'text' : f.type,
+                    required: isRequired(f, fields, values),
+                  }}
                   value={values[f.key] ?? ''}
                   error={errors[f.key]}
                   computedValue={computedFormFieldValue(f, values)}

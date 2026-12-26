@@ -20,9 +20,13 @@ const key = id.refine(value => !(value.trim() in Object.prototype) && value.trim
 const field = z.object({
   key:key.refine(k=>!['_requestId','_ownerId'].includes(k.trim())), label, required: z.boolean(), type: z.enum(FIELD_TYPES),
   section:label.optional(), half:z.boolean().optional(), money:z.boolean().optional(),
+  requiredAbove: z.object({ key, threshold: z.number().nonnegative() }).optional(),
   visibleIf:z.object({key,value:label}).optional(),
   choices: z.array(z.string().max(160)).max(100).optional(), lookupId: id.optional(),
-  computed: z.object({ op: z.literal('multiply'), operands: z.tuple([key, key]) }).optional(),
+  computed: z.discriminatedUnion('op', [
+    z.object({ op: z.literal('multiply'), operands: z.tuple([key, key]) }),
+    z.object({ op: z.literal('sumLines'), operands: z.tuple([key]) }),
+  ]).optional(),
 })
 const scalar = z.union([z.string().max(4096), z.number()])
 const predicate = z.object({ field: key, operator: z.enum(['eq','neq','gt','gte','lt','lte','contains']), value: scalar })
@@ -34,7 +38,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action:z.literal('audience'),...graph,roles:z.array(id).max(32),
     branch:z.string().trim().max(80),department:z.string().trim().max(80) }),
   z.object({ action: z.literal('createProcess'), name: z.string().trim().min(1).max(80),
-    template: z.enum(['general', 'leave', 'support', 'blank']), description: z.string().trim().max(300).optional() }),
+    template: z.enum(['general', 'leave', 'support', 'expense', 'blank']), description: z.string().trim().max(300).optional() }),
   z.object({ action: z.enum(['copy','version','publish','archive']), ...graph, name: z.string().trim().min(1).max(80).optional() }),
   z.object({ action: z.literal('delegate'), requestId: id, login: z.string().trim().toLowerCase().max(96) }),
   z.object({ action: z.literal('attach'), requestId: id, name: z.string().max(140).regex(/^[\p{L}\p{N} _()-]+\.(pdf|png)$/iu), content: z.base64().max(1398104) }),

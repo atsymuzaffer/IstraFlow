@@ -1,7 +1,7 @@
 import { english, t } from '../../lib/i18n'
 import { useState } from 'react'
 import { Check, ClipboardList, X } from 'lucide-react'
-import { formFieldsOf, nodeById } from '../../domain/engine'
+import { computedFormFieldValue, formFieldsOf, isRequired, nodeById } from '../../domain/engine'
 import type { HistoryEvent } from '../../domain/types'
 import type { InboxItem } from '../../lib/inbox'
 import { formatRequestTime } from '../../lib/format'
@@ -45,7 +45,8 @@ export function ApprovalDetail({
   const history=historyEvents.filter(h=>h.executionId===item.execution.id)
   const [comment, setComment] = useState('')
   const [commentError, setCommentError] = useState<string | null>(null)
-  const fields = formFieldsOf(item.execution.workflowSnapshot).filter(f=>fieldVisible(f,{...item.request.formData,...edits}))
+  const current = {...item.request.formData,...edits}
+  const fields = formFieldsOf(item.execution.workflowSnapshot).filter(f=>fieldVisible(f,current))
   const waitingLabel = english ? 'Awaiting approval' : `${item.node.label ?? 'Onay'} bekliyor`
 
   function submitDecision(decision: 'approve' | 'reject' | 'return') {
@@ -121,8 +122,8 @@ export function ApprovalDetail({
                 }`}
               >
                 {item.node.config.editable?.includes(field.key) && !field.computed && field.type!=='lookup' ?
-                  <FieldControl field={field} value={edits[field.key]??String(item.request.formData[field.key]??'')} onChange={v=>setEdits({...edits,[field.key]:v})}/>
-                  : formatFormFieldValue(field, item.request.formData[field.key],item.request.lookupLabels?.[field.key])}
+                  <FieldControl fields={fields} field={{...field, required:isRequired(field,fields,current)}} value={edits[field.key]??String(item.request.formData[field.key]??'')} onChange={v=>setEdits({...edits,[field.key]:v})}/>
+                  : formatFormFieldValue(field, field.computed ? computedFormFieldValue(field,current) ?? undefined : current[field.key],item.request.lookupLabels?.[field.key])}
               </div>
             </div>
           ))}

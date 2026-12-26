@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { AlertTriangle, Check, ClipboardList, Plus } from 'lucide-react'
 import type { FormField, FormValues, Persona, Request, Workflow } from '../../domain/types'
-import { formFieldsOf } from '../../domain/engine'
+import { formFieldsOf, isRequired } from '../../domain/engine'
 import { api, team, actions, workflowService } from '../../domain/client'
 import type { ValidationIssue } from '../../domain/service'
 import { formatTryDetail } from '../../lib/format'
@@ -30,6 +30,7 @@ interface NewRequestPanelProps {
 }
 
 export function FieldControl({
+  fields,
   options,
   field,
   value,
@@ -38,6 +39,7 @@ export function FieldControl({
   onChange,
 }: {
   field: FormField
+  fields?: FormField[]
   options?: LookupOption[]
   value: string
   error?: string
@@ -102,6 +104,11 @@ export function FieldControl({
           step={field.type === 'number' ? 'any' : undefined}
           min={field.type === 'number' ? 0 : undefined}
         />
+      )}
+      {field.requiredAbove && (
+        <p className="mt-1 text-xs text-(--fg-2)">
+          {fields?.find(f => f.key === field.requiredAbove?.key)?.label ?? field.requiredAbove.key} değeri {field.requiredAbove.threshold.toLocaleString('tr')} üzerinde olduğunda zorunlu.
+        </p>
       )}
       {error && !field.computed && (
         <p id={errorId} className="mt-1 text-xs text-(--rejected)">
@@ -448,8 +455,8 @@ export function NewRequestPanel({
           <div key={field.key} className={field.half?'min-w-0':'min-w-0 sm:col-span-2'}>
           {field.section && field.section!==visible[i-1]?.section && <h3 className="mb-3 border-b border-(--border) pb-2 font-semibold">{field.section}</h3>}
           <FieldControl
-            key={field.key} options={field.lookupId ? options[field.lookupId] : undefined}
-            field={field}
+            key={field.key} fields={fields} options={field.lookupId ? options[field.lookupId] : undefined}
+            field={{...field, required:isRequired(field, fields, values)}}
             value={values[field.key] ?? ''}
             error={errors[field.key]}
             computedValue={

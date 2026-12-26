@@ -72,3 +72,32 @@ export function selections(text:string):string[] {
   } catch { /* Empty selection. */ }
   return []
 }
+
+/** Compute the entire table in integer kuruş before converting to currency. */
+export function lineTotal(raw: string): number | null {
+  if (!raw) return 0
+  const rows = readLines(raw)
+  if (!rows.length) return null
+  let total = 0
+  for (const row of rows) {
+    const amount = cents(row)
+    if (amount === null) return null
+    total += amount
+  }
+  return total / 100
+}
+
+/** Keep both form editors consistent when a field key changes. */
+export function renameDependencies<T extends FormField>(field: T, oldKey: string, nextKey: string): T {
+  const name = (value: string) => value === oldKey ? nextKey : value
+  const next = { ...field }
+  if (field.visibleIf) next.visibleIf = { ...field.visibleIf, key: name(field.visibleIf.key) }
+  if (field.requiredAbove) next.requiredAbove = { ...field.requiredAbove, key: name(field.requiredAbove.key) }
+  const rule = field.computed
+  if (rule) {
+    next.computed = rule.op === 'multiply'
+      ? { op: rule.op, operands: [name(rule.operands[0]), name(rule.operands[1])] }
+      : { op: rule.op, operands: [name(rule.operands[0])] }
+  }
+  return next
+}

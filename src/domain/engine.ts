@@ -1,4 +1,4 @@
-import { fieldVisible, inputIssue } from './fields.ts'
+import { fieldVisible, inputIssue, lineTotal } from './fields.ts'
 import type {
   AppState,
   Persona,
@@ -182,9 +182,22 @@ export function validateWorkflow(
         node.config.fields.map((field) => [field.key, field] as const),
       )
       for (const field of node.config.fields) {
+        if (field.requiredAbove) {
+          const { key, threshold } = field.requiredAbove
+          const source = fieldsByKey.get(key)
+          if (field.computed || source?.type !== 'number' || source === field || source.visibleIf ||
+              !Number.isFinite(threshold) || threshold < 0) {
+            error(field.label + ' için zorunluluk koşulunu kontrol edin.', node.id)
+          }
+        }
         if (!field.computed) continue
         if (field.type !== 'number') {
           error(`Hesaplanan alan sayı tipinde olmalı: ${field.key}`, node.id)
+        } else if (field.computed.op === 'sumLines') {
+          const source = fieldsByKey.get(field.computed.operands[0])
+          if (source?.type !== 'lines' || source.visibleIf || field.computed.operands.length !== 1) {
+            error(field.label + ' için detay tablosunu kontrol edin.', node.id)
+          }
         } else if (
           field.computed.op !== 'multiply' ||
           field.computed.operands.length !== 2 ||
@@ -472,7 +485,7 @@ export function nextEntityId(prefix: 'req' | 'exec' | 'node' | 'edge'): string {
 export function computedOperandKeys(fields: FormField[]): Set<string> {
   const keys = new Set<string>()
   for (const field of fields) {
-    if (!field.computed) continue
+    if (field.computed?.op !== 'multiply') continue
     for (const key of field.computed.operands) keys.add(key)
   }
   return keys
@@ -481,14 +494,25 @@ export function computedOperandKeys(fields: FormField[]): Set<string> {
 /** Live value of a computed field from raw form input, or null while operands are invalid. */
 export function computedFormFieldValue(
   field: FormField,
-  values: Record<string, string>,
+  values: FormValues,
 ): number | null {
+  if (field.computed?.op === 'sumLines') {
+    return lineTotal(String(values[field.computed.operands[0]] ?? ''))
+  }
   if (!field.computed || field.computed.op !== 'multiply') return null
   const operands = field.computed.operands.map((key) =>
-    toNumber((values[key] ?? '').trim()),
+    toNumber(String(values[key] ?? '').trim()),
   )
   if (operands.some((value) => value === null || (value as number) <= 0)) return null
   return multiplyExact(operands[0] as number, operands[1] as number)
+}
+
+export function isRequired(field: FormField, fields: FormField[], values: FormValues) {
+  if (field.required || !field.requiredAbove) return field.required
+  const { key, threshold } = field.requiredAbove
+  const source = fields.find(f => f.key === key)
+  const value = source?.computed ? computedFormFieldValue(source, values) : toNumber(values[key])
+  return value !== null && value > threshold
 }
 
 /** User-facing validation for raw form input; submission still revalidates defensively. */
@@ -500,10 +524,11 @@ export function validateFormValues(
   const operandKeys = computedOperandKeys(fields)
   for (const field of fields) {
     if (field.computed || !fieldVisible(field,values)) continue
+    const required = isRequired(field, fields, values)
     const raw = (values[field.key] ?? '').trim()
     if (field.type === 'number') {
       if (raw === '') {
-        if (field.required) errors[field.key] = `${field.label} zorunludur.`
+        if (required) errors[field.key] = `${field.label} zorunludur.`
         continue
       }
       const parsed = toNumber(raw)
@@ -517,7 +542,7 @@ export function validateFormValues(
       }
       continue
     }
-    const issue = inputIssue(field, raw)
+    const issue = inputIssue({ ...field, required }, raw)
     if (issue) errors[field.key] = issue
   }
   return errors
@@ -592,6 +617,19 @@ export function normalizeFormData(
   for (const field of fields) {
     if (!field.computed) continue
     delete normalized[field.key]
+    if (field.computed.op === 'sumLines') {
+      const total = computedFormFieldValue(field, normalized)
+      if (total === null) {
+        if (field.required) problems.push(field.label + ' hesaplanamadı')
+        continue
+      }
+      const supplied = input[field.key]
+      if (supplied !== undefined && supplied !== '' && toNumber(supplied) !== total) {
+        problems.push(field.label + ' hesaplanan değerle uyuşmuyor')
+      }
+      normalized[field.key] = total
+      continue
+    }
     if (field.computed.op !== 'multiply') {
       problems.push(`${field.key} hesaplanamadı`)
       continue
@@ -636,6 +674,13 @@ export function normalizeFormData(
     normalized[field.key] = computed
   }
 
+  // Validate conditional requirements against the authoritative totals.
+  for (const field of fields) {
+    if (field.requiredAbove && !field.required && fieldVisible(field, normalized) &&
+        normalized[field.key] === undefined && isRequired(field, fields, normalized)) {
+      problems.push(field.label + ' zorunludur')
+    }
+  }
   if (problems.length > 0) {
     throw new Error(`Geçersiz talep formu: ${problems.join('; ')}`)
   }

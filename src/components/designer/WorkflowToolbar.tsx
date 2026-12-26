@@ -71,7 +71,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
           {copy === 'createProcess' && <>
             <select aria-label="Süreç şablonu" value={template} className={inputClass()+' max-w-48'} onChange={e=>setTemplate(e.target.value)}>
               <option value="general">Genel başvuru</option><option value="leave">Yıllık izin</option>
-              <option value="support">Teknik destek</option><option value="blank">Boş tuval</option>
+              <option value="expense">Masraf bildirimi</option><option value="support">Teknik destek</option><option value="blank">Boş tuval</option>
             </select>
             <input className={inputClass()+' max-w-48'} aria-label="Süreç açıklaması" placeholder="Süreç açıklaması" value={description} maxLength={300} onChange={e=>describe(e.target.value)}/>
           </>}

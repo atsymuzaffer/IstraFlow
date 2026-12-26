@@ -374,3 +374,26 @@ test('catalog pins follow the family, drafts stay on the original version and ac
   assert.equal((await call('Requester','catalog/'+workflowId,{pinned:false})).status,204)
   assert.deepEqual(await catalog(),{pinned:[],drafts:{}})
 })
+
+test('expense totals and conditional requirements are recomputed on submission and approval', async t => {
+  const { db, command } = await fixture(t)
+  const draft = await command('Admin',{action:'createProcess',template:'expense',name:'Expenses'})
+  const workflowId = (await draft.json() as { result: Workflow }).result.id
+  const configure = await command('Admin',{action:'configureWorkflowNode',config:{
+    workflowId, type:'approval', nodeId:'approval', role:'Manager', label:'Check', editable:['items','reason'],
+  }})
+  assert.equal(configure.status,200)
+  assert.equal((await command('Admin',{action:'publish',workflowId})).status,200)
+  const rows = (price:string) => JSON.stringify([{ name:'Hotel', units:'2', price },{ name:'Fee', units:'1', price:'0.10' }])
+  const submit = (items:string, extra={}) => command('Requester',{action:'submitRequest',workflowId,
+    formData:{subject:'Travel',items,...extra}})
+  assert.equal((await submit(rows('5000'))).status,422)
+  assert.equal((await submit(rows('5000'),{total:1,reason:'A'})).status,422)
+  assert.equal((await submit(rows('4999,95'))).status,200)
+  const {state} = readWorkspace(db)
+  assert.equal(state.requests[0].formData.total,10000)
+  const approve = (edits:object) => command('Manager',{action:'approve',executionId:state.executions[0].id,edits})
+  assert.equal((await approve({items:rows('5000')})).status,422)
+  assert.equal((await approve({items:rows('5000'),reason:'Extra fee'})).status,200)
+  assert.equal(readWorkspace(db).state.requests[0].formData.total,10000.1)
+})

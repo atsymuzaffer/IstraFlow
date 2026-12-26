@@ -36,7 +36,15 @@ try {
     const r = await fetch(endpoint + (command ? 'commands' : 'state'), {
       method: command ? 'POST' : 'GET',
       headers: { cookie: 'istra=' + userId, 'X-Istra': '1', 'Content-Type': 'application/json' },
-      body: command ? JSON.stringify({ userId, revision: 0, command }) : undefined,
+      body: command
+        ? JSON.stringify({
+            userId,
+            revision: 0,
+            command,
+            lastEventId: state.historyEvents.findLast((h) => h.executionId === state.executions.at(-1).id)
+              .id,
+          })
+        : undefined,
     })
     const data = await r.json()
     return {

@@ -1,3 +1,4 @@
+import { lastExecutionEventId } from './engine'
 import { serverMessage } from '../lib/i18n'
 import { createWorkflowService, STORAGE_KEY, type StorageLike } from './service'
 
@@ -38,6 +39,9 @@ if (!team && typeof window !== 'undefined') {
 
 let revision = -1
 let userId = ''
+let watch = ''
+
+export function stateWatch() { return watch }
 
 export async function api(route: string, body?: unknown) {
   const response = await fetch('/api/' + route, body === undefined ? {} : {
@@ -59,7 +63,7 @@ export async function api(route: string, body?: unknown) {
   return data
 }
 
-function adopt(data: { revision: number; state: import('./types').AppState }) {
+function adopt(data: { revision: number; watch?:string; state: import('./types').AppState }) {
   const id = data.state.personas[0].id
   if (userId && userId !== id) {
     location.reload()
@@ -67,6 +71,7 @@ function adopt(data: { revision: number; state: import('./types').AppState }) {
   }
   if (data.revision < revision) return
   revision = data.revision
+  watch = data.watch ?? ''
   userId = id
   workflowService.saveState(data.state)
 }
@@ -79,7 +84,11 @@ export async function refresh() {
 }
 
 export async function sendCommand<T>(command: object): Promise<T> {
-  const data = await api('action' in command && command.action === 'attach' ? 'files' : 'commands', { userId, revision, command })
+  const state=workflowService.getState()
+  const executionId='executionId' in command ? command.executionId :
+    'requestId' in command ? state.executions.find(e=>e.requestId===command.requestId)?.id : undefined
+  const lastEventId=typeof executionId==='string' ? lastExecutionEventId(state,executionId) : undefined
+  const data = await api('action' in command && command.action === 'attach' ? 'files' : 'commands', { userId, revision, lastEventId, command })
   if (!data) throw new Error('Oturum açın.')
   adopt(data)
   return data.result

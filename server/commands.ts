@@ -11,7 +11,7 @@ import { createProcess, findWorkflow, isActive, manageWorkflow } from './workflo
 import { z } from 'zod'
 import type { DatabaseSync } from 'node:sqlite'
 import { createWorkflowService } from '../src/domain/service.ts'
-import { formFieldsOf, listPendingApprovals, restartAfterCorrection } from '../src/domain/engine.ts'
+import { lastExecutionEventId, formFieldsOf, listPendingApprovals, restartAfterCorrection } from '../src/domain/engine.ts'
 import type { AppState, Persona } from '../src/domain/types.ts'
 import { Problem, readWorkspace, transaction, writeWorkspace } from './database.ts'
 
@@ -79,7 +79,20 @@ const command = z.discriminatedUnion('action', [
       branches: z.array(z.object({ edgeId: id, label })).max(10) }),
   ]) }),
 ])
-const envelope = z.object({ revision: z.int().nonnegative(), userId: id, command })
+const envelope = z.object({ revision: z.int().nonnegative(), userId: id, lastEventId: id.optional(), command })
+
+// Only a command on an existing execution may proceed past unrelated
+// workspace writes. This check runs under BEGIN IMMEDIATE and never replaces
+// authorization, assignment checks, or the normal command validation.
+function versionMatches(input:z.infer<typeof envelope>, revision:number, state:AppState) {
+  if(input.revision>revision)return false
+  if(!input.lastEventId)return input.revision===revision
+  const c=input.command
+  const executionId='executionId' in c ? c.executionId :
+    'requestId' in c ? state.executions.find(e=>e.requestId===c.requestId)?.id : undefined
+  if(!executionId)return false
+  return lastExecutionEventId(state,executionId)===input.lastEventId
+}
 
 export function visibleState(state: AppState, actor: Persona): AppState {
   const pending = listPendingApprovals(state, actor.role, actor.id, actor.roles)
@@ -92,10 +105,11 @@ export function visibleState(state: AppState, actor: Persona): AppState {
   }
   const executions = state.executions.filter(e => allowed.has(e.id)).map(e=>({...e,workflowSnapshot:redact(e.workflowSnapshot)}))
   const requests = new Set(executions.map(e => e.requestId))
+  const included = new Set(executions.map(e=>e.workflowId))
   return {
     ...state,
     workflows: permitted(actor, 'design') ? state.workflows.map(redact)
-      : state.workflows.filter(w => (isActive(w) && inAudience(actor,w)) || executions.some(e => e.workflowId === w.id)).map(redact),
+      : state.workflows.filter(w => (isActive(w) && inAudience(actor,w)) || included.has(w.id)).map(redact),
     roles: state.roles.filter(r => r.name !== 'Requester'),
     personas: [actor], executions,
     requests: state.requests.filter(r => requests.has(r.id)),
@@ -247,7 +261,7 @@ export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, option
   requireAccess(input.userId === actor.id)
   return transaction(db, () => {
     const { revision, state } = readWorkspace(db)
-    if (revision !== input.revision) {
+    if (!versionMatches(input,revision,state)) {
       throw new Problem(409, 'Veriler değişti. Güncel durumu kontrol edip tekrar deneyin.')
     }
     let change

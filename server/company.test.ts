@@ -674,3 +674,72 @@ test('timers survive restart, advance once, skip cancelled requests and issue sc
   assert.deepEqual(await get('Manager'),[])
   assert.equal((await get('Requester'))[0].message,'Talebiniz onaylandı')
 })
+
+test('a changed request rejects stale actions even when the workspace revision is current',async t=>{
+  const {db,command,call}=await fixture(t)
+  const workflowId=readWorkspace(db).state.workflows[0].id
+  const submit={action:'submitRequest',workflowId,formData:{product:'Desk',quantity:1,unitPrice:1}}
+  for(let i=0;i<2;i++)assert.equal((await command('Requester',submit)).status,200)
+  const {state,revision}=readWorkspace(db)
+  const [a,b]=state.executions
+  const event=(e:Execution)=>state.historyEvents.findLast(h=>h.executionId===e.id)!.id
+  const decide=(e:Execution,version:number,lastEventId?:string,actor='Manager')=>call(actor,'commands',{
+    userId:actor,revision:version,lastEventId,command:{action:'approve',executionId:e.id},
+  })
+  assert.equal((await command('Requester',{action:'comment',requestId:a.requestId,comment:'Please review'})).status,200)
+  assert.equal((await decide(a,revision,event(a))).status,409)
+  assert.equal((await decide(a,revision+1,event(a))).status,409)
+  assert.equal((await decide(b,revision)).status,409)
+  assert.equal((await decide(b,revision,event(a))).status,409)
+  assert.equal((await decide(b,revision+5,event(b))).status,409)
+  assert.equal((await decide(b,revision,event(b),'Requester')).status,403)
+  assert.equal((await call('Admin','commands',{userId:'Admin',revision,lastEventId:event(b),
+    command:{action:'createProcess',template:'general',name:'Other'}})).status,409)
+  const results=await Promise.all([decide(b,revision,event(b)),decide(b,revision,event(b))])
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409])
+  const after=readWorkspace(db)
+  assert.equal(after.revision,revision+2)
+  assert.equal(after.state.historyEvents.filter(h=>h.type==='approved').length,1)
+  assert.equal(after.state.requests[0].status,'in-progress')
+  assert.equal(after.state.requests[1].status,'approved')
+})
+
+test('conditional polling respects session, profile, assignment expiry and changes on another task',async t=>{
+  const {db,command,call}=await fixture(t)
+  const now=Date.now()
+  t.mock.timers.enable({apis:['Date'],now})
+  db.exec("INSERT INTO users VALUES ('Peer','peer','Peer','Manager','',x'00')")
+  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest('Peer'),'Peer',now+90000)
+  const workflowId=readWorkspace(db).state.workflows[0].id
+  await command('Requester',{action:'submitRequest',workflowId,formData:{product:'A',quantity:1,unitPrice:1}})
+  const requestId=readWorkspace(db).state.requests[0].id
+  await command('Manager',{action:'claim',requestId})
+  const state=readWorkspace(db).state
+  state.executions[0].updatedAt=new Date(now-86400000+5000).toISOString()
+  db.prepare('UPDATE workspace SET state=?').run(JSON.stringify(state))
+  const poll=async (id:string,watch='')=>{
+    const r=await call(id,'state?watch='+encodeURIComponent(watch))
+    assert.equal(r.status,200)
+    return await r.json() as {userId:string;revision:number;watch:string;state?:AppState}
+  }
+  const peer=await poll('Peer')
+  assert.equal(peer.state?.requests.length,0)
+  assert.ok(peer.watch)
+  const stable=await poll('Peer',peer.watch)
+  assert.equal(stable.userId,'Peer')
+  assert.ok(!Object.hasOwn(stable,'state'))
+  assert.equal((await poll('Manager',peer.watch)).state?.requests.length,1)
+  t.mock.timers.tick(5000)
+  const expired=await poll('Peer',peer.watch)
+  assert.equal(expired.revision,peer.revision)
+  assert.equal(expired.state?.requests[0].id,requestId)
+  assert.notEqual(expired.watch,peer.watch)
+  db.prepare("INSERT INTO staff VALUES ('Peer',1,0,?)").run(JSON.stringify({department:'HR'}))
+  const changed=await poll('Peer',expired.watch)
+  assert.equal(changed.state?.personas[0].department,'HR')
+  await command('Requester',{action:'submitRequest',workflowId,formData:{product:'B',quantity:1,unitPrice:1}})
+  const next=await poll('Peer',changed.watch)
+  assert.equal(next.state?.requests.length,2)
+  db.exec("UPDATE staff SET active=0 WHERE user_id='Peer'")
+  assert.equal((await call('Peer','state?watch='+next.watch)).status,401)
+})

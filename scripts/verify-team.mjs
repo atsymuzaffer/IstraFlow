@@ -101,7 +101,10 @@ try {
   await button(manager, 'İşleme al').click()
   await button(manager, 'Onayla').waitFor()
   await capture(manager, 'inbox')
+  // The browser must bind the review to the last visible event.
+  const decision=manager.waitForRequest(req=>req.url().endsWith('/commands') && req.postDataJSON().command.action==='approve')
   await button(manager, 'Onayla').click()
+  assert.ok((await decision).postDataJSON().lastEventId)
   await manager.getByText(/Onay kaydedildi/).waitFor()
   await owner.bringToFront()
   await owner.evaluate(() => window.dispatchEvent(new Event('focus')))

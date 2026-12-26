@@ -1,3 +1,4 @@
+import { workspaceView } from './workspaceView.ts'
 import { notifications } from './notifications.ts'
 import { report, csvReport } from './reports.ts'
 import { z } from 'zod'
@@ -86,8 +87,7 @@ export function createApp(db: DatabaseSync) {
   })
   app.get('/api/state', (req, res) => {
     const actor = currentUser(db, token(req))
-    const { state, revision } = readWorkspace(db)
-    res.json({ revision, state: visibleState(state, actor) })
+    res.json(workspaceView(db,actor,req.query.watch))
   })
   app.get('/api/files/:id', (req, res) => {
     const actor = currentUser(db, token(req))

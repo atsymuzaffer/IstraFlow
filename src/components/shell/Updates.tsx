@@ -1,7 +1,7 @@
 import { t } from '../../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Bell } from 'lucide-react'
-import { api, refresh } from '../../domain/client'
+import { api, refresh, stateWatch } from '../../domain/client'
 import { useDomainState } from '../../state/useDomainState'
 import { changes } from '../../lib/activity'
 import { Button } from '../ui/Button'
@@ -12,14 +12,19 @@ export function Updates() {
   useEffect(() => {
     let active = true
     let checking = false
+    let watch = stateWatch()
+    let message = ''
     async function check() {
       if (document.hidden || checking) return
       checking = true
       try {
-        const data = await api('state')
+        const data = await api(watch ? 'state?watch=' + encodeURIComponent(watch) : 'state')
         if (!active || !data) return
-        if (data.state.personas[0].id !== state.personas[0].id) return location.reload()
-        setNotice({ source: state, message: changes(state, data.state) })
+        if ((data.userId ?? data.state?.personas[0].id) !== state.personas[0].id) return location.reload()
+        if (data.state) message = changes(state, data.state)
+        watch = data.watch ?? ''
+        // Keep an existing banner until the user explicitly refreshes their work.
+        setNotice({ source: state, message })
       } catch {
         if (active) setNotice({ source: state, message: t('Bağlantı kesildi. Tekrar deneyin.') })
       } finally {

@@ -1188,6 +1188,8 @@ export function listPendingApprovals(
   roles = state.personas.find(p => p.id === actorId)?.roles,
 ): PendingApproval[] {
   const pending: PendingApproval[] = []
+  const owned = actorId ? new Set(state.requests.filter(r=>r.ownerId===actorId).map(r=>r.id)) : undefined
+  const now = Date.now()
   for (const execution of state.executions) {
     if (execution.status !== 'running') continue
     const node = nodeById(execution.workflowSnapshot, execution.currentNodeId)
@@ -1195,8 +1197,8 @@ export function listPendingApprovals(
     if (execution.returned || execution.votes?.some(v=>v.actor===actorId)) continue
     const choices=pendingRoles(execution,node).filter(r=>role===undefined || r===role || roles?.includes(r))
     if (!choices.length) continue
-    if (actorId && state.requests.some(r => r.id === execution.requestId && r.ownerId === actorId)) continue
-    if (actorId && execution.delegateId && execution.delegateId !== actorId && !overdue(execution.updatedAt, Date.now(), node.config.deadline)) continue
+    if (owned?.has(execution.requestId)) continue
+    if (actorId && execution.delegateId && execution.delegateId !== actorId && !overdue(execution.updatedAt, now, node.config.deadline)) continue
     for (const selected of (actorId ? choices.slice(0,1) : choices)) pending.push({
       executionId: execution.id,
       requestId: execution.requestId,
@@ -1207,8 +1209,14 @@ export function listPendingApprovals(
       parkedAt: execution.updatedAt,
     })
   }
-  const now = Date.now()
   return pending.sort((a, b) => Number(overdue(b.parkedAt, now,b.deadline)) - Number(overdue(a.parkedAt, now,a.deadline)))
+}
+
+export function lastExecutionEventId(state:AppState,executionId:string){
+  for(let i=state.historyEvents.length-1;i>=0;i--){
+    const event=state.historyEvents[i]
+    if(event.executionId===executionId)return event.id
+  }
 }
 
 /** Name of the persona who submitted a request (its `submitted` event actor). */

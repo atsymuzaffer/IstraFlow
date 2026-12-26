@@ -35,8 +35,8 @@ are defined in server/commands.ts. Identity always comes from the session.
 Reload and review state after 409. Never retry a write blindly.
 
 This is a single-workspace pilot. Each command rewrites a JSON snapshot and adds
-an audit record in one SQLite transaction. Concurrent edits to unrelated items
-can conflict. Stop the server before copying the database for backups. Protect
+an audit record in one SQLite transaction. Workspace-wide edits retain revision checks. Concurrent
+reviews can proceed independently when their own requests are unchanged. Stop the server before copying the database for backups. Protect
 backups like credentials. This is not yet designed for large datasets or
 multi-instance deployment.
 
@@ -491,3 +491,27 @@ review edits before checking required fields, conditions and SQL bindings.
   never references the alias's allowed business tables. A passing check
   verifies driver behavior, not the permissions or schema of production
   targets. Ordinary tests exercise the generated batches with a stub.
+
+### Team concurrency and polling
+
+The team client sends the latest visible event ID with actions on an existing
+request, including review, claim, delegation, comment and attachment. Under the
+SQLite write lock the server accepts an older workspace revision only when
+the same execution's last event still matches. All access, assignment and
+form rules are checked again. A concurrent comment, vote or reassignment on
+that request invalidates the action. A stale action returns HTTP 409, never
+an automatic retry. Legacy clients without a marker retain revision checks.
+
+The state endpoint issues a viewer-specific watch token. Unchanged polls
+send just the token, actor ID and revision. A changed workspace, profile or
+delegation deadline triggers a fresh permission-filtered state. Polling
+does not replace open forms. Only the parsed database snapshot for reads
+is reused. Response bodies and access decisions are never reused across
+accounts.
+
+Run `npm run verify:load` to exercise 50 simultaneous reviewers and 1,000
+requests against a disposable local SQLite file. Each reviewer has 19
+private tasks and 50 shared tasks. The test checks task isolation, payload
+sizes, 100 notification reads and 50 independent simultaneous decisions.
+Read its timing data as a local regression baseline. It does not simulate
+real network latency, password hashing at login, or an external SQL server.

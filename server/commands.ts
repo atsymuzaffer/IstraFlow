@@ -17,7 +17,7 @@ const position = z.object({ x: z.number(), y: z.number() })
 const label = z.string().max(200)
 const key = id.refine(value => !(value.trim() in Object.prototype) && value.trim() !== 'prototype')
 const field = z.object({
-  key, label, required: z.boolean(), type: z.enum(FIELD_TYPES),
+  key:key.refine(k=>!['_requestId','_ownerId'].includes(k.trim())), label, required: z.boolean(), type: z.enum(FIELD_TYPES),
   section:label.optional(), half:z.boolean().optional(), money:z.boolean().optional(),
   visibleIf:z.object({key,value:label}).optional(),
   choices: z.array(z.string().max(160)).max(100).optional(), lookupId: id.optional(),
@@ -159,7 +159,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     const workflow = findWorkflow(state, target)
     if (workflow.nodes.some(n=>n.type==='sql') ||
         (input.action==='addWorkflowNode' && input.type==='sql') ||
-        (input.action==='configureWorkflowNode' && input.config.type==='sql')) requireAccess(permitted(actor,'write'))
+        (input.action==='configureWorkflowNode' && input.config.type==='sql')) requireAccess(permitted(actor,'write') && permitted(actor,'sources'))
     if (input.action === 'configureWorkflowNode' && input.config.type==='sql') plan(input.config, workflow)
     if (input.action === 'publish') {
       for (const n of workflow.nodes) if (n.type==='sql') {

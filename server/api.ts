@@ -1,5 +1,6 @@
 import { report, csvReport } from './reports.ts'
-import { runWrites } from './mutation.ts'
+import { z } from 'zod'
+import { inspectWrite, runWrites } from './mutation.ts'
 import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
 import { activate, auditLog, directory, updateStaff } from './staff.ts'
 import express from 'express'
@@ -109,6 +110,23 @@ export function createApp(db: DatabaseSync) {
     if (typeof connection !== 'string' || typeof table !== 'string') throw new Problem(400, 'Tablo seçin.')
     res.json(await columns(connection, table))
   })
+  function writeDesigner(req:express.Request) {
+    const actor = admin(req)
+    if (!permitted(actor,'write') || !permitted(actor,'design')) throw new Problem(403,'SQL yazma yetkiniz yok.')
+  }
+  app.post('/api/studio/validate-write',async (req,res)=>{
+    writeDesigner(req)
+    const parsed=z.object({
+      workflowId:z.string().min(1).max(128),
+      connection:z.string().min(1).max(128),
+      statement:z.string().min(1).max(4000),
+    }).safeParse(req.body)
+    if (!parsed.success) throw new Problem(400,'Bağlantı ve SQL komutunu kontrol edin.')
+    const graph=findWorkflow(readWorkspace(db).state,parsed.data.workflowId)
+    const result=await inspectWrite(parsed.data,graph)
+    writeDesigner(req)
+    res.json(result)
+  })
   app.post('/api/studio/preview', async (req, res) => {
     const actor = admin(req)
     res.json(await queryLookup(parseLookup(req.body), actor))
@@ -150,6 +168,16 @@ export function createApp(db: DatabaseSync) {
   })
   app.post('/api/commands', async (req, res) => {
     const command = req.body?.command
+    if (command?.action==='publish' && typeof command.workflowId==='string') {
+      const actor=currentUser(db,token(req))
+      if (!permitted(actor,'publish') || !permitted(actor,'design')) throw new Problem(403,'Yayın yetkiniz yok.')
+      const graph=findWorkflow(readWorkspace(db).state,command.workflowId)
+      for (const node of graph.nodes) {
+        if (node.type!=='sql') continue
+        writeDesigner(req)
+        await inspectWrite(node.config,graph)
+      }
+    }
     const values = command?.action === 'submitRequest' && typeof command.workflowId === 'string'
       ? await loadOptions(req, command.workflowId) : undefined
     // Recheck session and workspace revision after all external I/O.

@@ -311,6 +311,7 @@ export function NodeConfigPanel({
 }: NodeConfigPanelProps) {
   const idPrefix = useId()
   const Icon = NODE_TYPE_ICONS[node.type]
+  const [resetId,resetEditor]=useState(0)
   const [studio, expand] = useState(false)
   const [draft, setDraft] = useState<PanelDraft>(() => createDraft(node, workflow))
   const [baseline, setBaseline] = useState<PanelDraft>(() => createDraft(node, workflow))
@@ -516,6 +517,7 @@ export function NodeConfigPanel({
   }
 
   function resetDraft() {
+    resetEditor(id=>id+1)
     setDraft(canonicalBaseline)
     setError(null)
   }
@@ -566,7 +568,7 @@ export function NodeConfigPanel({
       ref={panelRef}
       tabIndex={-1}
       aria-label="Düğüm yapılandırması"
-      className={studio?'workflow-node-inspector absolute inset-0 z-40 flex flex-col bg-(--bg-sidebar)':"workflow-node-inspector panel-enter absolute inset-y-0 right-0 z-40 flex w-[320px] flex-col border-l border-(--border) bg-(--bg-sidebar) shadow-float max-[1279px]:w-[300px]"}
+      className={studio || draft.type==='sql'?'workflow-node-inspector absolute inset-0 z-40 flex flex-col bg-(--bg-sidebar)':"workflow-node-inspector panel-enter absolute inset-y-0 right-0 z-40 flex w-[320px] flex-col border-l border-(--border) bg-(--bg-sidebar) shadow-float max-[1279px]:w-[300px]"}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()
@@ -586,7 +588,7 @@ export function NodeConfigPanel({
         // see key presses that originate here. Keep the canvas Delete/Backspace
         // shortcut alive by routing it to the same service-backed deletion the
         // panel's own delete button uses.
-        if (studio) return
+        if (studio || draft.type==='sql') return
         if (event.key === 'Delete' || event.key === 'Backspace') {
           event.preventDefault()
           event.stopPropagation()
@@ -913,7 +915,7 @@ export function NodeConfigPanel({
               </>
             )}
 
-            {draft.type==='sql' && <SqlEditor draft={draft} update={setDraft} workflow={workflow}/>}
+            {draft.type==='sql' && <SqlEditor key={resetId} draft={draft} update={setDraft} workflow={workflow}/>}
             {draft.type === 'approval' && (
               <><Control label="Onay rolü" htmlFor={`${idPrefix}-approval-role`}>
                 <SelectControl
@@ -987,7 +989,7 @@ export function NodeConfigPanel({
         </div>
 
         <div className="flex flex-none items-center gap-2 border-t border-(--border) px-4 py-3">
-          <Button variant="danger" size="sm" className={studio?"mr-auto":"flex-1"} onClick={deleteNode}>
+          <Button variant="danger" size="sm" className={studio || draft.type==='sql'?"mr-auto":"flex-1"} onClick={deleteNode}>
             <Trash2 size={14} aria-hidden="true" />
             Düğümü sil
           </Button>
@@ -997,9 +999,9 @@ export function NodeConfigPanel({
           <Button
             variant="primary"
             size="sm"
-            className={studio?"px-5":"flex-1"}
+            className={studio || draft.type==='sql'?"px-5":"flex-1"}
             type="submit"
-            disabled={!dirty || validationIssues.length > 0}
+            disabled={!dirty || validationIssues.length > 0 || (draft.type==='sql' && (!draft.connection || !draft.statement.trim()))}
           >
             Uygula
           </Button>

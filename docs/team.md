@@ -254,3 +254,15 @@ original database for rollback and select the restored path with ISTRA_DB.
 Protect the private backup as carefully as the service database. It includes
 accounts, attachments and audit history. It cannot restore external SQL data.
 Reconcile writes since the backup before restarting any workflows.
+
+## SQL column mapper
+
+A designer with **Veri kaynakları** and **SQL yazma** can add **SQL** to a draft
+and choose a writable connection, table and operation. Map the columns to form
+variables, the original submitter ID (@_ownerId) or request ID (@_requestId).
+Use **SQL düzenle** to edit the generated statement and **Sütun eşleme** to read
+a compatible statement back into the mapper. Changing the connection, table or
+operation resets the mapping. Use **Yazmadan kontrol et** to validate identifiers,
+form variables and the target schema. This check reads metadata only and cannot
+guarantee write privileges, type conversion, constraints or row count. Publication
+rechecks the schema. Reserved system keys cannot be defined as new form fields.

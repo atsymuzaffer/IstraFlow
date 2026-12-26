@@ -109,6 +109,14 @@ test('a published workflow writes the final validated form once and does not dis
   await configure({type:'approval',nodeId:'approval',label:'Review',role:'Manager',approveLabel:'Teslim et',rejectLabel:'Uygun değil',editable:['subject']})
   const node=await design({action:'addWorkflowNode',type:'sql',position:{x:700,y:100},workflowId})
   const statement='INSERT INTO Records (Id,Name) VALUES (@_requestId,@subject)'
+  const check = (actor:string, sql:string) => call(actor,'studio/validate-write',{workflowId,statement:sql,connection:'ERP'})
+  assert.equal((await check('Requester',statement)).status,403)
+  assert.equal((await check('Admin',statement)).status,200)
+  assert.equal((await check('Admin','UPDATE Records SET Missing=@subject WHERE Id=@_ownerId')).status,422)
+  assert.equal((await check('Admin','DELETE FROM Records WHERE Id=@missing')).status,422)
+  assert.equal((await check('Admin','DELETE FROM Records')).status,422)
+  assert.equal((await check('Admin','DELETE FROM Cities WHERE Id=@_requestId')).status,403)
+  assert.equal(external.prepare('SELECT COUNT(*) AS n FROM Records').get()?.n,0)
   await configure({type:'sql',nodeId:node.id,label:'Sync',connection:'ERP',statement})
   await design({action:'removeWorkflowEdge',workflowId,edgeId:'finish'})
   for (const [sourceNodeId,targetNodeId] of [['approval',node.id],[node.id,'end']]) {

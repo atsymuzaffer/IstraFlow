@@ -1,6 +1,10 @@
 // Run against the actual team build and a throwaway, same-origin HTTP server.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { launchSystemBrowser } from './browser.mjs'
 import { createApp } from '../server/api.ts'
@@ -9,6 +13,15 @@ import { openDatabase, readWorkspace } from '../server/database.ts'
 
 const browser = await launchSystemBrowser()
 if (!browser) throw new Error('Set CHROMIUM_PATH or install Chrome or Edge')
+// Never read the operator's SQL connections in a browser test.
+const folder=mkdtempSync(join(tmpdir(),'istra-editor-'))
+const path=join(folder,'external.sqlite')
+const external=new DatabaseSync(path)
+external.exec('CREATE TABLE Tickets (RequestId TEXT PRIMARY KEY, Title TEXT, OwnerId TEXT)')
+process.env.ISTRA_SQL_CONFIG=join(folder,'sources.json')
+writeFileSync(process.env.ISTRA_SQL_CONFIG,JSON.stringify([
+  {id:'Test ERP',driver:'sqlite',path,tables:['Tickets'],writable:['Tickets']},
+]))
 const db = openDatabase(':memory:')
 const server = createApp(db).listen(0, '127.0.0.1')
 await once(server, 'listening')
@@ -227,10 +240,33 @@ try {
   const download=designer.waitForEvent('download')
   await designer.getByRole('link',{name:'CSV'}).click()
   assert.equal((await download).suggestedFilename(),'IstraFlow.csv')
+  await designer.reload()
+  await button(designer,'Yeni süreç').click()
+  await designer.getByLabel('Yeni akış adı').fill('ERP aktarımı')
+  await button(designer,'Taslak oluştur').click()
+  await button(designer,'SQL düğümü ekle').click()
+  await designer.getByLabel('Yazma bağlantısı').selectOption('Test ERP')
+  await designer.getByLabel('Değer RequestId').selectOption('_requestId')
+  await designer.getByLabel('Değer Title').selectOption('subject')
+  await designer.getByLabel('Değer OwnerId').selectOption('_ownerId')
+  const sql=await designer.getByLabel('Oluşturulan SQL').inputValue()
+  assert.match(sql,/INSERT INTO.*Tickets/)
+  await button(designer,'SQL düzenle').click()
+  assert.equal(await designer.getByLabel('SQL komutu').inputValue(),sql)
+  await button(designer,'Sütun eşleme').click()
+  await button(designer,'Yazmadan kontrol et').click()
+  await designer.getByText(/3 değişken doğrulandı/).waitFor()
+  await capture(designer,'sql-mapper')
+  assert.equal(external.prepare('SELECT count(*) AS n FROM Tickets').get().n,0)
+  await apply()
+  const nodes=readWorkspace(db).state.workflows.at(-1).nodes
+  assert.equal(nodes.find(n=>n.type==='sql').config.statement,sql)
   assert.deepEqual(errors, [])
   console.log('Team browser checks passed')
 } finally {
   await browser.close()
   server.close()
   db.close()
+  external.close()
+  rmSync(folder,{recursive:true})
 }

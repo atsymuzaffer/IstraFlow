@@ -6,7 +6,7 @@ import { GridStudio } from './GridStudio'
 import { numeric, orderColumns } from '../../domain/grid'
 import { FormTabs } from '../requests/FormTabs'
 import type { SavedLookup } from '../../domain/lookup'
-import { formPages, renameDependencies } from '../../domain/fields'
+import { formulaSources, formulaIssue, formPages, renameDependencies } from '../../domain/fields'
 import { api } from '../../domain/client'
 import { FieldControl } from '../requests/NewRequestPanel'
 import { Button } from '../ui/Button'
@@ -116,6 +116,11 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
               .map((c) => ({ value: JSON.stringify([f.key, c.key]), label: f.label + ' / ' + c.label }))
           : [],
     )
+  const sourcesForFormula = field ? formulaSources(fields, field.key) : []
+  const expression = field?.computed?.op === 'formula' ? field.computed.expression : ''
+  function setExpression(text: string) {
+    patch({ computed: { op: 'formula', expression: text.slice(0, 160) } })
+  }
   const amounts = fields.filter((f) => f !== field && f.type === 'number' && !f.visibleIf)
   const numbers = fields.filter((f) => f !== field && f.type === 'number' && !f.visibleIf && !f.computed)
   return (
@@ -184,7 +189,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                       field={{ ...f, required: isRequired(f, fields, values) }}
                       value={values[f.key] ?? ''}
                       error={errors?.[f.key]}
-                      computedValue={computedFormFieldValue(f, values)}
+                      computedValue={computedFormFieldValue(f, values, fields)}
                       onChange={(v) => {
                         fill({ ...values, [f.key]: v })
                         validate(undefined)
@@ -425,7 +430,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                 {!field.visibleIf &&
                   !field.fill &&
                   !field.requiredAbove &&
-                  field.computed?.op !== 'multiply' &&
+                  (!field.computed || field.computed.op === 'sumLines') &&
                   !!(tables.length || field.computed) && (
                     <label className={label}>
                       Tablo toplamı
@@ -459,7 +464,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                 {!field.visibleIf &&
                   !field.fill &&
                   !field.requiredAbove &&
-                  field.computed?.op !== 'sumLines' &&
+                  (!field.computed || field.computed.op === 'multiply') &&
                   (numbers.length >= 2 || field.computed) && (
                     <label>
                       <input
@@ -476,6 +481,68 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                       Çarpım ile hesapla
                     </label>
                   )}
+                {!field.visibleIf &&
+                  !field.fill &&
+                  !field.requiredAbove &&
+                  (!field.computed || field.computed.op === 'formula') && (
+                    <label className="flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={field.computed?.op === 'formula'}
+                        onChange={(e) =>
+                          e.target.checked
+                            ? setExpression(sourcesForFormula.at(-1)?.key ?? '')
+                            : patch({ computed: undefined })
+                        }
+                      />
+                      Formülle hesapla
+                    </label>
+                  )}
+                {field.computed?.op === 'formula' && (
+                  <div className="space-y-2">
+                    <label className={label}>
+                      Alan formülü
+                      <textarea
+                        className={textareaClass() + ' font-mono'}
+                        rows={3}
+                        maxLength={160}
+                        placeholder="(tutar - indirim) * 1,20"
+                        value={expression}
+                        onChange={(e) => setExpression(e.target.value)}
+                      />
+                    </label>
+                    <div className="flex flex-wrap gap-1">
+                      {['+', '-', '*', '/', '(', ')'].map((op) => (
+                        <Button
+                          size="sm"
+                          key={op}
+                          onClick={() => setExpression(expression + ' ' + op + ' ')}
+                        >
+                          {op}
+                        </Button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-(--fg-2)">
+                      Önceki sayısal alanları kullanın. Boş bırakılan isteğe bağlı sayılar sıfır kabul
+                      edilir.
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      {sourcesForFormula.map((f) => (
+                        <Button
+                          key={f.key}
+                          size="sm"
+                          className="max-w-full"
+                          onClick={() => setExpression(expression + f.key)}
+                        >
+                          <span className="truncate">
+                            {f.label} / {f.key}
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-(--rejected)">{formulaIssue(fields, field)}</p>
+                  </div>
+                )}
                 {field.computed?.op === 'multiply' &&
                   field.computed.operands.map((key, i) => (
                     <select
@@ -484,7 +551,8 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                       value={key}
                       key={i}
                       onChange={(e) => {
-                        const operands = field.computed!.operands.slice() as [string, string]
+                        if (field.computed?.op !== 'multiply') return
+                        const operands = field.computed.operands.slice() as [string, string]
                         operands[i] = e.target.value
                         patch({ computed: { op: 'multiply', operands } })
                       }}

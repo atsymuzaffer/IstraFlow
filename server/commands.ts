@@ -31,6 +31,7 @@ const field = z.object({
   visibleIf:z.object({key,value:label}).optional(),
   choices: z.array(z.string().max(160)).max(100).optional(), lookupId: id.optional(),
   computed: z.discriminatedUnion('op', [
+    z.object({ op:z.literal('formula'), expression:z.string().trim().min(1).max(160) }),
     z.object({ op: z.literal('multiply'), operands: z.tuple([key, key]) }),
     z.object({ op: z.literal('sumLines'), operands: z.tuple([key]), column:key.optional() }),
   ]).optional(),

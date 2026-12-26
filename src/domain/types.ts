@@ -34,6 +34,7 @@ export type FormFieldType = typeof import('./fields.ts').FIELD_TYPES[number]
  * uses exact decimal arithmetic (kuruş precision, no float drift).
  */
 export type ComputedFieldRule =
+  | { op: 'formula'; expression:string }
   | { op: 'multiply'; operands: [string, string] }
   | { op: 'sumLines'; operands: [string]; column?:string }
 

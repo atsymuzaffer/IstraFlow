@@ -13,6 +13,7 @@ import type { FormField, FormValues, Persona, Request, Workflow } from '../../do
 import { formFieldsOf, isRequired } from '../../domain/engine'
 import { api, team, actions, workflowService } from '../../domain/client'
 import type { ValidationIssue } from '../../domain/service'
+import { formatFormFieldValue } from '../../lib/formFields'
 import { formatTryDetail } from '../../lib/format'
 import { requestTitle, requestTotal } from '../../lib/requests'
 import { nodeDisplayLabel } from '../../lib/workflowNodes'
@@ -84,7 +85,7 @@ export function FieldControl({
           readOnly
           aria-readonly="true"
           placeholder={t('Otomatik hesaplanır')}
-          value={computedValue != null ? formatTryDetail(computedValue) : ''}
+          value={computedValue != null ? formatFormFieldValue(field,computedValue) : ''}
           className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
         />
       ) : field.type==='grid' ? (
@@ -120,7 +121,7 @@ export function FieldControl({
           {fields?.find(f => f.key === field.requiredAbove?.key)?.label ?? field.requiredAbove.key} değeri {field.requiredAbove.threshold.toLocaleString('tr')} üzerinde olduğunda zorunlu.
         </p>
       )}
-      {error && !field.computed && (
+      {error && (
         <p id={errorId} className="mt-1 text-xs text-(--rejected)">
           {error}
         </p>

@@ -1,4 +1,4 @@
-import { checkGrid } from './grid.ts'
+import { calculate, checkGrid, type GridColumn } from './grid.ts'
 import type { FormField } from './types.ts'
 
 export const FIELD_TYPES = [
@@ -100,12 +100,34 @@ export function renameDependencies<T extends FormField>(field: T, oldKey: string
   if (field.visibleIf) next.visibleIf = { ...field.visibleIf, key: name(field.visibleIf.key) }
   if (field.requiredAbove) next.requiredAbove = { ...field.requiredAbove, key: name(field.requiredAbove.key) }
   const rule = field.computed
-  if (rule) {
+  if(rule?.op==='formula'){
+    next.computed = { op:'formula', expression:rule.expression.replace(/[\p{L}_][\p{L}\d_]*/gu,name) }
+  } else if (rule) {
     next.computed = rule.op === 'multiply'
       ? { op: rule.op, operands: [name(rule.operands[0]), name(rule.operands[1])] }
       : { ...rule, operands: [name(rule.operands[0])] }
   }
   return next
+}
+
+// Formula dependencies always point backwards. This keeps evaluation in
+// display order without cycles, even if a designer reorders the fields.
+export function formulaSources(fields:FormField[],key:string): GridColumn[] {
+  const index=fields.findIndex(f=>f.key===key)
+  if(index<0)return []
+  return fields.slice(0,index).filter(f=>f.type==='number' && !f.visibleIf &&
+    /^[\p{L}_][\p{L}\d_]*$/u.test(f.key)).map(f=>({
+    key:f.key,label:f.label,required:f.required||!!f.computed,type:'number',
+  }))
+}
+
+export function formulaIssue(fields:FormField[],field:FormField) {
+  if(field.computed?.op!=='formula')return
+  try{
+    calculate(field.computed.expression,formulaSources(fields,field.key))
+  }catch{
+    return field.label+' için önceki sayısal alanları, sayıları ve + − × / işaretlerini kullanın.'
+  }
 }
 
 export function formPages(fields: FormField[], values: Record<string,string>, selected: string) {

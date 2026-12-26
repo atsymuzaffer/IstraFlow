@@ -1,6 +1,6 @@
 import { insertStep } from './placement.ts'
 import { gridIssue, numeric } from './grid.ts'
-import { FIELD_TYPES } from './fields.ts'
+import { FIELD_TYPES, formulaIssue } from './fields.ts'
 import { CONDITION_BRANCH_KEYS } from './branches.ts'
 import { seedAppState } from './seed.ts'
 import {
@@ -270,6 +270,7 @@ function isPosition(value: unknown): boolean {
 
 function isComputedRule(value: unknown): boolean {
   if (!isRecord(value)) return false
+  if(value.op==='formula')return typeof value.expression==='string' && value.expression.length<=160
   return (
     Array.isArray(value.operands) &&
     ((value.op === 'multiply' && value.operands.length === 2) ||
@@ -656,6 +657,8 @@ function analyzeFormFields(input: FormConfigurationInput): {
           index,
           message: `Hesaplanan alan sayı tipinde olmalı: ${key}`,
         })
+      } else if (field.computed.op === 'formula') {
+        normalized.computed = { op:'formula', expression:field.computed.expression.trim() }
       } else if (field.computed.op === 'sumLines') {
         normalized.computed = structuredClone(field.computed)
         normalized.money = true
@@ -684,6 +687,11 @@ function analyzeFormFields(input: FormConfigurationInput): {
   )
   for (const { field, index } of analyzedFields) {
     if (!field.computed) continue
+    if (field.computed.op==='formula') {
+      const message=formulaIssue(analyzedFields.map(entry=>entry.field),field)
+      if(message) issues.push({target:'computed-rule',index,message})
+      continue
+    }
     if (field.computed.op === 'sumLines') {
       const source = fieldsByKey.get(field.computed.operands[0])
       const column=field.computed.column
@@ -1280,7 +1288,7 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
     previewComputedFormField(workflowId, fieldKey, values) {
       const workflow = workflowOrThrow(workflowId)
       const field = formFieldsOf(workflow).find((candidate) => candidate.key === fieldKey)
-      return field ? computedFormFieldValue(field, values) : null
+      return field ? computedFormFieldValue(field, values, formFieldsOf(workflow)) : null
     },
     submitRequest(input) {
       const result = submitRequestEngine(state, input)

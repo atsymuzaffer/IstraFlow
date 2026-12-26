@@ -126,7 +126,7 @@ export function ApprovalDetail({
                   onChange={item.node.config.editable?.includes(field.key)?v=>setEdits({...edits,[field.key]:v}):undefined}/> :
                   item.node.config.editable?.includes(field.key) && !field.computed && field.type!=='lookup' ?
                   <FieldControl fields={fields} field={{...field, required:isRequired(field,fields,current)}} value={edits[field.key]??String(item.request.formData[field.key]??'')} onChange={v=>setEdits({...edits,[field.key]:v})}/>
-                  : formatFormFieldValue(field, field.computed ? computedFormFieldValue(field,current) ?? undefined : current[field.key],item.request.lookupLabels?.[field.key])}
+                  : formatFormFieldValue(field, field.computed ? computedFormFieldValue(field,current,fields) ?? undefined : current[field.key],item.request.lookupLabels?.[field.key])}
               </div>
             </div>
           ))}

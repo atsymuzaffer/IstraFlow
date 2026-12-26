@@ -123,7 +123,7 @@ export function PathPreview({
                   }}
                   value={values[f.key] ?? ''}
                   error={errors[f.key]}
-                  computedValue={computedFormFieldValue(f, values)}
+                  computedValue={computedFormFieldValue(f, values,fields)}
                   onChange={(value) => {
                     setValues({ ...values, [f.key]: value })
                     setPath(undefined)

@@ -1,5 +1,5 @@
-import { checkGrid, checkReview, gridIssue, numeric, rowsOf, sumColumn } from './grid.ts'
-import { fieldVisible, inputIssue, lineTotal } from './fields.ts'
+import { calculate, checkGrid, checkReview, gridIssue, numeric, rowsOf, sumColumn } from './grid.ts'
+import { formulaIssue, formulaSources, fieldVisible, inputIssue, lineTotal } from './fields.ts'
 import type {
   AppState,
   Persona,
@@ -198,6 +198,9 @@ export function validateWorkflow(
         if (!field.computed) continue
         if (field.type !== 'number') {
           error(`Hesaplanan alan sayı tipinde olmalı: ${field.key}`, node.id)
+        } else if (field.computed.op === 'formula') {
+          const message=formulaIssue(node.config.fields,field)
+          if(message)error(message,node.id)
         } else if (field.computed.op === 'sumLines') {
           const source = fieldsByKey.get(field.computed.operands[0])
           const column=field.computed.column
@@ -505,7 +508,25 @@ export function computedOperandKeys(fields: FormField[]): Set<string> {
 export function computedFormFieldValue(
   field: FormField,
   values: FormValues,
+  fields:FormField[]=[],
 ): number | null {
+  if(field.computed?.op==='formula'){
+    // Never read a derived input supplied by the client. Resolve prior
+    // computations once in field order, including table and formula totals.
+    const row:Record<string,string>={}
+    for(const source of fields){
+      if(source.type!=='number' || source.visibleIf)continue
+      let value:number|null
+      if(source.computed?.op==='formula'){
+        try {
+          value=Number(calculate(source.computed.expression,formulaSources(fields,source.key),row))
+        }catch{ value=null }
+      } else value=source.computed ? computedFormFieldValue(source,values) : toNumber(values[source.key])
+      if(source.key===field.key)return value
+      row[source.key]=value===null ? String(source.computed?'':values[source.key]??'') : String(value)
+    }
+    return null
+  }
   if (field.computed?.op === 'sumLines') {
     const raw=String(values[field.computed.operands[0]] ?? '')
     if(field.computed.column){
@@ -525,7 +546,7 @@ export function isRequired(field: FormField, fields: FormField[], values: FormVa
   if (field.required || !field.requiredAbove) return field.required
   const { key, threshold } = field.requiredAbove
   const source = fields.find(f => f.key === key)
-  const value = source?.computed ? computedFormFieldValue(source, values) : toNumber(values[key])
+  const value = source?.computed ? computedFormFieldValue(source, values,fields) : toNumber(values[key])
   return value !== null && value > threshold
 }
 
@@ -537,6 +558,9 @@ export function validateFormValues(
   const errors: Record<string, string> = {}
   const operandKeys = computedOperandKeys(fields)
   for (const field of fields) {
+    if(field.computed?.op==='formula' && computedFormFieldValue(field,values,fields)===null){
+      errors[field.key]=field.label+' hesaplanamadı. Sayıları ve böleni kontrol edin.'
+    }
     if (field.computed || !fieldVisible(field,values)) continue
     const required = isRequired(field, fields, values)
     const raw = (values[field.key] ?? '').trim()
@@ -632,10 +656,10 @@ export function normalizeFormData(
   for (const field of fields) {
     if (!field.computed) continue
     delete normalized[field.key]
-    if (field.computed.op === 'sumLines') {
-      const total = computedFormFieldValue(field, normalized)
+    if (field.computed.op === 'sumLines' || field.computed.op==='formula') {
+      const total = computedFormFieldValue(field, normalized,fields)
       if (total === null) {
-        if (field.required) problems.push(field.label + ' hesaplanamadı')
+        if (field.required || field.computed.op==='formula') problems.push(field.label + ' hesaplanamadı')
         continue
       }
       const supplied = input[field.key]

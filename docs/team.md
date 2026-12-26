@@ -454,3 +454,22 @@ timer, notification or authorized SQL step. A single revision replaces the
 edge with two connected segments. The original source, branch label and edge
 ID stay together. The editor moves downstream cards to make space in a
 left-to-right diagram. Free-standing steps still use the regular palette.
+
+### Calculate amounts across form fields
+
+On a numeric field in **Form tasarla**, turn on **Formülle hesapla**. Insert
+an earlier numeric key with a button or type it into **Alan formülü**.
+For example, after a grid subtotal named `total`, define a fee field as
+`total * 0,20` and a gross amount as `total + fee`. The example rate is
+illustrative. You can reference earlier formulas, mapped numbers and table
+sums. Names must start with a letter or underscore and may also contain
+digits. Conditional fields, cycles, functions and arbitrary code are
+excluded. Reordering or removing sources revalidates the design.
+
+Use parentheses and the four arithmetic operators. Decimal literals accept
+a comma or point. Expressions allow 160 characters. Numbers in expressions
+allow ten integer and four fraction digits. Empty optional numeric inputs
+count as zero. Division by zero and invalid totals stop submission. Results
+round half up to two decimals at each field. The browser updates previews
+while editing. The server derives the values again on submission and after
+review edits before checking required fields, conditions and SQL bindings.

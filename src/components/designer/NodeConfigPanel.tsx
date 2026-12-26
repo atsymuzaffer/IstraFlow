@@ -264,6 +264,7 @@ function SelectControl({
 
 function computedHint(field: DraftFormField, fields: DraftFormField[]): string {
   if (!field.computed) return ''
+  if(field.computed.op==='formula')return 'Formül — '+field.computed.expression
   const sources = field.computed.operands.map((key) => {
     const source = fields.find((candidate) => candidate.key === key)
     return source?.label.trim() || source?.key || key

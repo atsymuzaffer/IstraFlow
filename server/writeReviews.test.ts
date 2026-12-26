@@ -125,6 +125,7 @@ test('review authorization, redaction, concurrent decisions and reopening never 
   assert.equal(row.operation, 'INSERT')
   assert.equal(row.table, 'Sales')
   assert.equal(row.label, 'Aktarım')
+  assert.equal(writeJournal(db, admin, { query: 'sipariş #' + row.request.slice(-6) }).total, 1)
   assert.doesNotMatch(
     JSON.stringify(initial),
     /Confidential|INSERT INTO|@subject|config.json|CHECK constraint/,

@@ -362,6 +362,13 @@ export function PeopleView() {
   )
 }
 
+const reviewActions: Record<string, string> = {
+  'sql-review-note': 'SQL inceleme notu',
+  'sql-review-applied': 'SQL incelemesi kapandı',
+  'sql-review-absent': 'SQL incelemesi kapandı',
+  'sql-review-reopen': 'SQL incelemesi yeniden açıldı',
+}
+
 export function AuditView() {
   const [rows, setRows] = useState<Directory['audit']>([])
   const [error, fail] = useState('')
@@ -384,12 +391,12 @@ export function AuditView() {
         />
         {error && <p role="alert">{error}</p>}
         {rows
-          .filter((r) => [r.name, r.action, r.target].join(' ').toLowerCase().includes(query.toLowerCase()))
+          .filter((r) => [r.name, reviewActions[r.action] ?? r.action, r.target].join(' ').toLowerCase().includes(query.toLowerCase()))
           .map((r) => (
             <div key={r.revision} className="grid gap-2 border-b border-(--border) pb-3 sm:grid-cols-4">
               <span>{new Date(r.at).toLocaleString('tr')}</span>
               <b>{r.name}</b>
-              <span>{r.action}</span>
+              <span>{reviewActions[r.action] ?? r.action}</span>
               <span className="break-all text-(--fg-2)">{r.target}</span>
             </div>
           ))}

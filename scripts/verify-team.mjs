@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { launchSystemBrowser } from './browser.mjs'
+import { runWrites } from '../server/mutation.ts'
 import { dispatch } from '../server/commands.ts'
 import { createApp } from '../server/api.ts'
 import { createUser } from '../server/auth.ts'
@@ -586,6 +587,76 @@ try {
   assert.equal(await button(manager, 'Reddet').count(), 0)
   assert.equal(readWorkspace(db).state.requests.at(-1).status, 'rejected')
   assert.equal(readWorkspace(db).state.requests.at(-2).status, 'in-progress')
+  // Exercise SQL review against the disposable target. A constraint conflict
+  // must not be treated as a reason to retry or change the workflow result.
+  const journalId = issue('eda', { action: 'createProcess', template: 'general', name: 'Servis kaydı' }).result.id
+  const writeStep = issue('eda', { action: 'addWorkflowNode', workflowId: journalId, type: 'sql',
+    edgeId: 'finish', position: { x: 680, y: 60 } }).result.id
+  issue('eda', { action: 'configureWorkflowNode', config: {
+    workflowId: journalId, nodeId: writeStep, type: 'sql', label: 'Servis talebini aktar', connection: 'Test ERP',
+    statement: 'INSERT INTO Tickets (RequestId, Title) VALUES (@_requestId, @subject)',
+  } })
+  issue('eda', { action: 'publish', workflowId: journalId })
+  const reviewer = db.prepare("SELECT id, name, role FROM users WHERE login='can'").get()
+  for (const scenario of ['parked', 'success', 'conflict']) {
+    const result = issue('deniz', { action: 'submitRequest', workflowId: journalId, formData: { subject: 'Private title' } })
+    const execution = result.state.executions.at(-1)
+    issue('can', { action: 'approve', executionId: execution.id })
+    if (scenario === 'parked') continue
+    if (scenario === 'conflict') external.prepare('INSERT INTO Tickets (RequestId, Title) VALUES (?,?)')
+      .run(execution.requestId, 'Prior ticket')
+    await runWrites(db, reviewer, execution.id)
+  }
+  const tickets = () => external.prepare('SELECT * FROM Tickets ORDER BY RequestId').all()
+  const originalTickets = tickets()
+  const failedRequest = readWorkspace(db).state.requests.at(-1)
+  assert.equal(failedRequest.status, 'failed')
+  await designer.reload()
+  await button(designer, 'Şirket raporları').click()
+  await button(designer, 'SQL işlemleri').click()
+  const records = designer.getByRole('region', { name: 'SQL işlem listesi' })
+  const pending = records.getByRole('button', { name: /Kayıt bekleniyor/ })
+  await pending.click()
+  assert.equal(await designer.getByLabel('İnceleme sonucu').count(), 0)
+  await records.getByRole('button', { name: /Kontrol gerekli/ }).click()
+  await button(designer, 'Notu kaydet').click()
+  await designer.getByText('İnceleme notu zorunludur.').waitFor()
+  const note = designer.getByLabel('İnceleme notu', { exact: true })
+  await note.fill('Servis ekibinden doğrulama bekleniyor.')
+  await button(designer, 'Notu kaydet').click()
+  await designer.getByText('Servis ekibinden doğrulama bekleniyor.', { exact: true }).waitFor()
+  await designer.getByLabel('İnceleme sonucu').selectOption('absent')
+  await note.fill('Mevcut kayıt korundu. Yeni kayıt eklenmedi.')
+  await button(designer, 'İncelemeyi kapat').click()
+  await designer.getByText('Önce hedef sistemdeki sonucu kontrol edin.').waitFor()
+  await designer.getByRole('checkbox', { name: 'Sonucu hedef sistemde kontrol ettim.' }).check()
+  await capture(designer, 'sql-review')
+  await button(designer, 'İncelemeyi kapat').click()
+  await designer.getByText(/İnceleme kapatıldı/).waitFor()
+  const statusFilter = designer.getByLabel('İşlem durumu', { exact: true })
+  await statusFilter.selectOption('reviewed')
+  await designer.getByText('Mevcut kayıt korundu. Yeni kayıt eklenmedi.', { exact: true }).waitFor()
+  await capture(designer, 'sql-reviewed')
+  await note.fill('İkinci kontrol talep edildi.')
+  await button(designer, 'Yeniden aç').click()
+  await designer.getByText('İnceleme yeniden açıldı.', { exact: true }).waitFor()
+  await statusFilter.selectOption('all')
+  await records.getByRole('button', { name: /SQL başarılı/ }).click()
+  assert.equal(await note.count(), 0)
+  assert.equal(await designer.getByText('Private title', { exact: true }).count(), 0)
+  await designer.setViewportSize({ width: 390, height: 844 })
+  await button(designer, 'Listeye dön').click()
+  await capture(designer, 'mobile-sql-log')
+  const searchLog = designer.getByLabel('SQL işlemi ara')
+  await searchLog.fill(failedRequest.id)
+  await button(designer, 'Ara').click()
+  await records.getByText('1–1 / 1').waitFor()
+  await records.getByRole('button', { name: /Kontrol gerekli/ }).click()
+  await designer.getByText('İkinci kontrol talep edildi.', { exact: true }).waitFor()
+  assert.ok(await designer.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await capture(designer, 'mobile-sql-review')
+  assert.deepEqual(tickets(), originalTickets)
+  assert.deepEqual(readWorkspace(db).state.requests.at(-1), failedRequest)
   assert.deepEqual(errors, [])
   console.log('Team browser checks passed')
 } finally {

@@ -565,6 +565,11 @@ backups private because they now also contain operator notes. Upgrading
 preserves the original write records. A schema 7 server cannot open a
 schema 8 file.
 
+In **Şirket raporları**, select **SQL işlemleri** and search by request ID,
+displayed suffix, process, step, connection, table or operation. Choose the
+status filter to browse reviewed records and successful writes. On a phone,
+tap a row to view the details and **Listeye dön** to return.
+
 Both reports and SQL write permissions are required. The journal includes
 the workflow version, SQL step, connection alias, target table, operation,
 request identifier and start time. They come from the recorded step without

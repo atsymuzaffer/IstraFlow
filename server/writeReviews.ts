@@ -130,7 +130,15 @@ export function writeJournal(db: DatabaseSync, actor: Persona, query: unknown): 
       reviews: [],
     }
     const text = normalize(
-      [entry.request, entry.workflow, entry.label, entry.connection, table, operation].join(' '),
+      [
+        entry.request,
+        '#' + entry.request.slice(-6),
+        entry.workflow,
+        entry.label,
+        entry.connection,
+        table,
+        operation,
+      ].join(' '),
     )
     if (terms.every((term) => text.includes(term))) matches.push(entry)
   }

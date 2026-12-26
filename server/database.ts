@@ -29,8 +29,8 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get()?.user_version
-    if (version === 7) return
-    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) throw new Error('Unsupported database version')
+    if (version === 8) return
+    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7) throw new Error('Unsupported database version')
     if (version === 0) initialize(db)
     if (version < 2) db.exec(`
       CREATE TABLE files (
@@ -82,13 +82,23 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
       ) STRICT;
       PRAGMA user_version=6;
     `)
-    db.exec(`
+    if (version < 7) db.exec(`
       CREATE TABLE submissions (
         user_id TEXT NOT NULL REFERENCES users(id), key TEXT NOT NULL,
         fingerprint TEXT NOT NULL, request_id TEXT NOT NULL,
         PRIMARY KEY(user_id, key)
       ) STRICT;
       PRAGMA user_version=7;
+    `)
+    db.exec(`
+      CREATE TABLE write_reviews (
+        revision INTEGER PRIMARY KEY REFERENCES audit(revision),
+        execution TEXT NOT NULL, node TEXT NOT NULL, request_id TEXT NOT NULL,
+        observed TEXT NOT NULL, reviewer TEXT NOT NULL, note TEXT NOT NULL,
+        decision TEXT NOT NULL CHECK(decision IN ('note','applied','absent','reopen'))
+      ) STRICT;
+      CREATE INDEX reviews_by_step ON write_reviews(execution,node,revision DESC);
+      PRAGMA user_version=8;
     `)
   })
   return db

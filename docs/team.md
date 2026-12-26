@@ -556,3 +556,38 @@ The load check also submits 50 independent forms concurrently and repeats
 all 50 with the original keys. It asserts unique requests, receipts and
 audit counts, and reports encoded and inline JSON byte counts. These sizes
 exclude SQLite metadata, files, indexes and backups.
+
+### SQL write journal and operator reviews
+
+Stop the service and take a verified backup before upgrading to schema 8.
+This adds an append-only review history linked to the audit revision. Keep
+backups private because they now also contain operator notes. Upgrading
+preserves the original write records. A schema 7 server cannot open a
+schema 8 file.
+
+Both reports and SQL write permissions are required. The journal includes
+the workflow version, SQL step, connection alias, target table, operation,
+request identifier and start time. They come from the recorded step without
+connecting to the target. It does not return statements, parameters, form
+values or driver messages. Use the request ID to check the destination
+independently. Do not put customer data or secrets into review notes.
+
+* A parked SQL step without a claim is listed as unclaimed. A pending claim
+  has no recorded result. Both permit notes only, as the operation may still
+  be running. A persistently parked or pending step needs investigation.
+* After an indeterminate outcome (check), verify the effect of the operation
+  in the destination, including every expected row. Record either applied or
+  not applied, with a mandatory note. If uncertain, add a note and leave it
+  open. A new note can reopen a reviewed case. Each entry records the
+  reviewer, decision, observed status and time. Earlier entries are retained.
+* Successful writes are read-only. Review actions never retry SQL, change
+  the original write status, restart the workflow or turn a failed request
+  into an approval. Resolve business consequences separately.
+
+GET /api/reports/writes supports filter (open, reviewed, completed or all),
+query and 1-based page. Each page has at most 20 entries. POST to the
+same path checks the actor, request, execution, node, observed status,
+start time and latest review revision in a write transaction. A stale edit
+returns 409. GET /api/reports continues to return up to 100 open summaries
+with a separate openWrites count. Backups use the same open definition.
+The aggregate CSV excludes all journal details and notes.

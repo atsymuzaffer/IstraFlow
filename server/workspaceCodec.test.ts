@@ -55,7 +55,7 @@ test('a version 6 file with inline graphs upgrades, accepts a new submission and
   const actor = old.personas[0]
   db.prepare("INSERT INTO users VALUES (?,?,?,?,'',x'00')").run(actor.id, 'user', actor.name, actor.role)
   db.prepare('UPDATE workspace SET state=?').run(JSON.stringify(old))
-  db.exec('DROP TABLE submissions; PRAGMA user_version=6')
+  db.exec('DROP TABLE write_reviews; DROP TABLE submissions; PRAGMA user_version=6')
   db.close()
   const updated = openDatabase(path)
   const input = {

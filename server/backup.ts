@@ -1,3 +1,4 @@
+import { unresolvedWrites } from './writeReviews.ts'
 import { backup, DatabaseSync } from 'node:sqlite'
 import { openSync, closeSync } from 'node:fs'
 import { readWorkspace, openDatabase } from './database.ts'
@@ -24,9 +25,7 @@ export async function snapshot(source: string, target: string) {
       throw new Error('Invalid backup')
     const { revision, state } = readWorkspace(copy)
     const accounts = copy.prepare('SELECT COUNT(*) AS n FROM users').get()?.n
-    const unresolved = copy
-      .prepare("SELECT COUNT(*) AS n FROM writes WHERE status IN ('pending','check')")
-      .get()?.n
+    const unresolved = unresolvedWrites(copy, state).length
     return {
       revision,
       accounts,

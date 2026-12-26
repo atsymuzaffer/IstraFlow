@@ -452,13 +452,13 @@ test('upgrading an isolated schema v4 keeps requests, audit and drafts and opens
   } })
   previous.prepare("INSERT INTO drafts VALUES ('user',?,'{}','test')").run(workflowId)
   // Only the fresh test fixture is rolled back to the pre-pins schema.
-  previous.exec('DROP TABLE submissions; DROP TABLE read_notices; DROP TABLE pins; PRAGMA user_version=4')
+  previous.exec('DROP TABLE write_reviews; DROP TABLE submissions; DROP TABLE read_notices; DROP TABLE pins; PRAGMA user_version=4')
   const before = readWorkspace(previous)
   previous.close()
   for (let round = 0; round < 2; round++) {
     const reopened = openDatabase(path)
     try {
-      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 7)
+      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 8)
       assert.deepEqual(readWorkspace(reopened), before)
       for (const table of ['audit','users','drafts']) {
         assert.equal(reopened.prepare('SELECT count(*) AS n FROM ' + table).get()?.n, 1)

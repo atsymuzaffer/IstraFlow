@@ -1,3 +1,4 @@
+import { unresolvedWrites } from './writeReviews.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import { permitted } from '../src/domain/access.ts'
 import type { Persona } from '../src/domain/types.ts'
@@ -35,12 +36,8 @@ export function report(db: DatabaseSync, actor: Persona) {
           : null,
       }
     })
-  const writes = db
-    .prepare(
-      "SELECT request_id AS request,node,status,started FROM writes WHERE status IN ('pending','check') ORDER BY started DESC LIMIT 100",
-    )
-    .all()
-  return { groups, writes: permitted(actor, 'write') ? writes : [] }
+  const writes = permitted(actor, 'write') ? unresolvedWrites(db, state) : []
+  return { groups, writes: writes.slice(0, 100), openWrites: writes.length }
 }
 
 export function csvReport(db: DatabaseSync, actor: Persona) {

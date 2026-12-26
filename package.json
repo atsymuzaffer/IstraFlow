@@ -16,6 +16,8 @@
     "team:start": "node server/start.ts",
     "team:backup": "node server/backup.ts",
     "team:user": "node server/user.ts",
+    "verify:mssql": "node server/verifyMssql.ts",
+    "verify:concurrency": "node scripts/verify-concurrency.mjs",
     "verify:team": "node scripts/verify-team.mjs"
   },
   "dependencies": {

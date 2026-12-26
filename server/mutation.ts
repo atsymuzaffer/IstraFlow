@@ -99,6 +99,28 @@ export async function inspectWrite(config: Mutation, graph: WorkflowSnapshot) {
   }
 }
 
+// Shared by the workflow writer and the isolated SQL Server check.
+export function sqlServerBatch(statements: ReturnType<typeof compileWrite>[]) {
+  const values = statements.flatMap((s) => s.values)
+  if (!statements.length || values.length > 2000) throw new Error('Invalid SQL Server batch size')
+  const sql = statements
+    .map((c) => c.sql + "; IF @@ROWCOUNT <> 1 THROW 50001, 'Expected one row', 1;")
+    .join('\n')
+  return {
+    sql: `SET XACT_ABORT ON;
+      BEGIN TRY
+        BEGIN TRANSACTION;
+        ${sql}
+        COMMIT TRANSACTION;
+      END TRY
+      BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+      END CATCH`,
+    values: values.map((v) => (v === null ? null : String(v))),
+  }
+}
+
 export async function applyMutation(
   config: Mutation,
   graph: WorkflowSnapshot,
@@ -125,7 +147,7 @@ export async function applyMutation(
       records.push(record)
     }
   } else records.push(base)
-  const values: (string | number | null)[] = []
+  let offset = 0
   const filters = new Set<string>()
   const statements = records.map((record) => {
     if (query.where.some((b) => !Object.hasOwn(record, b.key) || record[b.key] === ''))
@@ -140,9 +162,9 @@ export async function applyMutation(
       schema,
       record,
       src.driver === 'mssql' ? src.schema : undefined,
-      values.length,
+      offset,
     )
-    values.push(...command.values)
+    offset += command.values.length
     return command
   })
   if (src.driver === 'sqlite') {
@@ -158,25 +180,8 @@ export async function applyMutation(
       external.close()
     }
   } else {
-    if (values.length > 2000) throw new Error('Too many parameters in SQL Server batch')
-    const sql = statements
-      .map((c) => c.sql + "; IF @@ROWCOUNT <> 1 THROW 50001, 'Expected one row', 1;")
-      .join('\n')
-    await sqlServer(
-      src,
-      `SET XACT_ABORT ON;
-      BEGIN TRY
-        BEGIN TRANSACTION;
-        ${sql}
-        COMMIT TRANSACTION;
-      END TRY
-      BEGIN CATCH
-        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-        THROW;
-      END CATCH`,
-      values.map((v) => (v === null ? null : String(v))),
-      true,
-    )
+    const batch = sqlServerBatch(statements)
+    await sqlServer(src, batch.sql, batch.values, true)
   }
   return query.operation
 }

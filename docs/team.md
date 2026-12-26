@@ -473,3 +473,21 @@ count as zero. Division by zero and invalid totals stop submission. Results
 round half up to two decimals at each field. The browser updates previews
 while editing. The server derives the values again on submission and after
 review edits before checking required fields, conditions and SQL bindings.
+
+### Repeatable integration checks
+
+* `npm run verify:concurrency` runs an isolated local HTTP server and a fresh
+  in-memory workspace with 100 requests. Twelve synthetic reviewers read
+  their queues and try to claim one shared task concurrently. Exactly one
+  claim must succeed. Other reviewers must lose both the task and its notice.
+  Latencies describe this fixture only. The command ignores the operator's
+  SQL configuration. It also runs in CI.
+* `npm run verify:mssql -- ReportingTest` is an opt-in live driver check.
+  Use a dedicated SQL Server test alias in `ISTRA_SQL_CONFIG` with a trusted
+  TLS certificate and the password in its configured environment variable.
+  No customer schema is needed. The command creates only session-local
+  `#IstraFlowCheck` tables, binds Turkish text and decimal values, runs
+  INSERT, UPDATE and DELETE and checks a deliberate zero-row rollback. It
+  never references the alias's allowed business tables. A passing check
+  verifies driver behavior, not the permissions or schema of production
+  targets. Ordinary tests exercise the generated batches with a stub.

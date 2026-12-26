@@ -23,6 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run verify:concurrency
       - run: npm run lint
       - run: npm run build
       - run: npm run team:build

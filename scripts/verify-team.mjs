@@ -168,6 +168,10 @@ try {
     await button(designer,'Uygula').click()
     assert.equal((await done).status(),200)
   }
+  await button(designer,'Başlatma yetkisi').click()
+  await designer.getByLabel('Şube',{exact:true}).waitFor()
+  await capture(designer,'audience')
+  await button(designer,'Başlatma yetkisi').click()
   await selectNode('form')
   await button(designer,'Form tasarla').click()
   await button(designer,'Detay tablosu').click()
@@ -217,6 +221,12 @@ try {
   await asker.reload()
   await asker.getByRole('button',{name:/Yazıcı kurulumu/}).first().click()
   await asker.getByText(/Cihaz numarası eksik/).waitFor()
+  await button(designer,'Şirket raporları').click()
+  await designer.getByRole('cell',{name:/Teknik destek/}).waitFor()
+  await capture(designer,'reports')
+  const download=designer.waitForEvent('download')
+  await designer.getByRole('link',{name:'CSV'}).click()
+  assert.equal((await download).suggestedFilename(),'IstraFlow.csv')
   assert.deepEqual(errors, [])
   console.log('Team browser checks passed')
 } finally {

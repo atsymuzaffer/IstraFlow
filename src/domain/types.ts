@@ -122,6 +122,7 @@ export interface Edge {
 }
 
 export interface Workflow {
+  audience?: {roles:string[];branch:string;department:string}
   lifecycle?: 'active' | 'draft' | 'archived'
   familyId?: string
   version?: number
@@ -186,6 +187,8 @@ export interface Role {
 
 /** Demo-only stand-in for an authenticated user; `role` is the Role name. */
 export interface Persona {
+  department?:string
+  branch?:string
   roles?: string[]
   permissions?: import('./access.ts').Permission[]
   id: string

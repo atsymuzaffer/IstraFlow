@@ -1,7 +1,16 @@
-import type { Persona } from './types.ts'
+import type { Persona, Workflow } from './types.ts'
 
-export const permissions = ['accounts', 'design', 'publish', 'sources', 'write', 'audit'] as const
-export type Permission = typeof permissions[number]
+export const permissions = [
+  'accounts',
+  'design',
+  'publish',
+  'sources',
+  'write',
+  'audit',
+  'reports',
+  'export',
+] as const
+export type Permission = (typeof permissions)[number]
 
 export function permitted(actor: Persona | undefined, permission: Permission) {
   return actor?.role === 'Admin' && (!actor.permissions || actor.permissions.includes(permission))
@@ -9,6 +18,16 @@ export function permitted(actor: Persona | undefined, permission: Permission) {
 
 export function hasRole(actor: Persona | undefined, role: string) {
   return actor?.role === role || !!actor?.roles?.includes(role)
+}
+
+export function inAudience(actor: Persona | undefined, w: Workflow) {
+  const a = w.audience
+  return (
+    !a ||
+    ((!a.branch || a.branch === actor?.branch) &&
+      (!a.department || a.department === actor?.department) &&
+      (!a.roles.length || a.roles.some((r) => hasRole(actor, r))))
+  )
 }
 
 export interface Staff extends Persona {

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 import { digest, signIn } from './auth.ts'
+import { dispatch } from './commands.ts'
 import { createApp } from './api.ts'
 import { openDatabase, readWorkspace } from './database.ts'
 import { applyMutation, compileWrite, runWrites } from './mutation.ts'
@@ -184,4 +185,85 @@ test('parallel approvals require distinct actors, corrections restart checks on 
   assert.equal(state.requests[0].formData.days,2)
   assert.equal(state.requests[0].status,'approved')
   assert.deepEqual(state.historyEvents.filter(h=>h.type==='corrected'||h.type==='returned').map(h=>h.type),['returned','corrected'])
+})
+
+test('backup and restore preserve history and revoke sessions without overwriting files',async t=>{
+  const {snapshot}=await import('./backup.ts')
+  const folder=mkdtempSync(join(tmpdir(),'restore-'))
+  t.after(()=>rmSync(folder,{recursive:true}))
+  const src=join(folder,'original.db')
+  const file=join(folder,'copy.db')
+  const restored=join(folder,'restore.db')
+  const db=openDatabase(src)
+  db.exec("INSERT INTO users VALUES ('admin','admin','Admin','Admin','',x'00'); INSERT INTO sessions VALUES ('token','admin',123456)")
+  db.exec("INSERT INTO users VALUES ('owner','owner','Owner','Requester','',x'00')")
+  const owner={id:'owner',name:'Owner',role:'Requester'}
+  const submitted=dispatch(db,owner,{userId:'owner',revision:0,command:{
+    action:'submitRequest',workflowId:'wf-purchase-approval',formData:{product:'Kablo',quantity:1,unitPrice:5}
+  }})
+  dispatch(db,owner,{userId:'owner', revision:1,command:{
+    action:'attach',requestId:submitted.state.requests[0].id,name:'invoice.pdf',content:Buffer.from('%PDF-1.4').toString('base64')
+  }})
+  const original=readWorkspace(db)
+  db.close()
+  const counts=await snapshot(src,file)
+  assert.equal(counts.accounts,2)
+  assert.equal(counts.requests,1)
+  assert.equal(counts.revision,2)
+  await assert.rejects(snapshot(src,file),{code:'EEXIST'})
+  assert.deepEqual(await snapshot(file,restored),counts)
+  const copy=openDatabase(restored)
+  assert.deepEqual(readWorkspace(copy),original)
+  assert.equal(copy.prepare('SELECT name FROM files').get()?.name,'invoice.pdf')
+  assert.equal(copy.prepare('SELECT COUNT(*) AS n FROM audit').get()?.n,2)
+  assert.equal(copy.prepare('SELECT * FROM sessions').get(),undefined)
+  copy.close()
+})
+
+test('published audience rules protect the catalog, drafts, lists and submissions', async t => {
+  const { db, call, command } = await fixture(t)
+  const create = await command('Admin', { action:'createProcess', template:'general', name:'İzmir BT' })
+  const workflowId = (await create.json() as { result: Workflow }).result.id
+  const rule = { action:'audience', workflowId, roles:['Manager'], branch:'İzmir', department:'BT' }
+  assert.equal((await command('Requester',rule)).status,403)
+  assert.equal((await command('Admin',rule)).status,200)
+  assert.equal((await command('Admin',{action:'publish', workflowId})).status,200)
+  assert.equal((await command('Admin',rule)).status,403)
+  const access = async () => {
+    const { state } = await (await call('Requester','state')).json() as { state:AppState }
+    return state.workflows.some(w=>w.id===workflowId)
+  }
+  const submit = { action:'submitRequest', workflowId, formData:{subject:'Dosya'} }
+  for (const profile of [{}, {branch:'İzmir', department:'BT'}, {branch:'İzmir',roles:['Manager']},
+    {branch:'Ankara', department:'BT',roles:['Manager']}]) {
+    db.prepare("INSERT OR REPLACE INTO staff VALUES ('Requester',1,0,?)").run(JSON.stringify(profile))
+    assert.equal(await access(), false)
+    assert.equal((await call('Requester','options/'+workflowId)).status,403)
+    assert.equal((await call('Requester','drafts/'+workflowId,{values:{}})).status,403)
+    assert.equal((await command('Requester',submit)).status,403)
+  }
+  db.prepare("UPDATE staff SET profile=? WHERE user_id='Requester'").run(JSON.stringify(rule))
+  assert.equal(await access(),true)
+  assert.equal((await command('Requester',submit)).status,200)
+})
+
+test('report and CSV export are independently authorized, aggregate only and spreadsheet safe', async t => {
+  const { db, call, command } = await fixture(t)
+  assert.equal((await call('Requester','reports')).status,403)
+  assert.equal((await call('Manager','reports.csv')).status,403)
+  const created=await command('Admin',{action:'createProcess',template:'general',name:'=1+1'})
+  const workflowId=(await created.json() as {result:Workflow}).result.id
+  await command('Admin',{action:'publish',workflowId})
+  await command('Requester',{action:'submitRequest',workflowId,formData:{subject:'Confidential'}})
+  db.prepare("INSERT INTO staff VALUES ('Admin',1,0,?)").run(JSON.stringify({permissions:['reports']}))
+  const report=await call('Admin','reports')
+  assert.equal(report.status,200)
+  const results=await report.json() as {groups:{name:string;open:number}[]}
+  assert.equal(results.groups.find(w=>w.name==='=1+1')?.open,1)
+  assert.ok(!JSON.stringify(results).includes('Confidential'))
+  assert.equal((await call('Admin','reports.csv')).status,403)
+  db.prepare("UPDATE staff SET profile=? WHERE user_id='Admin'").run(JSON.stringify({permissions:['export','reports']}))
+  const file=await call('Admin','reports.csv')
+  assert.equal(file.status,200)
+  assert.match(await file.text(),/"'=1\+1"/)
 })

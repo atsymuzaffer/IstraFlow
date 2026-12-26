@@ -1,3 +1,4 @@
+import { ReportsView } from './views/ReportsView'
 import { SourcesView } from './views/SourcesView'
 import { PeopleView, AuditView } from './views/PeopleView'
 import { WorkCenter } from './views/WorkCenter'
@@ -29,6 +30,7 @@ export default function App() {
       <Sidebar />
       <main className="flex min-w-0 flex-1 flex-col max-[1023px]:order-1">
         {team && <Updates />}
+        {view === 'reports' && <ReportsView />}
         {view === 'sources' && <SourcesView />}
         {view === 'people' && <PeopleView />}
         {view === 'audit' && <AuditView />}

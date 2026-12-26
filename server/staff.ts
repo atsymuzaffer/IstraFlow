@@ -10,7 +10,7 @@ const text = z.string().trim().max(80)
 const change = z.object({
   revision: z.int(), id: text.optional(), login: credentials.shape.login, name: text.min(1).refine(n => n !== 'system'),
   branch: text, department: text, title: text, manager: text, active: z.boolean(),
-  roles: z.array(text.min(1)).min(1).max(32), permissions: z.array(z.enum(permissions)).max(6),
+  roles: z.array(text.min(1)).min(1).max(32), permissions: z.array(z.enum(permissions)).max(permissions.length),
   reset: z.boolean(), successor: text.optional(),
 })
 const roleChange = z.object({ revision: z.int(), role: text.min(1) })

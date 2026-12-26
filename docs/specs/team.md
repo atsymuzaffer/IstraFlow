@@ -67,3 +67,16 @@ Use validated current form values, never interpolate strings. Persist the
 intent before external execution. A write with unknown outcome must not retry
 automatically. Record the outcome without exposing credentials or SQL to users.
 Test against disposable data only. No production connections or main merge.
+
+## Operator tools and integration acceptance
+
+Restrict process starts by optional role, branch and department on both the
+catalog and the API. Treat organization-wide aggregate reports and file
+exports as separate permissions. A backup must be restorable to a new file,
+preserve workflow history and attachments, expire old sessions, and refuse
+to overwrite an existing database.
+
+SQL editors may use a column mapper or a restricted SQL statement with the
+same parameter binding semantics. Preview validates source, columns, variables
+and write policy without executing DML. Editing one view must not silently
+change a stored command. Support filters scoped to company profile fields.

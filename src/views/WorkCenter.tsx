@@ -6,7 +6,7 @@ import { inputClass } from '../components/ui/controls'
 import { useUiStore } from '../state/uiStore'
 import { useDomainState } from '../state/useDomainState'
 import { useSelectedPersona } from '../state/useSelectedPersona'
-import { hasRole } from '../domain/access'
+import { hasRole, inAudience } from '../domain/access'
 import { listPendingApprovals, overdue } from '../domain/engine'
 import { requestTitle } from '../lib/requests'
 import { requestStatusLabel } from '../lib/trLabels'
@@ -24,7 +24,7 @@ export function WorkCenter() {
   const canStart = hasRole(persona,'Requester')
   const items = buildInboxItems(state,listPendingApprovals(state, persona.role, persona.id))
   const corrections=state.requests.filter(r=>r.ownerId===persona.id && state.executions.some(e=>e.requestId===r.id && e.returned && e.status==='running'))
-  const catalog = state.workflows.filter(w => (!w.lifecycle || w.lifecycle==='active') && w.name.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')))
+  const catalog = state.workflows.filter(w => inAudience(persona,w) && (!w.lifecycle || w.lifecycle==='active') && w.name.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')))
   const events = [...state.historyEvents].reverse()
   const recent = [...new Map(events.map(event => [event.executionId,state.executions.find(e=>e.id===event.executionId)])).values()].slice(0,10)
   return <>

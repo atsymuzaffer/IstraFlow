@@ -1,5 +1,5 @@
 import { t } from '../../lib/i18n'
-import { Users, House, Database, History, ChartNoAxesColumn, ClipboardList, Inbox, Workflow } from 'lucide-react'
+import { ChartColumn, Users, House, Database, History, ChartNoAxesColumn, ClipboardList, Inbox, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { LogoLockup } from '../brand/Logo'
 import { PersonaSwitcher } from './PersonaSwitcher'
@@ -16,6 +16,7 @@ const NAV_ITEMS: { id: ViewId; label: string; icon: LucideIcon }[] = [
   { id: 'designer', label: t('Akış Tasarımı'), icon: Workflow },
   { id: 'people', label: 'Kullanıcılar', icon: Users },
   { id: 'sources', label: 'Veri kaynakları', icon: Database },
+  { id:'reports',label:'Şirket raporları',icon:ChartColumn },
   { id: 'audit', label: 'Denetim kayıtları', icon: History },
   { id: 'requests', label: t('Talepler'), icon: ClipboardList },
   { id: 'inbox', label: t('Onaylar'), icon: Inbox },

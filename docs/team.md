@@ -138,7 +138,10 @@ audit permissions. Only a full admin can manage another admin. Grant business
 roles separately to act as an approver or start requests. Approval pools are
 role-wide. Only assign a role to users cleared to see its entire queue.
 The server enforces access at the command boundary and hides SQL definitions
-from participants. All requesters can start all published forms.
+from participants. Use **Başlatma yetkisi** on a draft to narrow the catalog. A requester
+must match both nonempty organization fields exactly and have at least one
+of the listed extra roles. Empty restrictions admit all requesters. Server
+checks also cover form lookups, drafts and submissions.
 
 ## SQL sources and mutation steps
 
@@ -225,3 +228,29 @@ logic, not an access boundary. Detail rows contain a description, positive
 integer quantity and unit price with up to two decimal places. Totals are
 computed in cents. Detail and multi-select values use JSON strings, subject
 to the 4096-character per-field limit. The total is a display value.
+
+## Reports and recovery
+
+Admins with **Şirket raporları** see aggregate counts per published or archived
+workflow version. The report contains no employee form values. Only users with
+the additional **Rapor indirme** permission can download the spreadsheet CSV.
+SQL writers with report access also see unresolved operation IDs.
+
+To take a verified SQLite snapshot, provide a trusted source file and a fresh
+destination in a private directory on the server. Use the same command to
+restore a snapshot to another new file. For a coordinated restore, pause writes
+and stop the service before switching databases.
+
+```bash
+npm run team:backup -- "$ISTRA_DB" "$HOME/company-backup.sqlite"
+npm run team:backup -- "$HOME/company-backup.sqlite" "$HOME/company-restored.sqlite"
+```
+
+Compare the printed revision, account, request and execution counts. A nonzero
+unresolved count requires checking external writes. The copy strips sessions,
+validates database integrity, foreign keys and the workflow state, and refuses
+to overwrite a file. Discard partial copies if the command fails. Keep the
+original database for rollback and select the restored path with ISTRA_DB.
+Protect the private backup as carefully as the service database. It includes
+accounts, attachments and audit history. It cannot restore external SQL data.
+Reconcile writes since the backup before restarting any workflows.

@@ -987,7 +987,7 @@ export function NodeConfigPanel({
         </div>
 
         <div className="flex flex-none items-center gap-2 border-t border-(--border) px-4 py-3">
-          <Button variant="danger" size="sm" className="flex-1" onClick={deleteNode}>
+          <Button variant="danger" size="sm" className={studio?"mr-auto":"flex-1"} onClick={deleteNode}>
             <Trash2 size={14} aria-hidden="true" />
             Düğümü sil
           </Button>
@@ -997,7 +997,7 @@ export function NodeConfigPanel({
           <Button
             variant="primary"
             size="sm"
-            className="flex-1"
+            className={studio?"px-5":"flex-1"}
             type="submit"
             disabled={!dirty || validationIssues.length > 0}
           >

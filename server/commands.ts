@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { plan } from './mutation.ts'
-import { permitted, hasRole } from '../src/domain/access.ts'
+import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
 import { checkResubmission, updateRequest } from './requests.ts'
 import type { LookupOption } from '../src/domain/lookup.ts'
 import { FIELD_TYPES } from '../src/domain/fields.ts'
@@ -29,6 +29,8 @@ const node = { ...graph, nodeId: id }
 const config = { ...node, label }
 const decision = { edits: z.record(key, scalar).optional(), executionId: id, comment: z.string().max(2000).optional() }
 const command = z.discriminatedUnion('action', [
+  z.object({ action:z.literal('audience'),...graph,roles:z.array(id).max(32),
+    branch:z.string().trim().max(80),department:z.string().trim().max(80) }),
   z.object({ action: z.literal('createProcess'), name: z.string().trim().min(1).max(80),
     template: z.enum(['general', 'leave', 'support', 'blank']), description: z.string().trim().max(300).optional() }),
   z.object({ action: z.enum(['copy','version','publish','archive']), ...graph, name: z.string().trim().min(1).max(80).optional() }),
@@ -75,7 +77,7 @@ export function visibleState(state: AppState, actor: Persona): AppState {
   return {
     ...state,
     workflows: permitted(actor, 'design') ? state.workflows.map(redact)
-      : state.workflows.filter(w => isActive(w) || executions.some(e => e.workflowId === w.id)).map(redact),
+      : state.workflows.filter(w => (isActive(w) && inAudience(actor,w)) || executions.some(e => e.workflowId === w.id)).map(redact),
     roles: state.roles.filter(r => r.name !== 'Requester'),
     personas: [actor], executions,
     requests: state.requests.filter(r => requests.has(r.id)),
@@ -103,6 +105,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     else requireAccess(state.workflows.some(w => w.id === input.workflowId && isActive(w)))
     if (input.sourceId) checkResubmission(state, actor, input.sourceId, findWorkflow(state, input.workflowId))
     const workflow = findWorkflow(state, input.workflowId)
+    requireAccess(inAudience(actor,workflow))
     const labels: Record<string, string> = {}
     for (const field of formFieldsOf(workflow)) {
       if (field.type !== 'lookup') continue
@@ -185,6 +188,12 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       }
     }
     requireAccess(workflow.lifecycle === 'draft')
+    if (input.action==='audience') {
+      const {roles,branch,department}=input
+      if (roles.some(name=>!state.roles.some(r=>r.name===name && name!=='Requester'))) throw new Problem(422,'Rol bulunamadı.')
+      workflow.audience={roles,branch,department}
+      return {state,result:workflow,target,action}
+    }
     switch (input.action) {
       case 'configureWorkflowNode': result = service.configureWorkflowNode(input.config); break
       case 'moveWorkflowNode': result = service.moveWorkflowNode(input); break

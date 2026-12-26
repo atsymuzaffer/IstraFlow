@@ -60,6 +60,6 @@ export function currentUser(db: DatabaseSync, token: string, allowReset = false)
   `).get(digest(token), Date.now())
   if (!row) throw new Problem(401, 'Oturum açın.')
   if (!allowReset && row.reset) throw new Problem(428, 'Yeni parola belirleyin.')
-  const { roles, permissions } = JSON.parse(String(row.profile ?? '{}'))
-  return { roles, permissions, id: String(row.id), name: String(row.name), role: String(row.role) }
+  const { roles, permissions, branch, department } = JSON.parse(String(row.profile ?? '{}'))
+  return { roles, permissions, branch, department, id: String(row.id), name: String(row.name), role: String(row.role) }
 }

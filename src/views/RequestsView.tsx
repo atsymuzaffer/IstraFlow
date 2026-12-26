@@ -1,4 +1,4 @@
-import { hasRole } from '../domain/access'
+import { hasRole, inAudience } from '../domain/access'
 import { countLabel, t } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ClipboardList, Plus } from 'lucide-react'
@@ -71,7 +71,7 @@ export function RequestsView() {
   const source = typeof mode === 'object' ? mode : undefined
   const workflowId = source?.workflowId ?? selected?.workflowId
   const family = workflows.find(w => w.id === workflowId)?.familyId ?? workflowId
-  const active = workflows.filter(w => !w.lifecycle || w.lifecycle === 'active')
+  const active = workflows.filter(w => (!team || inAudience(persona,w)) && (!w.lifecycle || w.lifecycle === 'active'))
   const related = active.filter(w => (w.familyId ?? w.id) === family)
   const correcting = source && state.executions.some(e=>e.requestId===source.id && e.returned && e.status==='running')
   const returned = selectedDetail?.execution?.returned && selectedDetail.execution.status==='running'

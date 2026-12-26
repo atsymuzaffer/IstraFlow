@@ -8,7 +8,7 @@ import { ViewHeader } from '../components/shell/ViewHeader'
 import { roleLabel } from '../lib/trLabels'
 import { useSelectedPersona } from '../state/useSelectedPersona'
 
-const labels = { accounts: 'Hesap yönetimi', design: 'Tasarım', publish: 'Yayın', sources: 'Veri kaynakları', write: 'SQL yazma', audit: 'Denetim' }
+const labels = { reports:'Şirket raporları',export:'Rapor indirme', accounts: 'Hesap yönetimi', design: 'Tasarım', publish: 'Yayın', sources: 'Veri kaynakları', write: 'SQL yazma', audit: 'Denetim' }
 const blank = { id: '', name: '', login: '', branch: '', department: '', title: '', manager: '', active: true, role: 'Requester', roles: ['Requester'], permissions: [] }
 const fields = { login: 'Kullanıcı adı', name: 'Ad soyad', branch: 'Şube', department: 'Departman', title: 'Unvan' } as const
 const label = 'grid gap-1 text-xs text-(--fg-2)'

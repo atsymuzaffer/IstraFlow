@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "team:build": "tsc -b && vite build --mode team --outDir dist-team",
     "team:start": "node server/start.ts",
+    "team:backup": "node server/backup.ts",
     "team:user": "node server/user.ts",
     "verify:team": "node scripts/verify-team.mjs"
   },

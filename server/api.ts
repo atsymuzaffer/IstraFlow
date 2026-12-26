@@ -1,5 +1,6 @@
+import { report, csvReport } from './reports.ts'
 import { runWrites } from './mutation.ts'
-import { permitted, hasRole } from '../src/domain/access.ts'
+import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
 import { activate, auditLog, directory, updateStaff } from './staff.ts'
 import express from 'express'
 import type { DatabaseSync } from 'node:sqlite'
@@ -68,6 +69,8 @@ export function createApp(db: DatabaseSync) {
     await activate(db, () => currentUser(db, token(req), true), req.body)
     res.clearCookie(cookie, options).sendStatus(204)
   })
+  app.get('/api/reports', (req,res)=>res.json(report(db,currentUser(db,token(req)))))
+  app.get('/api/reports.csv', (req,res)=>res.attachment('IstraFlow.csv').type('text/csv').send(csvReport(db,currentUser(db,token(req)))))
   app.get('/api/audit', (req,res) => {
     if (!permitted(currentUser(db,token(req)), 'audit')) throw new Problem(403, 'Yetkiniz yok.')
     res.json(auditLog(db))
@@ -122,6 +125,7 @@ export function createApp(db: DatabaseSync) {
     if (!hasRole(actor, 'Requester')) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
     const {state}=readWorkspace(db)
     const workflow = findWorkflow(state,id)
+    if (!inAudience(actor,workflow)) throw new Problem(403,'Bu süreç için yetkiniz yok.')
     const correction=state.requests.some(r=>r.ownerId===actor.id && r.workflowId===id &&
       state.executions.some(e=>e.requestId===r.id && e.returned && e.status==='running'))
     if (!isActive(workflow) && !correction) throw new Problem(409, 'Bu sürüm artık yayında değil. Güncel sürümle yeni bir talep başlatın.')
@@ -129,11 +133,13 @@ export function createApp(db: DatabaseSync) {
   }
   app.route('/api/drafts/:id').get((req,res)=>{
     const actor=currentUser(db,token(req))
+    if (!hasRole(actor,'Requester') || !inAudience(actor,findWorkflow(readWorkspace(db).state,req.params.id))) throw new Problem(403,'Yetkiniz yok.')
     const row=db.prepare('SELECT content FROM drafts WHERE user_id=? AND workflow=?').get(actor.id,req.params.id)
     res.json({values:row ? JSON.parse(String(row.content)) : null})
   }).post((req,res)=>{
     const actor=currentUser(db,token(req))
-    if (!hasRole(actor,'Requester') || !isActive(findWorkflow(readWorkspace(db).state,req.params.id))) throw new Problem(403,'Yetkiniz yok.')
+    const workflow=findWorkflow(readWorkspace(db).state,req.params.id)
+    if (!hasRole(actor,'Requester') || !isActive(workflow) || !inAudience(actor,workflow)) throw new Problem(403,'Yetkiniz yok.')
     const values=req.body?.values
     if (!values || Array.isArray(values) || typeof values!=='object' || !Object.values(values).every(v=>typeof v==='string')) throw new Problem(400,'Formu kontrol edin.')
     db.prepare('INSERT OR REPLACE INTO drafts VALUES (?,?,?,?)').run(actor.id,req.params.id,JSON.stringify(values),new Date().toISOString())

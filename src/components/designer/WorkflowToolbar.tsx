@@ -1,5 +1,7 @@
 import { t } from '../../lib/i18n'
 import { useState } from 'react'
+import { useDomainState } from '../../state/useDomainState'
+import { roleLabel } from '../../lib/trLabels'
 import { sendCommand } from '../../domain/client'
 import type { Workflow } from '../../domain/types'
 import { useUiStore } from '../../state/uiStore'
@@ -13,6 +15,9 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
   workflows: Workflow[]
   select: (id: string) => void
 }) {
+  const {roles} = useDomainState()
+  const [open,show]=useState(false)
+  const [access,update]=useState(workflow.audience??{department:'',branch:'',roles:[] as string[]})
   const [name, setName] = useState('')
   const [copy, setCopy] = useState<false|'copy'|'createProcess'>(false)
   const [template, setTemplate] = useState('general')
@@ -24,6 +29,14 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
     select(id)
   }
 
+  async function saveAudience() {
+    setBusy(true)
+    setError('')
+    try {
+      await sendCommand({action:'audience',workflowId:workflow.id,...access})
+      show(false)
+    } catch(e) {setError((e as Error).message)} finally {setBusy(false)}
+  }
   async function change(action: 'createProcess' | 'copy' | 'version' | 'publish' | 'archive') {
     if (action === 'archive' && !window.confirm(t('Bu sürüm arşivlensin mi? Mevcut talepler etkilenmez.'))) return
     setBusy(true)
@@ -72,6 +85,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
           ) : (
             <Button variant="primary" disabled={busy} onClick={() => change('version')}>{t('Yeni sürüm')}</Button>
           )}
+          {workflow.lifecycle==='draft' && <Button disabled={busy} onClick={()=>show(!open)}>Başlatma yetkisi</Button>}
           <Button disabled={busy} onClick={()=>setCopy('createProcess')}>Yeni süreç</Button>
           <Button disabled={busy} onClick={() => setCopy('copy')}>{t('Kopyala')}</Button>
           {workflow.lifecycle !== 'archived' && (
@@ -79,6 +93,13 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
           )}
         </>
       )}
+      {open && workflow.lifecycle==='draft' && <div className="flex basis-full flex-wrap items-center gap-3 border-t border-(--border) pt-3 text-xs">
+        <p className="basis-full text-(--fg-2)">Talep sahibi rolü gerekir. Boş bırakılan ölçütler sınırlama getirmez. Seçilen rollerden biri yeterlidir.</p>
+        <input className={inputClass()+' max-w-48'} aria-label="Şube" placeholder="Şube" maxLength={80} value={access.branch} onChange={e=>update({...access,branch:e.target.value})}/>
+        <input className={inputClass()+' max-w-48'} aria-label="Departman" placeholder="Departman" maxLength={80} value={access.department} onChange={e=>update({...access,department:e.target.value})}/>
+        {roles.map(r=><label key={r.id}><input type="checkbox" checked={access.roles.includes(r.name)} onChange={e=>update({...access,roles:e.target.checked?[...access.roles,r.name]:access.roles.filter(v=>v!==r.name)})}/> {roleLabel(r.name)}</label>)}
+        <Button disabled={busy} onClick={saveAudience}>Yetkiyi kaydet</Button>
+      </div>}
       {error && <p role="alert" className="basis-full text-xs text-(--rejected)">{error}</p>}
     </header>
   )

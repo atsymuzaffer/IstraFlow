@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowLeft, ClipboardCheck, History } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, History, Search } from 'lucide-react'
 import type { JournalEntry, ReviewDecision } from '../../domain/writeReviews'
 import { api } from '../../domain/client'
 import { WriteStatusBadge } from './WriteStatusBadge'
@@ -29,23 +29,36 @@ export function WriteDetail({ entry, userId, onSaved, onBack }: Props) {
   const [error, fail] = useState('')
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [inspection, setInspection] = useState<{ count: number; more: boolean; checkedAt: string }>()
+  const [checkError, setCheckError] = useState('')
+  const reference = { userId, execution, node, request, started, status, latest }
+  async function inspect() {
+    if (!entry.canInspect || checking || busy) return
+    setChecking(true)
+    setCheckError('')
+    setInspection(undefined)
+    verify(false)
+    try {
+      const result = await api('reports/writes/inspect', reference)
+      if (result) setInspection(result)
+    } catch (e) {
+      setCheckError((e as Error).message)
+    } finally {
+      setChecking(false)
+    }
+  }
   const closing = decision === 'applied' || decision === 'absent'
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || category === 'completed') return
+    if (busy || checking || category === 'completed') return
     if (!note.trim()) return fail('İnceleme notu zorunludur.')
     if (closing && !verified) return fail('Önce hedef sistemdeki sonucu kontrol edin.')
     wait(true)
     fail('')
     try {
       const result = await api('reports/writes', {
-        userId,
-        execution,
-        node,
-        request,
-        started,
-        status,
-        latest,
+        ...reference,
         decision,
         note: note.trim(),
         verified,
@@ -118,9 +131,41 @@ export function WriteDetail({ entry, userId, onSaved, onBack }: Props) {
         </p>
       )}
 
+      {entry.canInspect && (
+        <div className="space-y-2 rounded-md border border-(--border) bg-(--surface) p-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button disabled={checking || busy} onClick={inspect}>
+              <Search size={14} aria-hidden />
+              {checking ? 'Kontrol ediliyor…' : 'Hedefte ara'}
+            </Button>
+            <span role="status" className="text-xs tabular-nums">
+              {inspection ? (
+                <>
+                  {inspection.count}
+                  {inspection.more ? '+' : ''} eşleşen satır /{' '}
+                  {new Date(inspection.checkedAt).toLocaleTimeString('tr')}
+                </>
+              ) : (
+                'Talep numarasıyla salt okunur kontrol'
+              )}
+            </span>
+          </div>
+          {checkError && (
+            <p role="alert" className="text-xs text-(--rejected)">
+              {checkError}
+            </p>
+          )}
+          {inspection && (
+            <p className="max-w-prose text-xs leading-5 text-(--fg-2)">
+              Bu sayı aynı talep numarasını taşıyan mevcut satırları gösterir. İşlemin sonucunu ayrıca
+              doğrulayın.
+            </p>
+          )}
+        </div>
+      )}
       {category !== 'completed' && (
         <form onSubmit={submit} className="border-t border-(--border) pt-4">
-          <fieldset disabled={busy} className="min-w-0 space-y-3">
+          <fieldset disabled={busy || checking} className="min-w-0 space-y-3">
             <legend className="mb-2 font-semibold">
               {category === 'reviewed' ? 'İncelemeyi yeniden aç' : 'İşlemi incele'}
             </legend>

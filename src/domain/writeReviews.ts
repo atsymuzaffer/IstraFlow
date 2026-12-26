@@ -20,6 +20,7 @@ export interface JournalEntry {
   table: string
   operation: string
   each: boolean
+  canInspect: boolean
   started: string
   status: WriteStatus
   category: Exclude<JournalFilter, 'all'>

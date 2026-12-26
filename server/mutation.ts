@@ -1,4 +1,4 @@
-import { rowsOf, numeric, checkGrid } from '../src/domain/grid.ts'
+import { rowsOf, numeric, checkGrid, rowLimit } from '../src/domain/grid.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { finishSql, formFieldsOf } from '../src/domain/engine.ts'
 import { parseMutation, type Binding, type Mutation } from '../src/domain/mutation.ts'
@@ -43,6 +43,54 @@ export function plan(config: Mutation, graph: WorkflowSnapshot) {
   return { query, src, grid }
 }
 
+// Derive the only admissible lookup key from the saved step. A SET
+// assignment or a form-controlled filter is not a stable request identity.
+export function requestColumn(query: ReturnType<typeof parseMutation>) {
+  const pairs = query.operation === 'INSERT' ? query.bindings : query.where
+  const ids = pairs.filter((b) => b.key === '_requestId')
+  return ids.length === 1 ? ids[0].column : undefined
+}
+
+function identifier(value: string, ms: boolean) {
+  return ms ? '[' + value.replaceAll(']', ']]') + ']' : '"' + value.replaceAll('"', '""') + '"'
+}
+
+export function presenceQuery(query: ReturnType<typeof parseMutation>, schema?: string) {
+  const column = requestColumn(query)
+  if (!column) throw new Problem(422, 'Bu adımda talep numarasına bağlı bir hedef sütunu yok.')
+  const ms = schema !== undefined
+  const table = (ms ? identifier(schema, true) + '.' : '') + identifier(query.table, ms)
+  const cap = rowLimit + 1
+  const target = table + ' WHERE ' + identifier(column, ms)
+  return ms
+    ? 'SELECT TOP (' + cap + ') 1 FROM ' + target + ' = @p0'
+    : 'SELECT 1 FROM ' + target + ' = ? LIMIT ' + cap
+}
+
+export async function inspectTarget(config: Mutation, graph: WorkflowSnapshot, requestId: string) {
+  const { query, src } = plan(config, graph)
+  const sql = presenceQuery(query, src.driver === 'mssql' ? src.schema : undefined)
+  let count: number
+  try {
+    if (src.driver === 'sqlite') {
+      const target = new DatabaseSync(src.path, { readOnly: true, enableDoubleQuotedStringLiterals: false })
+      try {
+        count = target.prepare(sql).all(requestId).length
+      } finally {
+        target.close()
+      }
+    } else {
+      count = (await sqlServer(src, sql, [requestId])).length
+    }
+  } catch {
+    throw new Problem(
+      503,
+      'Hedef kontrol edilemedi. Bağlantıyı, okuma iznini ve hedef sütunu kontrol edin.',
+    )
+  }
+  return { count: Math.min(count, rowLimit), more: count > rowLimit, checkedAt: new Date().toISOString() }
+}
+
 export function compileWrite(
   query: ReturnType<typeof parseMutation>,
   schema: string[],
@@ -51,8 +99,7 @@ export function compileWrite(
   offset = 0,
 ) {
   const ms = owner !== undefined
-  const quote = (s: string) =>
-    ms ? '[' + s.replaceAll(']', ']]') + ']' : '"' + s.replaceAll('"', '""') + '"'
+  const quote = (s: string) => identifier(s, ms)
   const table = (ms ? quote(owner) + '.' : '') + quote(query.table)
   const values: (string | number | null)[] = []
   function col(b: Binding) {

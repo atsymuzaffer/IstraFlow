@@ -10,8 +10,9 @@ import { digest } from './auth.ts'
 import { snapshot } from './backup.ts'
 import { dispatch } from './commands.ts'
 import { openDatabase, readWorkspace } from './database.ts'
-import { runWrites } from './mutation.ts'
-import { reviewWrite, writeJournal } from './writeReviews.ts'
+import { parseMutation } from '../src/domain/mutation.ts'
+import { presenceQuery, runWrites } from './mutation.ts'
+import { inspectReviewedTarget, reviewWrite, writeJournal } from './writeReviews.ts'
 import type { JournalEntry, JournalPage } from '../src/domain/writeReviews.ts'
 
 const admin = { id: 'admin', role: 'Admin', name: 'Ece' }
@@ -240,4 +241,96 @@ test('schema 7 upgrades preserve old write records beyond the former 100 row lim
   assert.equal(page.entries.length, 1)
   assert.equal(page.entries[0].request, 'ref-0')
   assert.equal(writeJournal(db, admin, { query: 'REF-100' }).total, 1)
+})
+
+test('target inspection uses the recorded request only, caps matches and releases no row values', async (t) => {
+  const { db, park, call, target, journal } = await setup(t)
+  const execution = park('invalid')
+  await runWrites(db, manager, execution)
+  const before = readWorkspace(db)
+  const entry = (await journal()).entries[0]
+  assert.ok(entry.canInspect)
+  const { node, request, status, started, latest } = entry
+  const input = { execution, node, request, status, started, latest, userId: admin.id }
+  const route = 'reports/writes/inspect'
+  const inspect = async () => {
+    const response = await call('admin', route, input)
+    assert.equal(response.status, 200)
+    const result = (await response.json()) as { count: number; more: boolean; checkedAt: string }
+    assert.deepEqual(Object.keys(result).sort(), ['checkedAt', 'count', 'more'])
+    return result
+  }
+  assert.equal((await call('admin', route, { ...input, table: 'Sales' })).status, 400)
+  assert.equal((await call('admin', route, { ...input, request: 'another-id' })).status, 409)
+  assert.equal((await call('owner', route, { ...input, userId: 'owner' })).status, 403)
+  db.prepare("INSERT INTO staff VALUES ('other',1,0,?)").run(
+    JSON.stringify({ permissions: ['reports', 'write'] }),
+  )
+  assert.equal((await call('other', route, { ...input, userId: 'other' })).status, 403)
+  const page = (await (await call('other', 'reports/writes')).json()) as JournalPage
+  assert.equal(page.entries[0].canInspect, false)
+  target.prepare("INSERT INTO Sales VALUES ('unrelated','ok')").run()
+  assert.equal((await inspect()).count, 0)
+  target.prepare("INSERT INTO Sales VALUES (?,'ok')").run(request)
+  const one = await inspect()
+  assert.equal(one.count, 1)
+  assert.equal(one.more, false)
+  let checked = 0
+  await assert.rejects(
+    inspectReviewedTarget(db, () => (checked++ ? owner : admin), input),
+    { status: 403 },
+  )
+  target.exec('DROP TABLE Sales; CREATE TABLE Sales(Id TEXT, Name TEXT)')
+  const insert = target.prepare('INSERT INTO Sales VALUES (?,?)')
+  for (let i = 0; i < 101; i++) insert.run(request, 'confidential')
+  const multiple = await inspect()
+  assert.equal(multiple.count, 100)
+  assert.equal(multiple.more, true)
+  assert.equal(target.prepare('SELECT count(*) AS n FROM Sales').get()?.n, 101)
+  target.exec('DROP TABLE Sales')
+  const unavailable = await call('admin', route, input)
+  assert.equal(unavailable.status, 503)
+  assert.doesNotMatch(await unavailable.text(), /Sales|SQLITE|no such table/)
+  assert.deepEqual(readWorkspace(db), before)
+  assert.equal(
+    (
+      await call('admin', 'reports/writes', {
+        ...input,
+        decision: 'absent',
+        verified: true,
+        note: 'Confirmed separately',
+      })
+    ).status,
+    200,
+  )
+  assert.equal((await call('admin', route, input)).status, 409)
+  const closed = (await journal('reviewed')).entries[0]
+  assert.equal(closed.canInspect, false)
+  assert.equal((await call('admin', route, { ...input, latest: closed.latest })).status, 422)
+})
+
+test('target queries bind the request ID and require a single explicit identity mapping', () => {
+  const insert = parseMutation('INSERT INTO [Order Lines] ([Order id], Name) VALUES (@_requestId,@name)')
+  assert.equal(
+    presenceQuery(insert, 'sales]data'),
+    'SELECT TOP (101) 1 FROM [sales]]data].[Order Lines] WHERE [Order id] = @p0',
+  )
+  assert.equal(presenceQuery(insert), 'SELECT 1 FROM "Order Lines" WHERE "Order id" = ? LIMIT 101')
+  for (const sql of [
+    'DELETE FROM Sales WHERE Id=@_requestId',
+    'UPDATE Sales SET Name=@name WHERE Id=@_requestId AND Line=@_rowNumber',
+  ]) {
+    assert.equal(
+      presenceQuery(parseMutation(sql), 'dbo'),
+      'SELECT TOP (101) 1 FROM [dbo].[Sales] WHERE [Id] = @p0',
+    )
+  }
+  for (const sql of [
+    'INSERT INTO Sales (Name) VALUES (@name)',
+    'INSERT INTO Sales (Id,Other) VALUES (@_requestId,@_requestId)',
+    'DELETE FROM Sales WHERE Id=@_ownerId',
+    'UPDATE Sales SET Id=@_requestId WHERE Name=@name',
+  ]) {
+    assert.throws(() => presenceQuery(parseMutation(sql)), { status: 422 })
+  }
 })

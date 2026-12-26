@@ -1,4 +1,4 @@
-import { reviewWrite, writeJournal } from './writeReviews.ts'
+import { inspectReviewedTarget, reviewWrite, writeJournal } from './writeReviews.ts'
 import { workspaceView, currentView } from './workspaceView.ts'
 import { notifications } from './notifications.ts'
 import { report, csvReport } from './reports.ts'
@@ -76,6 +76,9 @@ export function createApp(db: DatabaseSync) {
   app.get('/api/reports', (req,res)=>res.json(report(db,currentUser(db,token(req)))))
   app.get('/api/reports/writes', (req, res) => {
     res.json(writeJournal(db, currentUser(db, token(req)), req.query))
+  })
+  app.post('/api/reports/writes/inspect', async (req, res) => {
+    res.json(await inspectReviewedTarget(db, () => currentUser(db, token(req)), req.body))
   })
   app.post('/api/reports/writes', (req, res) => {
     res.json(reviewWrite(db, () => currentUser(db, token(req)), req.body))

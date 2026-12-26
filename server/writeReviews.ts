@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { permitted } from '../src/domain/access.ts'
+import { inspectTarget, requestColumn } from './mutation.ts'
 import { parseMutation } from '../src/domain/mutation.ts'
 import type { AppState, Persona } from '../src/domain/types.ts'
 import type {
@@ -103,9 +104,15 @@ export function writeJournal(db: DatabaseSync, actor: Persona, query: unknown): 
     const config = node?.type === 'sql' ? node.config : undefined
     let table = '',
       operation = ''
+    let canInspect = false
     if (config) {
       try {
         const parsed = parseMutation(config.statement)
+        canInspect =
+          row.status === 'check' &&
+          group === 'open' &&
+          permitted(actor, 'sources') &&
+          !!requestColumn(parsed)
         table = parsed.table
         operation = parsed.operation
       } catch {
@@ -127,6 +134,7 @@ export function writeJournal(db: DatabaseSync, actor: Persona, query: unknown): 
       table,
       operation,
       each: !!config?.each,
+      canInspect,
       reviews: [],
     }
     const text = normalize(
@@ -164,7 +172,7 @@ export function writeJournal(db: DatabaseSync, actor: Persona, query: unknown): 
 }
 
 const id = z.string().min(1).max(128)
-const review = z.strictObject({
+const reference = z.strictObject({
   userId: id,
   execution: id,
   node: id,
@@ -172,10 +180,52 @@ const review = z.strictObject({
   started: z.string().max(64),
   status: z.enum(['pending', 'check', 'unclaimed']),
   latest: z.number().int().nonnegative(),
+})
+const review = reference.extend({
   decision: z.enum(['note', 'applied', 'absent', 'reopen']),
   note: z.string().trim().min(1).max(1000),
   verified: z.boolean(),
 })
+
+function matchReview(db: DatabaseSync, actor: Persona, data: z.infer<typeof reference>) {
+  if (data.userId !== actor.id) throw new Problem(403, 'Oturum değişti. Sayfayı yenileyin.')
+  const { state, revision } = readWorkspace(db)
+  const row = journalRows(db, state, true).find(
+    (r) => r.execution === data.execution && r.node === data.node,
+  )
+  if (
+    !row ||
+    row.status !== data.status ||
+    row.latest !== data.latest ||
+    row.request !== data.request ||
+    row.started !== data.started
+  )
+    throw new Problem(409, 'SQL işlem kaydı değişti. Yenileyip son durumu kontrol edin.')
+  return { row, state, revision }
+}
+
+// No connection, statement, target identifier or filter value from the UI.
+// Never hold a workspace write transaction across external reads.
+export async function inspectReviewedTarget(db: DatabaseSync, current: () => Persona, body: unknown) {
+  const input = reference.safeParse(body)
+  function allowed() {
+    const actor = current()
+    requireAccess(actor)
+    if (!permitted(actor, 'sources')) throw new Problem(403, 'Veri kaynağı yetkiniz yok.')
+    if (!input.success) throw new Problem(400, 'İşlem bilgilerini kontrol edin.')
+    const { row, state } = matchReview(db, actor, input.data)
+    if (row.status !== 'check' || category(row) !== 'open')
+      throw new Problem(422, 'Yalnızca doğrulanamayan açık işlemler kontrol edilebilir.')
+    const execution = state.executions.find((e) => e.id === row.execution && e.requestId === row.request)
+    const node = execution?.workflowSnapshot.nodes.find((n) => n.id === row.node)
+    if (!execution || node?.type !== 'sql') throw new Problem(422, 'SQL adımı bulunamadı.')
+    return { config: node.config, graph: execution.workflowSnapshot, requestId: execution.requestId }
+  }
+  const { config, graph, requestId } = allowed()
+  const result = await inspectTarget(config, graph, requestId)
+  allowed()
+  return result
+}
 
 // Only annotate the journal. Never change an execution outcome, contact the
 // target, or imply that an operator observation is a successful SQL response.
@@ -186,19 +236,7 @@ export function reviewWrite(db: DatabaseSync, current: () => Persona, body: unkn
     const input = review.safeParse(body)
     if (!input.success) throw new Problem(400, 'İşlem bilgilerini ve inceleme notunu kontrol edin.')
     const data = input.data
-    if (data.userId !== actor.id) throw new Problem(403, 'Oturum değişti. Sayfayı yenileyin.')
-    const { state, revision } = readWorkspace(db)
-    const row = journalRows(db, state, true).find(
-      (r) => r.execution === data.execution && r.node === data.node,
-    )
-    if (
-      !row ||
-      row.status !== data.status ||
-      row.latest !== data.latest ||
-      row.request !== data.request ||
-      row.started !== data.started
-    )
-      throw new Problem(409, 'SQL işlem kaydı değişti. Yenileyip son durumu kontrol edin.')
+    const { row, revision } = matchReview(db, actor, data)
     if ((category(row) === 'reviewed') !== (data.decision === 'reopen'))
       throw new Problem(422, 'İnceleme durumu bu işlem için uygun değil.')
     if (data.decision === 'applied' || data.decision === 'absent') {

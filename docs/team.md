@@ -596,3 +596,21 @@ start time and latest review revision in a write transaction. A stale edit
 returns 409. GET /api/reports continues to return up to 100 open summaries
 with a separate openWrites count. Backups use the same open definition.
 The aggregate CSV excludes all journal details and notes.
+
+**Hedefte ara** is an optional read-only presence check for open, indeterminate
+writes. The administrator must also have **Veri kaynakları** permission. The
+original INSERT must bind exactly one column to @_requestId, or the original
+UPDATE or DELETE must use that parameter in exactly one WHERE predicate.
+The server derives the target and key from the recorded step, checks the
+current connection and writable table allowlist, and binds the stored request
+ID. This never accepts a custom query, connection, table or search value.
+Grant SELECT on the request key column to the configured account only if
+using this feature. Keep connection aliases stable across workflow versions.
+
+POST /api/reports/writes/inspect checks the current session and review both
+before and after the read. It returns only a timestamp, matching row count
+and overflow flag (over 100). No data cells, counts or diagnostic results
+are stored by the check. Existing rows, additional WHERE conditions and
+replica lag can all make the count inconclusive. The query inspects only the
+request identifier, not the contents, affected rows or transaction outcome.
+It never chooses a review result or bypasses manual verification.

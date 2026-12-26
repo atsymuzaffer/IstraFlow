@@ -208,6 +208,7 @@ export type HistoryEventType =
   | 'corrected'
   | 'sql-written'
   | 'cancelled'
+  | 'claimed'
   | 'delegated'
   | 'attached'
   | 'commented'

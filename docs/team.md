@@ -303,3 +303,18 @@ selection logic. It assumes approval without edits and successful SQL steps.
 It does not create a request, inspect staff availability, resolve live lists
 or execute SQL. Provide example lookup codes manually. Apply panel changes
 before testing. The publication checks still run independently.
+
+## Work center and assignments
+
+**Üstlen** claims a shared, single-role approval in the same revision-checked
+transaction as other request actions. It records the actor without resetting
+the deadline. A claimed task becomes available to the role again at expiry.
+Parallel and overdue items cannot be claimed. The work center orders tasks
+by deadline and separates shared, personal, due today and overdue work.
+Requests can be searched by title, process name, full ID or displayed suffix.
+
+SQLite schema v5 adds a pins table for account-specific favorites. Stop the
+server and back up the database before upgrading. Favorites follow the active
+version of the same workflow family. Saved drafts retain the original version.
+Only currently authorized and active entries appear on the home screen.
+Draft contents load on demand and are excluded from browser storage.

@@ -241,6 +241,7 @@ const HISTORY_EVENT_TYPES = new Set([
   'returned','corrected',
   'sql-written',
   'attached',
+  'claimed',
   'delegated',
   'commented',
   'cancelled',

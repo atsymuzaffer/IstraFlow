@@ -328,3 +328,49 @@ test('related tables, cascading lists and session restrictions hold through subm
   assert.equal((await submit('PC2')).status, 422)
   assert.equal((await submit('PC1')).status, 200)
 })
+
+test('a queue claim is exclusive, rejects self-assignment and preserves the deadline', async t => {
+  const {db, call, command} = await fixture(t)
+  db.prepare("INSERT INTO users VALUES ('Peer','peer','Peer','Manager','',x'00')").run()
+  db.prepare("INSERT INTO sessions VALUES (?, 'Peer', ?)").run(digest('Peer'),Date.now()+90000)
+  const workflowId = readWorkspace(db).state.workflows[0].id
+  const result = await command('Requester',{action:'submitRequest',workflowId,formData:{product:'Desk',quantity:1,unitPrice:1}})
+  assert.equal(result.status,200)
+  const before = readWorkspace(db).state.executions[0]
+  const claim = {action:'claim',requestId:before.requestId}
+  assert.equal((await command('Requester',claim)).status,403)
+  assert.equal((await command('Manager',claim)).status,200)
+  const after = readWorkspace(db).state
+  assert.equal(after.executions[0].updatedAt,before.updatedAt)
+  assert.equal(after.executions[0].delegateId,'Manager')
+  assert.equal(after.historyEvents.at(-1)?.type,'claimed')
+  assert.equal((await command('Peer',claim)).status,403)
+  assert.equal((await command('Peer',{action:'approve',executionId:before.id})).status,403)
+  assert.equal((await command('Manager',claim)).status,422)
+  assert.equal((await (await call('Peer','state')).json() as {state:AppState}).state.requests.length,0)
+  assert.equal((await command('Manager',{action:'approve',executionId:before.id})).status,200)
+})
+
+test('catalog pins follow the family, drafts stay on the original version and access is rechecked', async t => {
+  const {db, call, command} = await fixture(t)
+  const id=readWorkspace(db).state.workflows[0].id
+  const catalog=async (user='Requester') => (await call(user,'catalog')).json() as Promise<{pinned:string[],drafts:Record<string,string>}>
+  assert.equal((await call('Manager','catalog/'+id,{pinned:true})).status,403)
+  assert.equal((await call('Requester','catalog/'+id,{pinned:true})).status,204)
+  assert.equal((await call('Requester','drafts/'+id,{values:{product:'Paper'}})).status,204)
+  assert.deepEqual((await catalog()).pinned,[id])
+  assert.ok((await catalog()).drafts[id])
+  db.prepare("INSERT INTO staff VALUES ('Manager',1,0,?)").run(JSON.stringify({roles:['Requester']}))
+  assert.deepEqual(await catalog('Manager'),{pinned:[],drafts:{}})
+  const next = await command('Admin',{action:'version',workflowId:id})
+  const workflowId = (await next.json() as {result:Workflow}).result.id
+  assert.equal((await call('Requester','catalog/'+workflowId,{pinned:true})).status,403)
+  assert.equal((await command('Admin',{action:'audience',workflowId,roles:[],department:'IT',branch:''})).status,200)
+  assert.equal((await command('Admin',{action:'publish',workflowId})).status,200)
+  assert.deepEqual(await catalog(),{pinned:[],drafts:{}})
+  assert.equal((await call('Requester','catalog/'+workflowId,{pinned:true})).status,403)
+  db.prepare("INSERT INTO staff VALUES ('Requester',1,0,?)").run(JSON.stringify({department:'IT'}))
+  assert.deepEqual(await catalog(),{pinned:[workflowId],drafts:{}})
+  assert.equal((await call('Requester','catalog/'+workflowId,{pinned:false})).status,204)
+  assert.deepEqual(await catalog(),{pinned:[],drafts:{}})
+})

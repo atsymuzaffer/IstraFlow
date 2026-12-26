@@ -9,7 +9,8 @@ export type ViewId = NavigationView
 
 interface UiState {
   launchId: string | null
-  startProcess: (id?:string) => void
+  draftValues: Record<string,string> | undefined
+  startProcess: (id?:string, draftValues?:Record<string,string>) => void
   view: ViewId
   personaId: string | null
   /** UI-only request selection shared by Requests and cross-view navigation. */
@@ -55,8 +56,9 @@ export const useUiStore = create<UiState>()(
 
       return {
         launchId: null,
-        startProcess: (id = '') => {
-          set({view:'requests', launchId:id, selectedDesignerNodeId:null})
+        draftValues: undefined,
+        startProcess: (id = '', draftValues) => {
+          set({view:'requests', launchId:id, draftValues, selectedDesignerNodeId:null})
           recordNavigation()
         },
         view: 'designer',
@@ -66,7 +68,7 @@ export const useUiStore = create<UiState>()(
         selectedDesignerNodeId: null,
         setView: (view) => {
           if (get().view === view) return
-          set({ view, launchId:null, selectedDesignerNodeId: null })
+          set({ view, launchId:null, draftValues:undefined, selectedDesignerNodeId: null })
           recordNavigation()
         },
         setPersonaId: (personaId) => set({ personaId }),
@@ -95,12 +97,12 @@ export const useUiStore = create<UiState>()(
         openRequest: (requestId) => {
           const current = get()
           if (current.view === 'requests' && current.selectedRequestId === requestId) return
-          set({ view: 'requests', launchId:null, selectedRequestId: requestId, selectedDesignerNodeId: null })
+          set({ view: 'requests', launchId:null, draftValues:undefined, selectedRequestId: requestId, selectedDesignerNodeId: null })
           recordNavigation()
         },
         restoreNavigation: (view, selectedRequestId, selectedApprovalExecutionId) => {
           set({
-            launchId:null, view,
+            launchId:null, draftValues:undefined, view,
             selectedRequestId,
             selectedApprovalExecutionId,
             selectedDesignerNodeId: null,

@@ -38,6 +38,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['copy','version','publish','archive']), ...graph, name: z.string().trim().min(1).max(80).optional() }),
   z.object({ action: z.literal('delegate'), requestId: id, login: z.string().trim().toLowerCase().max(96) }),
   z.object({ action: z.literal('attach'), requestId: id, name: z.string().max(140).regex(/^[\p{L}\p{N} _()-]+\.(pdf|png)$/iu), content: z.base64().max(1398104) }),
+  z.object({ action: z.literal('claim'), requestId: id }),
   z.object({ action: z.literal('cancel'), requestId: id }),
   z.object({ action: z.literal('comment'), requestId: id, comment: z.string().trim().min(1).max(2000) }),
   z.object({ action: z.literal('submitRequest'), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, scalar) }),

@@ -119,6 +119,8 @@ function eventTitle(event: HistoryEvent, execution: Execution): string {
       return t('Talep geri çekildi')
     case 'attached':
       return t('Dosya eklendi')
+    case 'claimed':
+      return 'Görev üstlenildi'
     case 'delegated':
       return t('Onay devredildi') + ' (' + event.data?.recipient + ')'
     case 'commented':

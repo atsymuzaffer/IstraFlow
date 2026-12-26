@@ -21,6 +21,7 @@ type Step = 'pick' | 'form' | 'success'
 interface NewRequestPanelProps {
   correcting?: boolean
   initialId?: string
+  initialDraft?: Record<string,string>
   source?: Request
   workflows: Workflow[]
   actor: Persona | undefined
@@ -160,7 +161,7 @@ function WorkflowValidationNotice({
  * submit → success feedback. All mutations go through the service layer.
  */
 export function NewRequestPanel({
-  source, initialId, correcting,
+  source, initialId, initialDraft, correcting,
   workflows,
   actor,
   onCancel,
@@ -171,7 +172,7 @@ export function NewRequestPanel({
     initialId ?? workflows[0]?.id ?? null,
   )
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(Object.entries(source?.formData ?? {}).map(([k, v]) => [k, String(v)])),
+    Object.fromEntries(Object.entries(source?.formData ?? initialDraft ?? {}).map(([k, v]) => [k, String(v)])),
   )
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})

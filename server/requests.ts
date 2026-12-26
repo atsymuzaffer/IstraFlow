@@ -23,18 +23,19 @@ export function checkResubmission(state: AppState, actor: Persona, sourceId: str
 
 type Operation =
   | { action: 'comment'; requestId: string; comment: string }
+  | { action: 'claim'; requestId: string }
   | { action: 'cancel'; requestId: string }
   | { action: 'delegate'; requestId: string; login: string }
   | { action: 'attach'; requestId: string; name: string; content: string }
 
-const events = { cancel: 'cancelled', comment: 'commented', delegate: 'delegated', attach: 'attached' } as const
+const events = { claim: 'claimed', cancel: 'cancelled', comment: 'commented', delegate: 'delegated', attach: 'attached' } as const
 
 export function updateRequest(db: DatabaseSync, state: AppState, actor: Persona, input: Operation) {
   const request = state.requests.find(r => r.id === input.requestId)
   const execution = state.executions.find(e => e.requestId === input.requestId)
   const owner = request?.ownerId === actor.id
   const assigned = listPendingApprovals(state, actor.role, actor.id, actor.roles).some(p => p.requestId === input.requestId)
-  const allowed = input.action === 'delegate' ? assigned : owner || (input.action === 'comment' && assigned)
+  const allowed = input.action === 'delegate' || input.action === 'claim' ? assigned : owner || (input.action === 'comment' && assigned)
   if (!request || !execution || !allowed) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
   if (execution.status !== 'running') throw new Problem(422, 'Talep zaten sonuçlandı.')
   if (input.action==='cancel' && state.historyEvents.some(e=>e.executionId===execution.id &&
@@ -44,6 +45,16 @@ export function updateRequest(db: DatabaseSync, state: AppState, actor: Persona,
   const at = new Date().toISOString()
   let data: Record<string, unknown> = {}
   if (input.action === 'comment') data = { comment: input.comment }
+  if (input.action === 'claim') {
+    const node = execution.workflowSnapshot.nodes.find(n => n.id === execution.currentNodeId)
+    if (node?.type !== 'approval' || node.config.parallel?.length || execution.delegateId ||
+        overdue(execution.updatedAt, Date.now(), node.config.deadline)) {
+      throw new Problem(422, 'Yalnızca süresi dolmamış ortak görevler üstlenilebilir.')
+    }
+    // Keep the original deadline. Expiry releases the assignment to the role.
+    execution.delegateId = actor.id
+    data = { recipient: actor.name, recipientId: actor.id }
+  }
   if (input.action === 'delegate') {
     const node=execution.workflowSnapshot.nodes.find(n=>n.id===execution.currentNodeId)
     if (node?.type!=='approval' || node.config.parallel?.length) throw new Problem(422,'Paralel adım devredilemez.')

@@ -13,6 +13,8 @@ import { team, workflowService } from '../domain/client'
 import { useDomainState } from '../state/useDomainState'
 import { useSelectedPersona } from '../state/useSelectedPersona'
 import { useUiStore } from '../state/uiStore'
+import { inputClass } from '../components/ui/controls'
+import { requestTitle } from '../lib/requests'
 import { requestStatusLabel } from '../lib/trLabels'
 import type { Request, RequestStatus } from '../domain/types'
 
@@ -36,6 +38,8 @@ export function RequestsView() {
   const { requests, workflows } = state
   const { persona } = useSelectedPersona()
   const canSubmit = !team || hasRole(persona, 'Requester')
+  const [query, search] = useState('')
+  const initialDraft = useUiStore(s => s.draftValues)
   const launch = useUiStore(s=>s.launchId)
   const [mode, setMode] = useState<'browse' | 'new' | Request>(launch!==null && canSubmit ? 'new' : 'browse')
   const [filter, setFilter] = useState<StatusFilter>('all')
@@ -49,8 +53,13 @@ export function RequestsView() {
     [requests],
   )
   const filtered = useMemo(
-    () => (filter === 'all' ? sorted : sorted.filter((r) => r.status === filter)),
-    [sorted, filter],
+    () => {
+      const phrase = query.trim().replace(/^#/, '').toLocaleLowerCase('tr')
+      const names = new Map(workflows.map(w => [w.id, w.name]))
+      return sorted.filter(r => (filter === 'all' || r.status === filter) && (!phrase ||
+        [r.id, requestTitle(r), names.get(r.workflowId)].join(' ').toLocaleLowerCase('tr').includes(phrase)))
+    },
+    [sorted, filter, query, workflows],
   )
   // An explicit selection survives status filtering: when it is filtered out
   // the first visible row is only a display fallback and must not overwrite
@@ -127,6 +136,8 @@ export function RequestsView() {
             <h2 className="text-[13px] font-semibold text-(--fg-1)">
               {t('Son talepler')}
             </h2>
+            {team && <input type="search" className={inputClass()+' mt-2'} value={query}
+              placeholder="Numara, başlık veya süreç" aria-label="Taleplerde ara" onChange={e=>search(e.target.value)}/>}
           </div>
           <div className="flex flex-wrap gap-1.5 px-4 pb-3" role="group" aria-label={t('Durum filtresi')}>
             {FILTERS.map((f) => (
@@ -160,6 +171,7 @@ export function RequestsView() {
                   workflowName={workflowName(request.workflowId)}
                   selected={mode === 'browse' && selected?.id === request.id}
                   onSelect={() => {
+                    useUiStore.setState({launchId:null,draftValues:undefined})
                     setSelectedRequestId(request.id)
                     setMode('browse')
                     setMobileDetailOpen(true)
@@ -188,17 +200,18 @@ export function RequestsView() {
           )}
           <div className="min-h-0 flex-1 overflow-auto">
             {mode !== 'browse' ? (
-              <NewRequestPanel initialId={launch || undefined}
+              <NewRequestPanel initialId={launch || undefined} initialDraft={initialDraft}
                 source={source} correcting={correcting}
                 workflows={available}
                 actor={persona}
                 onCancel={() => {
-                  useUiStore.setState({launchId:null})
+                  useUiStore.setState({launchId:null,draftValues:undefined})
                   setMode('browse')
                   setMobileDetailOpen(false)
                 }}
                 onCreated={(id) => {
-                  useUiStore.setState({launchId:null})
+                  useUiStore.setState({launchId:null,draftValues:undefined})
+                  search('')
                   setFilter('all')
                   setSelectedRequestId(id)
                   setMode('browse')
@@ -224,7 +237,7 @@ export function RequestsView() {
               <EmptyState
                 icon={ClipboardList}
                 action={
-                  <Button variant="secondary" size="sm" onClick={() => setFilter('all')}>
+                  <Button variant="secondary" size="sm" onClick={() => {search(''); setFilter('all')}}>
                     {t('Filtreyi temizle')}
                   </Button>
                 }

@@ -28,8 +28,8 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get()?.user_version
-    if (version === 4) return
-    if (version !== 0 && version !== 1 && version !== 2 && version !== 3) throw new Error('Unsupported database version')
+    if (version === 5) return
+    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4) throw new Error('Unsupported database version')
     if (version === 0) initialize(db)
     if (version < 2) db.exec(`
       CREATE TABLE files (
@@ -44,7 +44,7 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
       ) STRICT;
       PRAGMA user_version=3;
     `)
-    db.exec(`
+    if (version < 4) db.exec(`
       CREATE TABLE staff (
         user_id TEXT PRIMARY KEY REFERENCES users(id), active INTEGER NOT NULL,
         reset INTEGER NOT NULL, profile TEXT NOT NULL
@@ -58,6 +58,13 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
         PRIMARY KEY(execution,node)
       ) STRICT;
       PRAGMA user_version=4;
+    `)
+    db.exec(`
+      CREATE TABLE pins (
+        user_id TEXT NOT NULL REFERENCES users(id), family TEXT NOT NULL,
+        PRIMARY KEY(user_id, family)
+      ) STRICT;
+      PRAGMA user_version=5;
     `)
   })
   return db

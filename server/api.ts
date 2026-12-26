@@ -151,6 +151,30 @@ export function createApp(db: DatabaseSync) {
     if (currentUser(db,token(req)).id!==actor.id) throw new Problem(403,'Oturum değişti.')
     return result
   }
+  app.get('/api/catalog', (req, res) => {
+    const actor = currentUser(db, token(req))
+    if (!hasRole(actor, 'Requester')) throw new Problem(403, 'Yetkiniz yok.')
+    const available = readWorkspace(db).state.workflows.filter(w => isActive(w) && inAudience(actor, w))
+    const families = new Set(db.prepare('SELECT family FROM pins WHERE user_id=?').all(actor.id).map(r => r.family))
+    const draftTimes = new Map(db.prepare('SELECT workflow,updated FROM drafts WHERE user_id=?').all(actor.id)
+      .map(r => [r.workflow, r.updated]))
+    res.json({
+      pinned: available.filter(w => families.has(w.familyId ?? w.id)).map(w => w.id),
+      drafts: Object.fromEntries(available.filter(w => draftTimes.has(w.id)).map(w => [w.id, draftTimes.get(w.id)])),
+    })
+  })
+  app.post('/api/catalog/:id', (req, res) => {
+    const actor = currentUser(db, token(req))
+    const workflow = findWorkflow(readWorkspace(db).state, req.params.id)
+    if (!hasRole(actor, 'Requester') || !isActive(workflow) || !inAudience(actor, workflow)) {
+      throw new Problem(403, 'Yetkiniz yok.')
+    }
+    if (typeof req.body?.pinned !== 'boolean') throw new Problem(400, 'Geçersiz seçim.')
+    const statement = req.body.pinned ? 'INSERT OR IGNORE INTO pins VALUES (?,?)'
+      : 'DELETE FROM pins WHERE user_id=? AND family=?'
+    db.prepare(statement).run(actor.id, workflow.familyId ?? workflow.id)
+    res.sendStatus(204)
+  })
   app.route('/api/drafts/:id').get((req,res)=>{
     const actor=currentUser(db,token(req))
     if (!hasRole(actor,'Requester') || !inAudience(actor,findWorkflow(readWorkspace(db).state,req.params.id))) throw new Problem(403,'Yetkiniz yok.')

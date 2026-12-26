@@ -5,6 +5,7 @@ import { t } from './i18n'
 import { roleLabel } from './trLabels'
 
 const NODE_TYPE_LABELS: Record<WorkflowNode['type'], string> = {
+  timer: 'Zamanlayıcı', notify: 'Bildirim',
   sql: 'SQL değiştirici', start: t('Başlangıç düğümü'),
   form: t('Form düğümü'),
   condition: t('Koşul düğümü'),
@@ -13,6 +14,7 @@ const NODE_TYPE_LABELS: Record<WorkflowNode['type'], string> = {
 }
 
 const NODE_TYPE_SHORT_LABELS: Record<WorkflowNode['type'], string> = {
+  timer: 'Zamanlayıcı', notify: 'Bildirim',
   sql: 'SQL', start: t('Başlangıç'),
   form: 'Form',
   condition: t('Koşul'),
@@ -80,6 +82,8 @@ export function conditionRuleSummary(
 /** One-line configuration summary shown inside canvas nodes. */
 export function nodeConfigSummary(node: WorkflowNode, workflow?: Workflow): string {
   switch (node.type) {
+    case 'timer': return node.config.minutes+' dakika bekle'
+    case 'notify': return 'Başvurana bildir'
     case 'sql': return node.config.connection || 'Bağlantı seçin'
     case 'form': {
       const total = node.config.fields.length

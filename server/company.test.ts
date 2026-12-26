@@ -12,6 +12,8 @@ import { openDatabase, readWorkspace } from './database.ts'
 import { applyMutation, compileWrite, runWrites } from './mutation.ts'
 import { parseMutation } from '../src/domain/mutation.ts'
 import type { Workflow, AppState, Request, Execution } from '../src/domain/types.ts'
+import { tickTimers } from './timers.ts'
+import { noticesFor, type Notice } from '../src/domain/notifications.ts'
 import { buildQuery } from './lookup.ts'
 
 async function fixture(t:TestContext) {
@@ -435,13 +437,13 @@ test('upgrading an isolated schema v4 keeps requests, audit and drafts and opens
   } })
   previous.prepare("INSERT INTO drafts VALUES ('user',?,'{}','test')").run(workflowId)
   // Only the fresh test fixture is rolled back to the pre-pins schema.
-  previous.exec('DROP TABLE pins; PRAGMA user_version=4')
+  previous.exec('DROP TABLE read_notices; DROP TABLE pins; PRAGMA user_version=4')
   const before = readWorkspace(previous)
   previous.close()
   for (let round = 0; round < 2; round++) {
     const reopened = openDatabase(path)
     try {
-      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 5)
+      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 6)
       assert.deepEqual(readWorkspace(reopened), before)
       for (const table of ['audit','users','drafts']) {
         assert.equal(reopened.prepare('SELECT count(*) AS n FROM ' + table).get()?.n, 1)
@@ -527,7 +529,7 @@ test('table writes bind final computed amounts and roll back the entire set on a
     rmSync(folder,{recursive:true})
   })
   external.exec('CREATE TABLE OrderLines(RequestId TEXT, Seq INTEGER, Item TEXT, Qty NUMERIC, Amount NUMERIC, Owner TEXT, PRIMARY KEY(RequestId,Seq))')
-  const {command,call}=await fixture(t)
+  const {db,command,call}=await fixture(t)
   const draft=await command('Admin',{action:'createProcess',name:'Order',template:'order'})
   const workflow=(await draft.json() as { result: Workflow }).result
   const rows=[{product:"A's",units:'2',price:'1,75'},{product:'B',units:'3',price:'5',discount:'2'}]
@@ -559,4 +561,116 @@ test('table writes bind final computed amounts and roll back the entire set on a
   assert.equal(records().length,2)
   await run('DELETE FROM OrderLines'+where)
   assert.deepEqual(records(),[])
+
+  // Exercise the full HTTP approval -> wait -> row write -> completion path.
+  const workflowId=workflow.id
+  async function design(c:object){
+    const response=await command('Admin',{workflowId,...c})
+    const data=await response.json() as {error?:string;result?:{id:string}}
+    assert.equal(response.status,200,data.error)
+    return data.result?.id
+  }
+  const timer=await design({action:'addWorkflowNode',type:'timer',position:{x:640,y:0}})
+  const sql=await design({action:'addWorkflowNode',type:'sql',position:{x:800,y:0}})
+  const configure=(config:object)=>design({action:'configureWorkflowNode',config:{workflowId,label:'Stage',...config}})
+  await configure({nodeId:sql,type:'sql',connection:'ERP',each:'items',statement:insert})
+  await configure({nodeId:'approval',type:'approval',role:'Manager',editable:['items']})
+  await design({action:'removeWorkflowEdge',edgeId:'finish'})
+  for(const [sourceNodeId,targetNodeId] of [['approval',timer],[timer,sql],[sql,'end']]){
+    await design({action:'addWorkflowEdge',sourceNodeId,targetNodeId})
+  }
+  await design({action:'publish'})
+  const submit=await command('Requester',{action:'submitRequest',workflowId,formData:{subject:'Order',items:JSON.stringify(rows)}})
+  assert.equal(submit.status,200)
+  const executionId=readWorkspace(db).state.executions[0].id
+  const edits={items:JSON.stringify([{...rows[0],units:'3'},rows[1]])}
+  assert.equal((await command('Manager',{action:'approve',executionId,edits})).status,200)
+  const parked=readWorkspace(db).state.executions[0]
+  assert.equal(parked.currentNodeId,timer)
+  assert.deepEqual(records(),[])
+  const due=Date.parse(parked.updatedAt)+3600000
+  await Promise.all([tickTimers(db,due),tickTimers(db,due)])
+  assert.deepEqual(records().map(r=>r.Amount),[5.25,13])
+  assert.equal(readWorkspace(db).state.requests[0].status,'approved')
+  assert.equal(db.prepare("SELECT count(*) AS n FROM writes WHERE status='INSERT'").get()?.n,1)
+  assert.equal(db.prepare("SELECT actor FROM audit WHERE action='INSERT'").get()?.actor,null)
+})
+
+test('timers survive restart, advance once, skip cancelled requests and issue scoped notices',async t=>{
+  const {db,call,command}=await fixture(t)
+  const run=async (actor:string,c:object)=>{
+    const response=await command(actor,c)
+    const data=await response.json() as {error?:string;result:{id:string}}
+    assert.equal(response.status,200,data.error)
+    return data.result?.id
+  }
+  const workflowId=await run('Admin',{action:'createProcess',name:'Service',template:'general'})
+  const add=(type:string)=>run('Admin',{action:'addWorkflowNode',workflowId,type,position:{x:800,y:20}})
+  const timer=await add('timer')
+  const notify=await add('notify')
+  const configure=(config:object)=>run('Admin',{action:'configureWorkflowNode',config:{workflowId,...config}})
+  await configure({nodeId:timer,type:'timer',label:'Wait',minutes:10})
+  await configure({nodeId:notify,type:'notify',label:'Update',message:'Ready for review'})
+  await configure({nodeId:'approval',type:'approval',role:'Manager',label:'Review',deadline:2,reminder:20})
+  await run('Admin',{action:'removeWorkflowEdge',workflowId,edgeId:'review'})
+  for(const [sourceNodeId,targetNodeId] of [['form',timer],[timer,notify],[notify,'approval']]){
+    await run('Admin',{action:'addWorkflowEdge',workflowId,sourceNodeId,targetNodeId})
+  }
+  await run('Admin',{action:'publish',workflowId})
+  const submit={action:'submitRequest',workflowId,formData:{subject:'Monitor'}}
+  const cancelled=await run('Requester',submit)
+  await run('Requester',{action:'cancel',requestId:cancelled})
+  const requestId=await run('Requester',submit)
+  const before=readWorkspace(db)
+  const execution=before.state.executions.find(e=>e.requestId===requestId)!
+  assert.equal(execution.currentNodeId,timer)
+  const due=Date.parse(execution.updatedAt)+600000
+  const get=async (role:string,body?:object)=>{
+    const response=await call(role,body?'notifications/read':'notifications',body)
+    assert.equal(response.status,200)
+    return (await response.json() as {items:Notice[]}).items
+  }
+  await tickTimers(db,due-1)
+  assert.equal(readWorkspace(db).revision,before.revision)
+  assert.deepEqual(await get('Manager'),[])
+  assert.deepEqual(await get('Requester'),[])
+  const folder=mkdtempSync(join(tmpdir(),'timer-'))
+  t.after(()=>rmSync(folder,{recursive:true}))
+  const path=join(folder,'restart.sqlite')
+  db.prepare('VACUUM INTO ?').run(path)
+  const reopened=openDatabase(path)
+  try{
+    await tickTimers(reopened,due)
+    const resumed=readWorkspace(reopened)
+    assert.equal(resumed.state.executions.at(-1)?.currentNodeId,'approval')
+    assert.equal(resumed.state.historyEvents.filter(h=>h.type==='timer-fired').length,1)
+  }finally{reopened.close()}
+  await Promise.all([tickTimers(db,due),tickTimers(db,due)])
+  const after=readWorkspace(db)
+  assert.equal(after.revision,before.revision+1)
+  assert.equal(after.state.historyEvents.filter(h=>h.type==='timer-fired').length,1)
+  assert.equal(after.state.executions[0].status,'cancelled')
+  assert.equal(db.prepare("SELECT actor FROM audit WHERE action='timer'").get()?.actor,null)
+  const updates=await get('Requester')
+  assert.deepEqual(updates.map(n=>n.message),['Ready for review'])
+  assert.deepEqual(await get('Designer'),[])
+  assert.deepEqual(await get('Designer',{userId:'Designer',ids:[updates[0].id]}),[])
+  assert.equal((await call('Designer','notifications/read',{userId:'Requester',ids:[updates[0].id]})).status,400)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM read_notices').get()?.n,0)
+  const [task]=await get('Manager')
+  assert.equal(task.kind,'assigned')
+  assert.equal(task.requestId,requestId)
+  await get('Manager',{userId:'Manager',ids:[task.id]})
+  assert.equal((await get('Manager'))[0].read,true)
+  assert.equal((await get('Requester'))[0].read,false)
+  assert.equal(readWorkspace(db).revision,after.revision)
+  const now=Date.parse(after.state.executions.at(-1)!.updatedAt)
+  const at=(minutes:number)=>noticesFor(after.state,{id:'Manager',name:'M',role:'Manager'},now+minutes*60000)[0]
+  assert.equal(at(99).kind,'assigned')
+  assert.equal(at(100).kind,'soon')
+  assert.equal(at(120).kind,'late')
+  assert.equal(new Set([at(99).id,at(100).id,at(120).id]).size,3)
+  await run('Manager',{action:'approve',executionId:execution.id})
+  assert.deepEqual(await get('Manager'),[])
+  assert.equal((await get('Requester'))[0].message,'Talebiniz onaylandı')
 })

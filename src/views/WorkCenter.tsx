@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Inbox, Plus, Workflow, Pin, FilePenLine } from 'lucide-react'
+import { NotificationCenter } from '../components/inbox/NotificationCenter'
 import { ViewHeader } from '../components/shell/ViewHeader'
 import { Button } from '../components/ui/Button'
 import { inputClass } from '../components/ui/controls'
@@ -150,6 +151,7 @@ export function WorkCenter() {
               {new Date().toLocaleDateString(document.documentElement.lang, { dateStyle: 'long' })}
             </span>
           </div>
+          <NotificationCenter key={persona.id} userId={persona.id} events={state.historyEvents.length} />
           {error && (
             <p role="alert" className="text-(--rejected)">
               {error}

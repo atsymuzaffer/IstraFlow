@@ -42,6 +42,8 @@ function Step({ step, workflow }: { step: SimulatedStep; workflow: Workflow }) {
             {node.config.deadline ?? 24} saat
           </p>
         )}
+        {node.type === 'timer' && <p>Bekleme süresi — {node.config.minutes} dakika (denemede atlandı)</p>}
+        {node.type === 'notify' && <p>Başvurana bildirim — {node.config.message}</p>}
         {node.type === 'sql' && <p>SQL adımı atlandı. Veri yazılmadı.</p>}
       </div>
     </li>

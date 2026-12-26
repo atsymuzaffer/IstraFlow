@@ -51,7 +51,7 @@ export function directory(db: DatabaseSync, actor: Persona): Directory {
 }
 
 export function auditLog(db: DatabaseSync) {
-  return db.prepare(`SELECT revision,name,action,target,at FROM audit JOIN users ON users.id=audit.actor
+  return db.prepare(`SELECT revision,COALESCE(name,'Sistem') AS name,action,target,at FROM audit LEFT JOIN users ON users.id=audit.actor
     ORDER BY revision DESC LIMIT 200`).all() as unknown as Directory['audit']
 }
 

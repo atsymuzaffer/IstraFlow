@@ -417,3 +417,31 @@ must affect exactly one record. An error rolls back all rows in this node's
 external transaction. Separate nodes and the workflow database are separate
 transactions. The SQL Server batch limit here is 2,000 bound values. After a
 timeout, inspect the target and the write journal before any manual retry.
+
+### Timers and the notification center
+
+Team schema version 6 preserves earlier audit history, supports server actors
+and adds per-user read receipts. Back up the SQLite workspace before upgrade.
+There is no new system login. A null audit actor is displayed as **Sistem**.
+
+* Insert **Zamanlayıcı** on a path with one outgoing edge. It waits from 1
+  to 525,600 minutes after entry, using elapsed time including weekends and
+  downtime. The team server checks on startup and every 15 seconds. A
+  stopped server processes overdue timers on restart. The engine uses the
+  submitted snapshot and the existing SQL claim journal. The designer preview
+  skips elapsed time and external writes. Cycles through SQL, timer or
+  notification nodes are rejected on publication.
+* **Bildirim** sends the configured text to the request owner's in-app list
+  and records it on the shared timeline. Use text suitable for all participants.
+  The flow continues without waiting for the owner to read the notice.
+* **İş merkezim → Bildirimler** shows the latest 100 visible notices. Open
+  one to refresh and go to the task or request. Receipts are account-specific.
+  Notices refresh every 30 seconds while the work center is visible. No
+  external email, SMS or browser push service is involved.
+* A pending review has one live notice. Its default early reminder is one
+  hour before the deadline or half the review window, whichever is shorter.
+  Enter a different lead time in minutes on the approval node, or 0 to
+  disable the early reminder. A new reminder phase becomes unread. Overdue
+  notices follow the approval queue's existing delegation and role rules.
+  Completed tasks leave that queue. Owners also see decisions, corrections
+  requested, comments from others and failures in their updates.

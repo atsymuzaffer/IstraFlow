@@ -13,6 +13,7 @@ import { roleLabel } from '../lib/trLabels'
 import type { HistoryEventType } from '../domain/types'
 
 const labels: Record<HistoryEventType, string> = {
+  'timer-fired':'Bekleme süresi doldu',
   returned:'Düzeltmeye gönderildi', corrected:'Düzeltildi', 'sql-written':'SQL işlemi tamamlandı', submitted: t('Talep oluşturuldu'), approved: t('Onay verildi'), rejected: t('Reddedildi'),
   cancelled: t('Geri çekildi'), failed: t('Süreç hatası'), commented: t('Yorum eklendi'),
   claimed: 'Görev üstlenildi', delegated: t('Devredildi'), attached: t('Dosya eklendi'), completed: t('Tamamlandı'),

@@ -156,7 +156,9 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
           />
           <div>
             <p className="text-[13px] font-medium text-(--fg-1)">
-              {correcting?'Başvuru sahibinin düzeltmesi bekleniyor.':statusSummary(request.status, currentLabel, role)}
+              {currentNode?.type==='timer' && execution?.status==='running'
+                ? 'Bekleme bitişi — '+formatDateTime(new Date(Date.parse(execution.updatedAt)+currentNode.config.minutes*60000).toISOString())
+                : correcting?'Başvuru sahibinin düzeltmesi bekleniyor.':statusSummary(request.status, currentLabel, role)}
             </p>
             <p className="mt-0.5 text-xs leading-5 text-(--fg-2)">
               {t('Tasarımcıda yapılan sonraki değişiklikler bu talebi etkilemez; bu talep gönderim anındaki değişmez akış kopyasına bağlıdır.')}

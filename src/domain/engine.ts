@@ -283,6 +283,9 @@ export function validateWorkflow(
       }
     }
 
+    if ((node.type==='timer' || node.type==='notify') && outs.length!==1) {
+      error('Zamanlayıcı ve bildirim adımlarının birer çıkışı olmalı.',node.id)
+    }
     if (node.type === 'sql' && outs.length !== 1) error('SQL adımının bir çıkışı olmalı.',node.id)
     if (node.type === 'approval') {
       if (outs.length > 1) {
@@ -797,9 +800,11 @@ function advanceExecution(
         branch: conditionBranch?.label ?? null,
       }
     }
+    if(node.type==='notify') eventData={message:node.config.message}
     record('node-entered', 'system', node.id, eventData)
 
     switch (node.type) {
+      case 'notify':
       case 'start':
       case 'form': {
         const next = outgoingEdges(snapshot.edges, node.id)[0]
@@ -820,6 +825,7 @@ function advanceExecution(
         nextIdToEnter = conditionBranch.targetNodeId
         break
       }
+      case 'timer':
       case 'sql':
       case 'approval': {
         // Park: the node stays out of `steps` until a decision completes it.
@@ -858,6 +864,21 @@ export function restartAfterCorrection(state:AppState,execution:Execution,reques
   event.actorId=actor.id
   state.historyEvents.push(event)
   advanceExecution(execution,request,state.historyEvents,start.id)
+}
+
+export function resumeTimer(state: AppState, execution: Execution, now: number): boolean {
+  if (execution.status !== 'running') return false
+  const node = nodeById(execution.workflowSnapshot, execution.currentNodeId)
+  if (node?.type !== 'timer' || Date.parse(execution.updatedAt) + node.config.minutes * 60000 > now) return false
+  const request = state.requests.find(r => r.id === execution.requestId)
+  const next = outgoingEdges(execution.workflowSnapshot.edges, node.id)[0]
+  if (!request || !next) throw new Error('Invalid timer position')
+  const seq = eventSequencer(state.historyEvents, execution.id)
+  state.historyEvents.push(makeEvent(execution.id, seq(), 'timer-fired', 'system', node.id,
+    { minutes: node.config.minutes }, new Date().toISOString()))
+  execution.steps.push(node.id)
+  advanceExecution(execution, request, state.historyEvents, next.targetNodeId)
+  return true
 }
 
 export function finishSql(state:AppState, execution:Execution, success:boolean, operation:string) {

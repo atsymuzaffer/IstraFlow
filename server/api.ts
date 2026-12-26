@@ -1,3 +1,4 @@
+import { notifications } from './notifications.ts'
 import { report, csvReport } from './reports.ts'
 import { z } from 'zod'
 import { inspectWrite, runWrites } from './mutation.ts'
@@ -75,6 +76,13 @@ export function createApp(db: DatabaseSync) {
   app.get('/api/audit', (req,res) => {
     if (!permitted(currentUser(db,token(req)), 'audit')) throw new Problem(403, 'Yetkiniz yok.')
     res.json(auditLog(db))
+  })
+  app.get('/api/notifications', (req,res) => res.json(notifications(db,currentUser(db,token(req)))))
+  app.post('/api/notifications/read',(req,res) => {
+    const actor=currentUser(db,token(req))
+    const parsed=z.object({userId:z.string(),ids:z.array(z.string().max(256)).max(100)}).safeParse(req.body)
+    if(!parsed.success || parsed.data.userId!==actor.id) throw new Problem(400,'Bildirim seçimini kontrol edin.')
+    res.json(notifications(db,actor,parsed.data.ids))
   })
   app.get('/api/state', (req, res) => {
     const actor = currentUser(db, token(req))

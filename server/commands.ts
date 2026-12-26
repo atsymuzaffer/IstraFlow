@@ -56,7 +56,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('submitRequest'), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, formValue) }),
   z.object({ action: z.enum(['approve', 'reject','returnForCorrection']), ...decision }),
   z.object({ action: z.literal('addWorkflowNode'), ...graph, position,
-    type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql']) }),
+    type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql','timer','notify']) }),
   z.object({ action: z.literal('moveWorkflowNode'), ...node, position }),
   z.object({ action: z.literal('removeWorkflowNode'), ...node }),
   z.object({ action: z.literal('addWorkflowEdge'), ...graph,
@@ -68,7 +68,9 @@ const command = z.discriminatedUnion('action', [
       firstResponse:z.boolean().optional(), returnLabel:z.string().max(48).optional(),
       approveLabel: z.string().max(48).optional(), rejectLabel: z.string().max(48).optional(),
       editable: z.array(key).max(100).optional(), supervisor: z.boolean().optional(),
-      parallel: z.array(id).max(10).optional(), deadline: z.int().min(1).max(8760).optional() }),
+      parallel: z.array(id).max(10).optional(), reminder:z.int().min(0).max(525599).optional(), deadline: z.int().min(1).max(8760).optional() }),
+    z.object({ ...config, type: z.literal('timer'), minutes:z.int().min(1).max(525600) }),
+    z.object({ ...config, type: z.literal('notify'), message:z.string().trim().min(1).max(500) }),
     z.object({ ...config, type: z.literal('sql'), connection:id, each:key.optional(), statement:z.string().trim().min(1).max(4000) }),
     z.object({ ...config, type: z.literal('form'), fields: z.array(field).max(100) }),
     z.object({ ...config, type: z.literal('condition'),
@@ -190,8 +192,8 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
         (input.action==='configureWorkflowNode' && input.config.type==='sql')) requireAccess(permitted(actor,'write') && permitted(actor,'sources'))
     if (input.action === 'configureWorkflowNode' && input.config.type==='sql') plan(input.config, workflow)
     if (input.action === 'publish') {
-      for (const n of workflow.nodes) if (n.type==='sql') {
-        plan(n.config,workflow)
+      for (const n of workflow.nodes) if (n.type==='sql' || n.type==='timer' || n.type==='notify') {
+        if(n.type==='sql') plan(n.config,workflow)
         const stack = [n.id]
         const seen = new Set<string>()
         while (stack.length) {
@@ -199,7 +201,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
           if (seen.has(current)) continue
           seen.add(current)
           for (const edge of workflow.edges.filter(e=>e.sourceNodeId===current)) {
-            if (edge.targetNodeId===n.id) throw new Problem(422,'SQL düğümü bir döngüye bağlanamaz.')
+            if (edge.targetNodeId===n.id) throw new Problem(422,n.label+' düğümü bir döngüye bağlanamaz.')
             stack.push(edge.targetNodeId)
           }
         }

@@ -28,8 +28,8 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get()?.user_version
-    if (version === 5) return
-    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4) throw new Error('Unsupported database version')
+    if (version === 6) return
+    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) throw new Error('Unsupported database version')
     if (version === 0) initialize(db)
     if (version < 2) db.exec(`
       CREATE TABLE files (
@@ -59,12 +59,27 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
       ) STRICT;
       PRAGMA user_version=4;
     `)
-    db.exec(`
+    if (version < 5) db.exec(`
       CREATE TABLE pins (
         user_id TEXT NOT NULL REFERENCES users(id), family TEXT NOT NULL,
         PRIMARY KEY(user_id, family)
       ) STRICT;
       PRAGMA user_version=5;
+    `)
+    // A null actor denotes a server action, without creating a login account.
+    db.exec(`
+      ALTER TABLE audit RENAME TO previous_audit;
+      CREATE TABLE audit (
+        revision INTEGER PRIMARY KEY, actor TEXT REFERENCES users(id),
+        action TEXT NOT NULL, target TEXT NOT NULL, at TEXT NOT NULL
+      ) STRICT;
+      INSERT INTO audit SELECT * FROM previous_audit;
+      DROP TABLE previous_audit;
+      CREATE TABLE read_notices (
+        user_id TEXT NOT NULL REFERENCES users(id), notice TEXT NOT NULL,
+        PRIMARY KEY(user_id, notice)
+      ) STRICT;
+      PRAGMA user_version=6;
     `)
   })
   return db
@@ -124,12 +139,12 @@ function assignSupervisor(db:DatabaseSync,state:AppState) {
 }
 
 // Keep the revision check, state update and audit insert in the same transaction.
-export function writeWorkspace(db: DatabaseSync, actor: Persona, action: string,
+export function writeWorkspace(db: DatabaseSync, actor: Persona | null, action: string,
   target: string, revision: number, state: AppState) {
   assignSupervisor(db,state)
   if (!isAppState(state)) throw new Error('Invalid command result')
   db.prepare('UPDATE workspace SET revision=?,state=? WHERE id=1')
     .run(revision, JSON.stringify(state))
   db.prepare('INSERT INTO audit VALUES (?,?,?,?,?)')
-    .run(revision, actor.id, action, target, new Date().toISOString())
+    .run(revision, actor?.id ?? null, action, target, new Date().toISOString())
 }

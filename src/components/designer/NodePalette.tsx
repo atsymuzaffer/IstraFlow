@@ -14,7 +14,8 @@ interface NodePaletteProps {
 /** Floating 48px node palette rail (DESIGN.md §10). */
 export function NodePalette({ onAddNode }: NodePaletteProps) {
   const {persona} = useSelectedPersona()
-  const types: NodeType[] = team && permitted(persona,'write') && permitted(persona,'sources') ? [...NODE_TYPES,'sql'] : NODE_TYPES
+  const types: NodeType[] = team ? [...NODE_TYPES,'timer','notify'] : NODE_TYPES
+  if (team && permitted(persona,'write') && permitted(persona,'sources')) types.push('sql')
   return (
     <div className="workflow-node-rail" role="group" aria-label="Düğüm paleti">
       {types.map((type) => {

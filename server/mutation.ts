@@ -183,7 +183,7 @@ export async function applyMutation(
 
 // A committed, parked execution is the durable intent. Only the command that
 // reached it can claim it. Never replay a write after a timeout or process exit.
-export async function runWrites(db: DatabaseSync, actor: Persona, executionId: string) {
+export async function runWrites(db: DatabaseSync, actor: Persona | null, executionId: string) {
   for (;;) {
     const job = transaction(db, () => {
       const { state } = readWorkspace(db)

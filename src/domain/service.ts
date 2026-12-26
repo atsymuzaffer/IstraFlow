@@ -164,6 +164,8 @@ export type ConfigureWorkflowNodeInput =
       rule: ConditionRule
       branches: ConditionBranchConfiguration[]
     })
+  | (ConfigureWorkflowNodeBase & { type:'timer'; minutes:number })
+  | (ConfigureWorkflowNodeBase & { type:'notify'; message:string })
   | (ConfigureWorkflowNodeBase & { type: 'sql' } & import('./mutation.ts').Mutation)
   | (ConfigureWorkflowNodeBase & { type: 'approval' } & import('./types.ts').ApprovalConfig)
 
@@ -240,6 +242,7 @@ const REQUEST_STATUSES = new Set(['in-progress', 'approved', 'rejected', 'failed
 const EXECUTION_STATUSES = new Set(['running', 'approved', 'rejected', 'failed', 'cancelled'])
 const HISTORY_EVENT_TYPES = new Set([
   'returned','corrected',
+  'timer-fired',
   'sql-written',
   'attached',
   'claimed',
@@ -325,6 +328,12 @@ function isWorkflowNode(value: unknown): boolean {
           value.config.group.rules.length <= 9 && value.config.group.rules.every(isRule)
         ))
       )
+    case 'timer':
+      return isRecord(value.config) && typeof value.config.minutes==='number' &&
+        Number.isInteger(value.config.minutes) && value.config.minutes>=1 && value.config.minutes<=525600
+    case 'notify':
+      return isRecord(value.config) && typeof value.config.message==='string' &&
+        !!value.config.message.trim() && value.config.message.length<=500
     case 'sql':
       return isRecord(value.config) && typeof value.config.statement === 'string' && typeof value.config.connection === 'string'
     case 'approval':
@@ -482,6 +491,10 @@ function createGraphNode(type: NodeType, position: Position): WorkflowNode {
         position,
         config: { rule: { field: 'total', operator: 'gte', value: 0 } },
       }
+    case 'timer':
+      return { id, type, label: 'Zamanlayıcı', position, config: { minutes: 60 } }
+    case 'notify':
+      return { id, type, label: 'Bildirim', position, config: { message:'Talebiniz bir sonraki aşamaya geçti.' } }
     case 'sql':
       return { id, type, label: 'SQL değiştirici', position, config: { connection: '', statement: '' } }
     case 'approval':
@@ -864,6 +877,10 @@ function analyzeNodeConfiguration(
   if (!label) {
     issues.push({ target: 'label', message: 'Düğüm adı boş olamaz.' })
   }
+  if (input.type === 'approval' && input.reminder !== undefined &&
+    (!Number.isInteger(input.reminder) || input.reminder < 0 || input.reminder >= (input.deadline ?? 24)*60)) {
+    issues.push({target:'node',message:'Hatırlatma süresi işlem süresinden kısa olmalı.'})
+  }
   if (input.type === 'approval' && !roles.some((role) => role.name === input.role)) {
     issues.push({
       target: 'approval-role',
@@ -894,6 +911,16 @@ function analyzeNodeConfiguration(
       group: analysis.group,
       branches: analysis.branches,
     }
+  } else if (input.type === 'timer') {
+    if (!Number.isInteger(input.minutes) || input.minutes<1 || input.minutes>525600) {
+      issues.push({target:'node',message:'Bekleme süresi 1 ile 525600 dakika arasında olmalı.'})
+    }
+    configuration = { ...input, label }
+  } else if (input.type === 'notify') {
+    if (!input.message.trim() || input.message.length>500) {
+      issues.push({target:'node',message:'En fazla 500 karakterlik bir bildirim girin.'})
+    }
+    configuration = { ...input, label, message:input.message.trim() }
   } else if (input.type === 'sql') {
     configuration = { ...input, label }
   } else if (input.type === 'approval') {
@@ -906,7 +933,7 @@ function analyzeNodeConfiguration(
       returnLabel: input.returnLabel?.trim() || undefined, firstResponse:input.firstResponse,
       approveLabel: input.approveLabel?.trim() || undefined,
       rejectLabel: input.rejectLabel?.trim() || undefined,
-      editable: input.editable, supervisor: input.supervisor, parallel: input.parallel, deadline: input.deadline,
+      editable: input.editable, supervisor: input.supervisor, parallel: input.parallel, deadline: input.deadline, reminder: input.reminder,
     }
   } else {
     configuration = {
@@ -1201,6 +1228,14 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
             }
             return configured
           }
+          if (configuration.type === 'timer' && candidate.type === 'timer') {
+            configured = { ...candidate, label: configuration.label, config: { minutes: configuration.minutes } }
+            return configured
+          }
+          if (configuration.type === 'notify' && candidate.type === 'notify') {
+            configured = { ...candidate, label: configuration.label, config: { message: configuration.message } }
+            return configured
+          }
           if (configuration.type === 'sql' && candidate.type === 'sql') {
             configured = { ...candidate, label: configuration.label,
               config: { connection: configuration.connection, statement: configuration.statement, each:configuration.each } }
@@ -1211,7 +1246,7 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
               ...candidate,
               label: configuration.label,
               config: { role: configuration.role, returnLabel:configuration.returnLabel, firstResponse:configuration.firstResponse, approveLabel: configuration.approveLabel, rejectLabel: configuration.rejectLabel,
-                editable: configuration.editable, supervisor: configuration.supervisor, parallel: configuration.parallel, deadline: configuration.deadline },
+                editable: configuration.editable, supervisor: configuration.supervisor, parallel: configuration.parallel, deadline: configuration.deadline, reminder: configuration.reminder },
             }
             return configured
           }

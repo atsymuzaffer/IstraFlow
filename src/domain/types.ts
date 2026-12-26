@@ -5,7 +5,7 @@
  * consume these types; a real backend can replace the service later (ADR-0001).
  */
 
-export type NodeType = 'start' | 'form' | 'condition' | 'approval' | 'end' | 'sql'
+export type NodeType = 'start' | 'form' | 'condition' | 'approval' | 'end' | 'sql' | 'timer' | 'notify'
 
 export interface Position {
   x: number
@@ -97,6 +97,7 @@ export interface ApprovalConfig {
   supervisor?: boolean
   parallel?: string[]
   firstResponse?: boolean
+  reminder?: number
   deadline?: number
 }
 
@@ -111,7 +112,19 @@ export interface SqlNode extends NodeBase {
   config: import('./mutation.ts').Mutation
 }
 
+export interface TimerNode extends NodeBase {
+  type: 'timer'
+  config: { minutes: number }
+}
+
+export interface NotificationNode extends NodeBase {
+  type: 'notify'
+  config: { message: string }
+}
+
 export type WorkflowNode =
+  | TimerNode
+  | NotificationNode
   | SqlNode
   | StartNode
   | FormNode
@@ -208,6 +221,7 @@ export interface Persona {
 export type HistoryEventType =
   | 'returned'
   | 'corrected'
+  | 'timer-fired'
   | 'sql-written'
   | 'cancelled'
   | 'claimed'

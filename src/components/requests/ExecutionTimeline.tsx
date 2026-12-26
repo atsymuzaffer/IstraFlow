@@ -16,6 +16,7 @@ import { nodeDisplayLabel } from '../../lib/workflowNodes'
 import { roleLabel } from '../../lib/trLabels'
 
 const NODE_DOT_VARS: Record<WorkflowNode['type'], string> = {
+  timer:'var(--node-condition)', notify:'var(--node-form)',
   sql:'var(--node-form)', start: 'var(--node-start)',
   form: 'var(--node-form)',
   condition: 'var(--node-condition)',
@@ -114,6 +115,7 @@ function eventTitle(event: HistoryEvent, execution: Execution): string {
   switch (event.type) {
     case 'returned': return 'Düzeltme için başvurana iade edildi'
     case 'corrected': return 'Başvuru düzeltildi ve süreç yeniden başladı'
+    case 'timer-fired': return label+' süresi doldu'
     case 'sql-written': return 'SQL / '+event.data?.operation+' tamamlandı'
     case 'cancelled':
       return t('Talep geri çekildi')
@@ -130,6 +132,8 @@ function eventTitle(event: HistoryEvent, execution: Execution): string {
     case 'node-entered': {
       const node = nodeById(execution.workflowSnapshot, event.nodeId ?? null)
       if (!node) return 'Akış ilerledi'
+      if (node.type === 'timer') return label+' / '+node.config.minutes+' dakikalık bekleme başladı'
+      if (node.type === 'notify') return 'Başvurana bildirim — '+node.config.message
       if (node.type === 'sql') return label+' adımına geçildi'
       if (node.type === 'start') return t('Akış başlatıldı')
       if (node.type === 'form') return t('Form bilgileri işlendi')

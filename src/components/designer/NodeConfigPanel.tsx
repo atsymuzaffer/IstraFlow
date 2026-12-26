@@ -56,6 +56,8 @@ type ComputedRule = NonNullable<FormField['computed']>
 
 type PanelDraft =
   | { type: 'start' | 'end'; label: string }
+  | { type:'timer'; label:string; minutes:number }
+  | { type:'notify'; label:string; message:string }
   | { type:'sql'; label:string; connection:string; statement:string; each?:string }
   | { type: 'form'; label: string; fields: DraftFormField[] }
   | {
@@ -146,6 +148,8 @@ function createDraft(node: WorkflowNode, workflow: Workflow): PanelDraft {
         extra: node.config.group?.rules ?? [],
         branches: conditionBranchDrafts(workflow, node.id),
       }
+    case 'timer': return { type:'timer', label, ...node.config }
+    case 'notify': return { type:'notify', label, ...node.config }
     case 'sql': return { type:'sql', label, ...node.config }
     case 'approval':
       return { type: 'approval', label, ...node.config }
@@ -195,6 +199,8 @@ function configurationFromDraft(
           label: branch.label,
         })),
       }
+    case 'timer':
+    case 'notify':
     case 'sql':
     case 'approval':
       return { ...base, ...draft }
@@ -958,6 +964,20 @@ export function NodeConfigPanel({
               </>
             )}
 
+            {draft.type==='timer' && <>
+              <label className="grid gap-2 text-xs text-(--fg-2)">Bekleme süresi (dakika)
+                <input className={inputClass()} type="number" min={1} max={525600}
+                  value={draft.minutes || ''} onChange={e=>setDraft({...draft,minutes:Number(e.target.value)})}/>
+              </label>
+              <p className="text-xs text-(--fg-2)">Süre bu adıma gelindiğinde başlar. Sunucu süre dolduğunda akışı otomatik ilerletir.</p>
+            </>}
+            {draft.type==='notify' && <>
+              <label className="grid gap-2 text-xs text-(--fg-2)">Bildirim metni
+                <textarea className={inputClass()+' h-28 resize-y py-2'} maxLength={500} rows={4}
+                  value={draft.message} onChange={e=>setDraft({...draft,message:e.target.value})}/>
+              </label>
+              <p className="text-xs text-(--fg-2)">Başvuranın iş merkezine gönderilir. Talep geçmişinde de görünür.</p>
+            </>}
             {draft.type==='sql' && <SqlEditor key={resetId} draft={draft} update={setDraft} workflow={workflow}/>}
             {draft.type === 'approval' && (
               <><Control label="Onay rolü" htmlFor={`${idPrefix}-approval-role`}>
@@ -989,6 +1009,12 @@ export function NodeConfigPanel({
                 <label>İade düğmesi (isteğe bağlı)<input maxLength={48} className={inputClass()} placeholder="Düzeltmeye gönder" value={draft.returnLabel??''} onChange={e=>setDraft({...draft,returnLabel:e.target.value})}/></label>
                 <p>Ret ve iade gerekçesi zorunludur.</p>
                 <label>İşlem süresi (saat)<input type="number" min={1} max={8760} className={inputClass()} placeholder="24" value={draft.deadline??''} onChange={e=>setDraft({...draft,deadline:e.target.value ? Number(e.target.value):undefined})}/></label>
+                <label>Kaç dakika önce hatırlatılsın?
+                  <input type="number" className={inputClass()} min={0} max={(draft.deadline??24)*60-1}
+                    placeholder={String(Math.min(60,(draft.deadline??24)*30))} value={draft.reminder??''}
+                    onChange={e=>setDraft({...draft,reminder:e.target.value ? Number(e.target.value):undefined})}/>
+                </label>
+                <p className="text-[11px] text-(--fg-2)">0 girerseniz erken hatırlatma kapanır. Gecikmeler yine bildirilir.</p>
                 <label><input type="checkbox" checked={!!draft.supervisor} disabled={!!draft.parallel?.length} onChange={e=>setDraft({...draft,supervisor:e.target.checked})}/> Başvuranın amirine öncelik ver</label>
                 <fieldset className="grid gap-2"><legend>Paralel onay rolleri</legend>
                   {approvalRoles.filter(r=>r.name!==draft.role).map(r=><label key={r.id}>

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { linkLookups } from './lookup.ts'
 import { plan } from './mutation.ts'
 import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
 import { checkResubmission, updateRequest } from './requests.ts'
 import type { LookupOption } from '../src/domain/lookup.ts'
-import { FIELD_TYPES } from '../src/domain/fields.ts'
+import { FIELD_TYPES, fieldVisible } from '../src/domain/fields.ts'
 import { createProcess, findWorkflow, isActive, manageWorkflow } from './workflows.ts'
 import { z } from 'zod'
 import type { DatabaseSync } from 'node:sqlite'
@@ -108,7 +109,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     requireAccess(inAudience(actor,workflow))
     const labels: Record<string, string> = {}
     for (const field of formFieldsOf(workflow)) {
-      if (field.type !== 'lookup') continue
+      if (field.type !== 'lookup' || !fieldVisible(field, input.formData)) continue
       const value = String(input.formData[field.key] ?? '').trim()
       if (!value && !field.required) continue
       const match = options.get(field.lookupId ?? '')?.find(o => o.value === value)
@@ -176,10 +177,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
           }
         }
       }
-      const lookups = formFieldsOf(workflow).filter(field => field.type === 'lookup')
-      if (lookups.length > 8 || lookups.some(f => !f.lookupId || !db.prepare('SELECT 1 FROM lookups WHERE id=?').get(f.lookupId))) {
-        throw new Problem(422, 'En fazla sekiz geçerli SQL alanı kullanın.')
-      }
+      linkLookups(db,workflow)
     }
     switch (input.action) {
       case 'copy': case 'version': case 'archive': case 'publish': {

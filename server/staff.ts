@@ -13,7 +13,7 @@ const change = z.object({
   roles: z.array(text.min(1)).min(1).max(32), permissions: z.array(z.enum(permissions)).max(permissions.length),
   reset: z.boolean(), successor: text.optional(),
 })
-const roleChange = z.object({ revision: z.int(), role: text.min(1) })
+const roleChange = z.strictObject({ revision: z.int(), role: text.min(1) })
 
 function staff(db: DatabaseSync): Staff[] {
   return db.prepare(`SELECT id,login,name,role,active,profile FROM users LEFT JOIN staff

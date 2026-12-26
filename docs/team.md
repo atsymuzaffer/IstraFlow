@@ -266,3 +266,25 @@ operation resets the mapping. Use **Yazmadan kontrol et** to validate identifier
 form variables and the target schema. This check reads metadata only and cannot
 guarantee write privileges, type conversion, constraints or row count. Publication
 rechecks the schema. Reserved system keys cannot be defined as new form fields.
+
+## Related tables and dependent selections
+
+A list may use one inner join. Choose **İlişkili tablo** and the two matching
+columns from the same configured connection. Keys and filter columns come
+from the base table, labels from the related table. Both tables must be
+allowed and all columns are validated against their live schema. Use a view
+for more complex relationships. Duplicate result keys are rejected.
+
+For a cascading list, put a single-choice or SQL list first in the form.
+Use **Form alanı** on the child list and enter the earlier field's key.
+For example, bind Cihazlar.Birim to the selected department code. The studio
+preview omits parent filters so the designer can inspect available rows.
+Publication rejects forward references, conditional parents and parents
+that can be changed by a reviewer. Changing the parent clears any downstream
+selections. On submission the server rechecks each parent before resolving
+the next list, including when a saved draft is reopened.
+
+**Şubem** and **Departmanım** use the signed-in account's branch and
+department, never browser input. A missing profile value yields no results.
+Use these filters or dedicated views to restrict access. An employee's
+own choice of department is not an access control.

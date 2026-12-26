@@ -138,7 +138,7 @@ export function createApp(db: DatabaseSync) {
     res.status(201).json(saveLookup(db, admin(req), definition))
   })
 
-  async function loadOptions(req: express.Request, id: string) {
+  async function loadOptions(req: express.Request, id: string, input:unknown={}) {
     const actor = currentUser(db, token(req))
     if (!hasRole(actor, 'Requester')) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
     const {state}=readWorkspace(db)
@@ -147,7 +147,9 @@ export function createApp(db: DatabaseSync) {
     const correction=state.requests.some(r=>r.ownerId===actor.id && r.workflowId===id &&
       state.executions.some(e=>e.requestId===r.id && e.returned && e.status==='running'))
     if (!isActive(workflow) && !correction) throw new Problem(409, 'Bu sürüm artık yayında değil. Güncel sürümle yeni bir talep başlatın.')
-    return formOptions(db, actor, workflow)
+    const result=await formOptions(db,actor,workflow, input && typeof input==='object' ? input as Record<string,unknown> : {})
+    if (currentUser(db,token(req)).id!==actor.id) throw new Problem(403,'Oturum değişti.')
+    return result
   }
   app.route('/api/drafts/:id').get((req,res)=>{
     const actor=currentUser(db,token(req))
@@ -162,6 +164,9 @@ export function createApp(db: DatabaseSync) {
     if (!values || Array.isArray(values) || typeof values!=='object' || !Object.values(values).every(v=>typeof v==='string')) throw new Problem(400,'Formu kontrol edin.')
     db.prepare('INSERT OR REPLACE INTO drafts VALUES (?,?,?,?)').run(actor.id,req.params.id,JSON.stringify(values),new Date().toISOString())
     res.sendStatus(204)
+  })
+  app.post('/api/options/:id', async (req,res)=>{
+    res.json(Object.fromEntries(await loadOptions(req,req.params.id,req.body?.values)))
   })
   app.get('/api/options/:id', async (req, res) => {
     res.json(Object.fromEntries(await loadOptions(req, req.params.id)))
@@ -179,7 +184,7 @@ export function createApp(db: DatabaseSync) {
       }
     }
     const values = command?.action === 'submitRequest' && typeof command.workflowId === 'string'
-      ? await loadOptions(req, command.workflowId) : undefined
+      ? await loadOptions(req, command.workflowId, command.formData) : undefined
     // Recheck session and workspace revision after all external I/O.
     const actor=currentUser(db,token(req))
     const outcome=dispatch(db, actor, req.body, values)

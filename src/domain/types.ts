@@ -46,6 +46,7 @@ export interface FormField {
   visibleIf?: {key:string;value:string}
   choices?: string[]
   lookupId?: string
+  parents?: string[]
   key: string
   label: string
   type: FormFieldType

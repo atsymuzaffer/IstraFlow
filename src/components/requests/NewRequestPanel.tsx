@@ -186,19 +186,46 @@ export function NewRequestPanel({
     () => (workflow ? formFieldsOf(workflow) : []),
     [workflow],
   )
-  const [options,setOptions] = useState<Record<string,LookupOption[]>>({})
-  const [lookupError,fail] = useState('')
+  const [selection, setSelection] = useState<{
+    key: string
+    data?: Record<string, LookupOption[]>
+    error?: string
+  }>()
   const [attempt,retry] = useState(0)
   const [draftMsg,notify] = useState('')
   const lookup = fields.some(f=>f.type==='lookup')
-  useEffect(()=>{
-    if (!lookup || !workflowId || step!=='form') return
-    let active=true
-    api('options/'+encodeURIComponent(workflowId)).then(data=>{
-      if (active) {setOptions(data);fail('')}
-    }).catch(e=>{if(active)fail(e.message)})
-    return ()=>{active=false}
-  },[lookup,workflowId,step,attempt])
+  const filters = JSON.stringify(Object.fromEntries(
+    fields.flatMap(field => (field.parents ?? []).map(key => [key, values[key] ?? ''])),
+  ))
+  const queryKey = JSON.stringify([workflowId, filters, attempt])
+  const current = selection?.key === queryKey ? selection : undefined
+  const options = current?.data ?? {}
+  const lookupError = current?.error
+  const waiting = lookup && !current?.data
+  useEffect(() => {
+    if (!lookup || !workflowId || step !== 'form') return
+    let active = true
+    api('options/' + encodeURIComponent(workflowId), { values: JSON.parse(filters) })
+      .then(data => { if (active) setSelection({ key: queryKey, data }) })
+      .catch(e => { if (active) setSelection({ key: queryKey, error: e.message }) })
+    return () => { active = false }
+  }, [lookup, workflowId, step, filters, queryKey])
+
+  function updateField(key: string, value: string) {
+    setValues(prev => {
+      if (prev[key] === value) return prev
+      const next = { ...prev, [key]: value }
+      const changed = new Set([key])
+      // Every parent precedes its children in a published form.
+      for (const field of fields) {
+        if (field.parents?.some(parent => changed.has(parent))) {
+          delete next[field.key]
+          changed.add(field.key)
+        }
+      }
+      return next
+    })
+  }
   async function draft(save:boolean) {
     try {
       const data = await api('drafts/'+encodeURIComponent(workflowId??''), save ? {values}:undefined)
@@ -224,6 +251,7 @@ export function NewRequestPanel({
   }
 
   async function handleSubmit() {
+    if (waiting || busy) return
     const found = validate()
     setErrors(found)
     setSubmitError(null)
@@ -412,6 +440,7 @@ export function NewRequestPanel({
           <Button variant="ghost" onClick={()=>draft(false)}>Taslağı aç</Button>
           <span role="status" className="text-xs text-(--fg-2)">{draftMsg}</span>
         </div>}
+        {waiting && !lookupError && <p role="status" className="text-xs text-(--fg-2)">Seçenekler yükleniyor…</p>}
         {lookup && lookupError && <p role="alert">{lookupError} <Button onClick={()=>retry(n=>n+1)}>Tekrar dene</Button></p>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {fields.filter(f=>fieldVisible(f,values)).map((field,i,visible) => (
@@ -427,10 +456,13 @@ export function NewRequestPanel({
                 ? workflowService.previewComputedFormField(workflow.id, field.key, values)
                 : undefined
             }
-            onChange={(v) =>
-              setValues((prev) => ({ ...prev, [field.key]: v }))
-            }
+            onChange={v => updateField(field.key, v)}
           />
+          {field.parents?.some(key => !values[key]) && (
+            <p className="mt-1 text-xs text-(--fg-2)">
+              Önce şu alanları seçin — {field.parents.filter(k => !values[k]).map(k => fields.find(f => f.key === k)?.label).join(', ')}
+            </p>
+          )}
           </div>
         ))}
         </div>
@@ -448,7 +480,7 @@ export function NewRequestPanel({
           <Button
             variant="primary"
             type="submit"
-            disabled={busy || fields.some(f=>f.lookupId && !options[f.lookupId]) || blockingWorkflowIssues.length > 0}
+            disabled={busy || waiting || blockingWorkflowIssues.length > 0}
           >
             <Plus size={14} aria-hidden="true" />
             {correcting?'Düzeltmeyi gönder':t('Talebi Oluştur')}

@@ -39,6 +39,7 @@ test('account activation, multi-role access, revocation and self protection',asy
   assert.equal((await call('Designer','staff')).status,403)
   const profile={revision:0,name:'Ece',login:'ece',manager:'Manager',branch:'İzmir',department:'BT',title:'Uzman',
     roles:['Requester','Manager'],permissions:[],active:true,reset:false}
+  assert.equal((await call('Admin','staff',{...profile,login:'',role:'Unused'})).status,400)
   const created=await call('Admin','staff',profile)
   assert.equal(created.status,200)
   const {code}=await created.json() as {code:string}
@@ -274,4 +275,56 @@ test('report and CSV export are independently authorized, aggregate only and spr
   const file=await call('Admin','reports.csv')
   assert.equal(file.status,200)
   assert.match(await file.text(),/"'=1\+1"/)
+})
+
+test('related tables, cascading lists and session restrictions hold through submission', async t => {
+  const { db, call, command } = await fixture(t)
+  const base = {
+    connection: 'IstraFlow', table: 'Cihazlar', valueColumn: 'Kod', labelColumn: 'Ad',
+    limit: 10, descending: false, name: 'Cihaz', filters: [],
+  }
+  const relation = { local: 'Birim', table: 'Departmanlar', foreign: 'Kod' }
+  const preview = (join: object) => call('Admin', 'studio/preview', { ...base, join })
+  const joined = await (await preview(relation)).json() as { value: string; label: string }[]
+  assert.equal(joined.find(o => o.value === 'PC1')?.label, 'Bilgi Teknolojileri')
+  assert.equal((await preview({ ...relation, table: 'Private' })).status, 422)
+  assert.equal((await preview({ ...relation, foreign: 'Missing' })).status, 422)
+  const list = { ...base, filters: [{ column: 'Birim', operator: 'selection' as const, value: 'unit' }] }
+  const query = buildQuery({ ...list, join: relation }, ['Kod','Birim'].map(name=>({name,type:'text'})),
+    { id: 'Requester', name: 'User', role: 'Requester' }, 'biz',
+    ['Kod','Ad'].map(name=>({name,type:'text'})), { unit: 'IT' })
+  assert.ok(query.sql.includes('INNER JOIN [biz].[Departmanlar] AS j ON b.[Birim] = j.[Kod]'))
+  assert.ok(query.sql.includes('b.[Birim] = @p0'))
+  assert.deepEqual(query.values, ['IT'])
+  const save = async (def: object) => {
+    const response = await call('Admin', 'studio/sources', def)
+    assert.equal(response.status, 201)
+    return (await response.json() as { id: string }).id
+  }
+  const child = await save(list)
+  const personal = await save({ ...base, name: 'Birimim', filters: [{ column: 'Birim', operator: 'department', value: 'HR' }] })
+  const result = await command('Admin', {action:'createProcess',name:'Device',template:'general'})
+  const workflowId = (await result.json() as {result:Workflow}).result.id
+  const parent = { type:'select',key:'unit',label:'Birim',required:true,choices:['IT','HR'] }
+  const field = { type:'lookup',key:'device',label:'Cihaz',required:true,lookupId:child }
+  const mine = { ...field,key:'personal',label:'Birimim',required:false,lookupId:personal }
+  const configure = (fields:object[]) => command('Admin', {action:'configureWorkflowNode',
+    config:{workflowId,type:'form',nodeId:'form',label:'Form',fields}})
+  const publish = () => command('Admin',{action:'publish',workflowId})
+  assert.equal((await configure([field,parent])).status, 200)
+  assert.equal((await publish()).status, 422)
+  assert.equal((await configure([parent,field,mine])).status, 200)
+  assert.equal((await publish()).status, 200)
+  const options = async (unit: string) => (await call('Requester','options/'+workflowId,
+    { values:{unit,department:'HR'} })).json() as Promise<Record<string,{ value:string }[]>>
+  const initial = await options('FN')
+  assert.deepEqual(initial[child], [])
+  assert.deepEqual(initial[personal], [])
+  db.prepare("INSERT INTO staff VALUES ('Requester',1,0,?)").run(JSON.stringify({ department:'IT' }))
+  const hr = await options('HR')
+  assert.deepEqual(hr[child].map(o=>o.value), ['PC2'])
+  assert.deepEqual(hr[personal].map(o=>o.value), ['PC1'])
+  const submit = (device:string) => command('Requester',{action:'submitRequest',workflowId,formData:{unit:'IT',device}})
+  assert.equal((await submit('PC2')).status, 422)
+  assert.equal((await submit('PC1')).status, 200)
 })

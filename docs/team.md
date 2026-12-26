@@ -288,3 +288,18 @@ the next list, including when a saved draft is reopened.
 department, never browser input. A missing profile value yields no results.
 Use these filters or dedicated views to restrict access. An employee's
 own choice of department is not an access control.
+
+## Grouped conditions and path preview
+
+The first condition can be combined with up to nine additional rules in one
+group. Choose **VE** for all or **VEYA** for at least one. Single conditions
+keep the original representation. Each condition event records its decision
+and, for groups, each predicate result, so later reviewer edits cannot change
+the recorded explanation.
+
+Click **Akışı dene** to try the saved graph with sample values in the browser.
+The preview shares the live form normalization, calculation and branch
+selection logic. It assumes approval without edits and successful SQL steps.
+It does not create a request, inspect staff availability, resolve live lists
+or execute SQL. Provide example lookup codes manually. Apply panel changes
+before testing. The publication checks still run independently.

@@ -78,6 +78,18 @@ function conditionExplanation(event: HistoryEvent, execution: Execution): string
             candidate.sourceNodeId === node.id && candidate.label === branchLabel,
         )
   const target = nodeById(execution.workflowSnapshot, edge?.targetNodeId ?? null)
+  if (node.config.group) {
+    const results = Array.isArray(event.data?.results) ? event.data.results : []
+    const clauses = [node.config.rule, ...node.config.group.rules].map((rule, index) => {
+      const field = fields.find(candidate => candidate.key === rule.field)
+      const expected = formatConditionValue(rule.value, !!field?.money || isMonetaryFieldKey(rule.field))
+      const mark = results[index] === true ? '✓ ' : results[index] === false ? '✕ ' : ''
+      return mark + (field?.label ?? rule.field) + ' ' + OPERATOR_LABELS[rule.operator] + ' ' + expected
+    })
+    const mode = node.config.group.mode === 'all' ? (english ? ' AND ' : ' VE ') : (english ? ' OR ' : ' VEYA ')
+    const result = english ? (matched ? 'Matched' : 'Unmatched') : (matched ? 'Sağlandı' : 'Sağlanmadı')
+    return clauses.join(mode) + ' · ' + result + (target?.label ? ' → ' + target.label : '')
+  }
   if (english) {
     const result = matched ? 'Condition met' : 'Condition not met'
     return `${result} (${fieldLabel} ${operator} ${expected}).${target?.label ? ' Next step: ' + target.label : ''}`

@@ -69,6 +69,10 @@ export function conditionRuleSummary(
   node: ConditionNode,
   workflow?: Workflow,
 ): string {
+  if (node.config.group) {
+    const { mode, rules } = node.config.group
+    return (rules.length + 1) + ' kural · ' + (mode === 'all' ? 'Tümü' : 'En az biri')
+  }
   const rule = node.config.rule
   return `${fieldLabel(workflow, rule.field)} ${OPERATOR_SYMBOLS[rule.operator]} ${conditionValueText(rule)}`
 }
@@ -108,6 +112,7 @@ export function conditionBranchLabel(
   const fallback = branchKey === 'otherwise'
 
   if (!fallback && branchKey !== 'match') return edge.label.trim()
+  if (sourceNode.config.group) return fallback ? 'Sağlanmadı' : 'Sağlandı'
 
   if (fallback) {
     switch (operator) {

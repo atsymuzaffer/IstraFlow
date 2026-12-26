@@ -25,6 +25,7 @@ const field = z.object({
   computed: z.object({ op: z.literal('multiply'), operands: z.tuple([key, key]) }).optional(),
 })
 const scalar = z.union([z.string().max(4096), z.number()])
+const predicate = z.object({ field: key, operator: z.enum(['eq','neq','gt','gte','lt','lte','contains']), value: scalar })
 const graph = { workflowId: id }
 const node = { ...graph, nodeId: id }
 const config = { ...node, label }
@@ -58,7 +59,7 @@ const command = z.discriminatedUnion('action', [
     z.object({ ...config, type: z.literal('sql'), connection:id, statement:z.string().trim().min(1).max(4000) }),
     z.object({ ...config, type: z.literal('form'), fields: z.array(field).max(100) }),
     z.object({ ...config, type: z.literal('condition'),
-      rule: z.object({ field: key, operator: z.enum(['eq','neq','gt','gte','lt','lte','contains']), value: scalar }),
+      rule: predicate, group: z.object({ mode: z.enum(['all', 'any']), rules: z.array(predicate).min(1).max(9) }).optional(),
       branches: z.array(z.object({ edgeId: id, label })).max(10) }),
   ]) }),
 ])

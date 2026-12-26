@@ -75,9 +75,15 @@ export interface ConditionRule {
   value: string | number
 }
 
+export interface ConditionConfig {
+  rule: ConditionRule
+  /** Optional peers of the original rule, combined in one flat group. */
+  group?: { mode: 'all' | 'any'; rules: ConditionRule[] }
+}
+
 export interface ConditionNode extends NodeBase {
   type: 'condition'
-  config: { rule: ConditionRule }
+  config: ConditionConfig
 }
 
 export interface ApprovalConfig {

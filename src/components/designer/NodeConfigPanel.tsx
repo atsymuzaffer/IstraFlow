@@ -10,6 +10,7 @@ import type {
 } from '../../domain/service'
 import type {
   ConditionOperator,
+  ConditionRule,
   FormField,
   FormFieldType,
   Role,
@@ -61,6 +62,8 @@ type PanelDraft =
       field: string
       operator: ConditionOperator
       value: string
+      mode: 'all' | 'any'
+      extra: ConditionRule[]
       branches: ConditionBranchDraft[]
     }
   | ({ type: 'approval'; label: string } & import('../../domain/types').ApprovalConfig)
@@ -137,6 +140,8 @@ function createDraft(node: WorkflowNode, workflow: Workflow): PanelDraft {
         field: node.config.rule.field,
         operator: node.config.rule.operator,
         value: String(node.config.rule.value),
+        mode: node.config.group?.mode ?? 'all',
+        extra: node.config.group?.rules ?? [],
         branches: conditionBranchDrafts(workflow, node.id),
       }
     case 'sql': return { type:'sql', label, ...node.config }
@@ -182,6 +187,7 @@ function configurationFromDraft(
         ...base,
         type: 'condition',
         rule: { field: draft.field, operator: draft.operator, value: draft.value },
+        group: draft.extra.length ? { mode: draft.mode, rules: draft.extra } : undefined,
         branches: draft.branches.map((branch) => ({
           edgeId: branch.edgeId,
           label: branch.label,
@@ -494,7 +500,7 @@ export function NodeConfigPanel({
   }
 
   function updateCondition(
-    patch: Partial<{ field: string; operator: ConditionOperator; value: string }>,
+    patch: Partial<Pick<Extract<PanelDraft, { type: 'condition' }>, 'field' | 'operator' | 'value' | 'mode' | 'extra'>>,
   ) {
     setDraft((current) =>
       current.type === 'condition' ? { ...current, ...patch } : current,
@@ -864,6 +870,53 @@ export function NodeConfigPanel({
                       className="col-span-2"
                     />
                   </div>
+                  {draft.extra.length > 0 && (
+                    <label className="grid gap-1 text-xs text-(--fg-2)">
+                      Kuralları birleştir
+                      <select className={inputClass()} value={draft.mode}
+                        onChange={e => updateCondition({ mode: e.target.value === 'any' ? 'any' : 'all' })}>
+                        <option value="all">Tüm kurallar sağlanırsa (VE)</option>
+                        <option value="any">En az biri sağlanırsa (VEYA)</option>
+                      </select>
+                    </label>
+                  )}
+                  {draft.extra.map((rule, index) => {
+                    const number = index + 2
+                    function change(patch: Partial<ConditionRule>) {
+                      if (draft.type !== 'condition') return
+                      updateCondition({ extra: draft.extra.map((item, i) => i === index ? { ...item, ...patch } : item) })
+                    }
+                    return (
+                      <div key={index} className="space-y-2 rounded-md border border-(--border) bg-(--bg) p-2">
+                        <div className="flex items-center justify-between text-xs text-(--fg-2)">
+                          <span>{number}. kural</span>
+                          <Button size="sm" variant="ghost" aria-label={number + '. kuralı sil'}
+                            onClick={() => updateCondition({ extra: draft.extra.filter((_, i) => index !== i) })}>
+                            <Trash2 size={14} />
+                          </Button>
+                        </div>
+                        <select className={inputClass()} value={rule.field} aria-label={number + '. alan'}
+                          onChange={e => change({ field: e.target.value })}>
+                          {!formFields.some(f => f.key === rule.field) && <option value={rule.field}>{rule.field || 'Alan seçin'}</option>}
+                          {formFields.map(f => <option key={f.key} value={f.key}>{f.label} ({f.key})</option>)}
+                        </select>
+                        <div className="grid grid-cols-2 gap-2">
+                          <select className={inputClass()} value={rule.operator} aria-label={number + '. operatör'}
+                            onChange={e => change({ operator: e.target.value as ConditionOperator })}>
+                            {OPERATOR_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                          </select>
+                          <input className={inputClass()} aria-label={number + '. değer'} placeholder="Değer"
+                            value={rule.value} onChange={e => change({ value: e.target.value })} />
+                        </div>
+                      </div>
+                    )
+                  })}
+                  <Button size="sm" disabled={draft.extra.length >= 9 || !formFields.length}
+                    onClick={() => updateCondition({ extra: [
+                      ...draft.extra, { field: formFields[0].key, operator: 'eq', value: '' },
+                    ] })}>
+                    <Plus size={14} /> Kural ekle
+                  </Button>
                 </section>
 
                 <section aria-labelledby={`${idPrefix}-condition-branches`}>

@@ -21,6 +21,7 @@ import {
 import type {
   AppState,
   ConditionRule,
+  ConditionConfig,
   Edge,
   Execution,
   FormField,
@@ -79,6 +80,7 @@ export type ConfigurationIssueTarget =
   | 'form-field-label'
   | 'form-field-type'
   | 'computed-rule'
+  | 'condition-group'
   | 'condition-field'
   | 'condition-operator'
   | 'condition-value'
@@ -157,6 +159,7 @@ export type ConfigureWorkflowNodeInput =
   | (ConfigureWorkflowNodeBase & { type: 'form'; fields: FormField[] })
   | (ConfigureWorkflowNodeBase & {
       type: 'condition'
+      group?: ConditionConfig['group']
       rule: ConditionRule
       branches: ConditionBranchConfiguration[]
     })
@@ -282,6 +285,12 @@ function isFormField(value: unknown): boolean {
   )
 }
 
+function isRule(rule: unknown) {
+  return isRecord(rule) && typeof rule.field === 'string' &&
+    typeof rule.operator === 'string' && CONDITION_OPERATORS.has(rule.operator) &&
+    (typeof rule.value === 'string' || typeof rule.value === 'number')
+}
+
 function isWorkflowNode(value: unknown): boolean {
   if (!isRecord(value)) return false
   if (
@@ -305,12 +314,13 @@ function isWorkflowNode(value: unknown): boolean {
     case 'condition':
       return (
         isRecord(value.config) &&
-        isRecord(value.config.rule) &&
-        typeof value.config.rule.field === 'string' &&
-        typeof value.config.rule.operator === 'string' &&
-        CONDITION_OPERATORS.has(value.config.rule.operator) &&
-        (typeof value.config.rule.value === 'string' ||
-          typeof value.config.rule.value === 'number')
+        isRule(value.config.rule) &&
+        (value.config.group === undefined || (
+          isRecord(value.config.group) &&
+          (value.config.group.mode === 'all' || value.config.group.mode === 'any') &&
+          Array.isArray(value.config.group.rules) && value.config.group.rules.length >= 1 &&
+          value.config.group.rules.length <= 9 && value.config.group.rules.every(isRule)
+        ))
       )
     case 'sql':
       return isRecord(value.config) && typeof value.config.statement === 'string' && typeof value.config.connection === 'string'
@@ -645,16 +655,9 @@ function analyzeFormFields(input: FormConfigurationInput): {
   return { issues, fields: analyzedFields.map(({ field }) => field) }
 }
 
-function analyzeConditionConfiguration(
-  input: ConditionConfigurationInput,
-  workflow: Workflow,
-): {
-  issues: ConfigurationIssue[]
-  rule: ConditionRule
-  branches: ConditionBranchConfiguration[]
-} {
+function analyzeRule(rule: ConditionRule, workflow: Workflow) {
   const issues: ConfigurationIssue[] = []
-  const field = input.rule.field.trim()
+  const field = rule.field.trim()
   const formFieldsByKey = new Map(
     formFieldsOf(workflow).map((formField) => [formField.key, formField] as const),
   )
@@ -667,19 +670,19 @@ function analyzeConditionConfiguration(
       message: `Koşul tanımlı bir form alanına işaret etmeli: ${field}.`,
     })
   }
-  if (!CONDITION_OPERATORS.has(input.rule.operator)) {
+  if (!CONDITION_OPERATORS.has(rule.operator)) {
     issues.push({
       target: 'condition-operator',
-      message: `Koşul operatörü desteklenmiyor: ${input.rule.operator}`,
+      message: `Koşul operatörü desteklenmiyor: ${rule.operator}`,
     })
   }
 
-  let value = input.rule.value
+  let value = rule.value
   if (typeof value === 'string') value = value.trim()
   if (value === '') {
     issues.push({ target: 'condition-value', message: 'Koşul değeri boş olamaz.' })
   }
-  if (NUMERIC_CONDITION_OPERATORS.has(input.rule.operator)) {
+  if (NUMERIC_CONDITION_OPERATORS.has(rule.operator)) {
     if (referencedField && referencedField.type !== 'number') {
       issues.push({
         target: 'condition-field',
@@ -695,6 +698,28 @@ function analyzeConditionConfiguration(
     } else {
       value = numeric
     }
+  }
+
+  return { issues, rule: { field, operator: rule.operator, value } }
+}
+
+function analyzeConditionConfiguration(
+  input: ConditionConfigurationInput,
+  workflow: Workflow,
+): ConditionConfig & { issues: ConfigurationIssue[]; branches: ConditionBranchConfiguration[] } {
+  const { issues, rule } = analyzeRule(input.rule, workflow)
+  const group = input.group && {
+    mode: input.group.mode,
+    rules: input.group.rules.map((item, index) => {
+      const checked = analyzeRule(item, workflow)
+      for (const problem of checked.issues) {
+        issues.push({ target: 'condition-group', message: (index + 2) + '. kural — ' + problem.message })
+      }
+      return checked.rule
+    }),
+  }
+  if (group && (!['all', 'any'].includes(group.mode) || group.rules.length < 1 || group.rules.length > 9)) {
+    issues.push({ target: 'condition-group', message: 'Koşul grubu 2 ile 10 arasında kural içermeli.' })
   }
 
   const outgoingIds = new Set(
@@ -772,7 +797,7 @@ function analyzeConditionConfiguration(
 
   return {
     issues,
-    rule: { field, operator: input.rule.operator, value },
+    rule, group,
     branches,
   }
 }
@@ -828,6 +853,7 @@ function analyzeNodeConfiguration(
       type: 'condition',
       label,
       rule: analysis.rule,
+      group: analysis.group,
       branches: analysis.branches,
     }
   } else if (input.type === 'sql') {
@@ -1155,7 +1181,7 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
             configured = {
               ...candidate,
               label: configuration.label,
-              config: { rule: configuration.rule },
+              config: { rule: configuration.rule, ...(configuration.group && { group: configuration.group }) },
             }
             return configured
           }

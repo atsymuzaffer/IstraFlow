@@ -3,6 +3,7 @@ import type {
   AppState,
   Persona,
   ConditionRule,
+  ConditionConfig,
   Edge,
   Execution,
   FormField,
@@ -206,26 +207,31 @@ export function validateWorkflow(
     }
 
     if (node.type === 'condition') {
-      const rule = node.config.rule
-      const fieldKey = rule.field.trim()
-      const referencedField = formFieldsByKey.get(fieldKey)
-      if (!fieldKey) {
-        error('Koşul alanı boş olamaz.', node.id)
-      } else if (!referencedField) {
-        error(`Koşul tanımlı bir form alanına işaret etmeli: ${fieldKey}.`, node.id)
+      const { group } = node.config
+      if (group && (!['all', 'any'].includes(group.mode) || !group.rules.length || group.rules.length > 9)) {
+        error('Koşul grubunda toplam 2 ile 10 arasında kural bulunmalı.', node.id)
       }
-      if (!CONDITION_OPERATORS.has(rule.operator)) {
-        error(`Koşul operatörü desteklenmiyor: ${rule.operator}.`, node.id)
-      }
-      if (typeof rule.value === 'string' && rule.value.trim() === '') {
-        error('Koşul değeri boş olamaz.', node.id)
-      }
-      if (NUMERIC_CONDITION_OPERATORS.has(rule.operator)) {
-        if (toNumber(rule.value) === null) {
-          error('Sayısal koşul operatörleri için değer geçerli bir sayı olmalı.', node.id)
+      for (const rule of [node.config.rule, ...(group?.rules ?? [])]) {
+        const fieldKey = rule.field.trim()
+        const referencedField = formFieldsByKey.get(fieldKey)
+        if (!fieldKey) {
+          error('Koşul alanı boş olamaz.', node.id)
+        } else if (!referencedField) {
+          error(`Koşul tanımlı bir form alanına işaret etmeli: ${fieldKey}.`, node.id)
         }
-        if (referencedField && referencedField.type !== 'number') {
-          error('Sayısal koşul operatörleri sayı tipindeki bir form alanına bağlanmalı.', node.id)
+        if (!CONDITION_OPERATORS.has(rule.operator)) {
+          error(`Koşul operatörü desteklenmiyor: ${rule.operator}.`, node.id)
+        }
+        if (typeof rule.value === 'string' && rule.value.trim() === '') {
+          error('Koşul değeri boş olamaz.', node.id)
+        }
+        if (NUMERIC_CONDITION_OPERATORS.has(rule.operator)) {
+          if (toNumber(rule.value) === null) {
+            error('Sayısal koşul operatörleri için değer geçerli bir sayı olmalı.', node.id)
+          }
+          if (referencedField && referencedField.type !== 'number') {
+            error('Sayısal koşul operatörleri sayı tipindeki bir form alanına bağlanmalı.', node.id)
+          }
         }
       }
 
@@ -382,6 +388,14 @@ export function evaluateCondition(
       return a <= b
     default:
       return false
+  }
+}
+
+export function evaluateRules({ rule, group }: ConditionConfig, data: FormValues) {
+  const results = [rule, ...(group?.rules ?? [])].map(item => evaluateCondition(item, data))
+  return {
+    results,
+    matched: group?.mode === 'any' ? results.some(Boolean) : results.every(Boolean),
   }
 }
 
@@ -718,10 +732,11 @@ function advanceExecution(
     let eventData: Record<string, unknown> | undefined
     let conditionBranch: Edge | undefined
     if (node.type === 'condition') {
-      const matched = evaluateCondition(node.config.rule, request.formData)
+      const { matched, results } = evaluateRules(node.config, request.formData)
       conditionBranch = selectConditionBranch(snapshot.edges, node.id, matched)
       eventData = {
         matched,
+        ...(node.config.group ? { results } : {}),
         branch: conditionBranch?.label ?? null,
       }
     }

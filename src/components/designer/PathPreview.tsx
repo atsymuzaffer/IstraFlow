@@ -1,0 +1,162 @@
+import { useEffect, useRef, useState } from 'react'
+import { Play, X } from 'lucide-react'
+import { computedFormFieldValue, formFieldsOf, validateFormValues } from '../../domain/engine'
+import { fieldVisible } from '../../domain/fields'
+import { simulatePath, type SimulatedStep } from '../../domain/simulation'
+import type { Workflow, Role } from '../../domain/types'
+import { conditionRuleSummary, nodeDisplayLabel } from '../../lib/workflowNodes'
+import { roleLabel } from '../../lib/trLabels'
+import { FieldControl } from '../requests/NewRequestPanel'
+import { Button } from '../ui/Button'
+import { NODE_TYPE_ICONS } from './nodeVisuals'
+
+function Step({ step, workflow }: { step: SimulatedStep; workflow: Workflow }) {
+  const { node, evaluation } = step
+  const Icon = NODE_TYPE_ICONS[node.type]
+  return (
+    <li className="flex gap-3 rounded-lg border border-(--border) bg-(--surface) p-3">
+      <Icon className="mt-0.5 shrink-0 text-(--accent)" size={16} />
+      <div className="min-w-0 space-y-1 break-words text-xs text-(--fg-2)">
+        <p className="text-[13px] font-medium text-(--fg-1)">{nodeDisplayLabel(node)}</p>
+        {node.type === 'condition' && evaluation && (
+          <>
+            <p>
+              {node.config.group && (node.config.group.mode === 'any' ? 'En az biri · ' : 'Tümü · ')}
+              {evaluation.matched ? 'Sağlandı' : 'Sağlanmadı'}
+            </p>
+            {[node.config.rule, ...(node.config.group?.rules ?? [])].map((rule, index) => (
+              <p key={index}>
+                {evaluation.results[index] ? '✓ ' : '✕ '}
+                {conditionRuleSummary({ ...node, config: { rule } }, workflow)}
+              </p>
+            ))}
+          </>
+        )}
+        {node.type === 'approval' && (
+          <p>
+            {node.config.supervisor ? 'Önce doğrudan amir, yedek rol — ' : ''}
+            {[node.config.role, ...(node.config.parallel ?? [])]
+              .map(roleLabel)
+              .join(node.config.firstResponse ? ' veya ' : ' ve ')}
+            {' · '}
+            {node.config.deadline ?? 24} saat
+          </p>
+        )}
+        {node.type === 'sql' && <p>SQL adımı atlandı. Veri yazılmadı.</p>}
+      </div>
+    </li>
+  )
+}
+
+export function PathPreview({
+  workflow,
+  roles,
+  close,
+}: {
+  workflow: Workflow
+  roles: Role[]
+  close: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [failure, fail] = useState('')
+  const [path, setPath] = useState<SimulatedStep[]>()
+  const fields = formFieldsOf(workflow)
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  function run() {
+    const issues = validateFormValues(fields, values)
+    setErrors(issues)
+    if (Object.keys(issues).length) return
+    try {
+      setPath(simulatePath(workflow, roles, values))
+    } catch (e) {
+      fail((e as Error).message)
+    }
+  }
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="preview-title"
+      onCancel={close}
+      className="m-auto max-h-[90dvh] w-[min(960px,96vw)] overflow-y-auto rounded-xl border border-(--border) bg-(--bg) text-[13px] text-(--fg-1) backdrop:bg-black/60"
+    >
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-(--border) bg-(--bg-sidebar) px-5 py-4">
+        <div>
+          <h2 id="preview-title" className="font-semibold">
+            Akış denemesi · {workflow.name} / v{workflow.version ?? 1}
+          </h2>
+          <p className="mt-1 text-xs text-(--fg-2)">
+            Son kaydedilen tasarım kullanılır. Talep oluşturulmaz ve veritabanına bağlanılmaz.
+          </p>
+        </div>
+        <Button variant="ghost" aria-label="Denemeyi kapat" onClick={close}>
+          <X size={16} />
+        </Button>
+      </div>
+      <div className="grid gap-6 p-5 md:grid-cols-2">
+        <form
+          className="min-w-0 space-y-4"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            run()
+          }}
+        >
+          <h3 className="font-semibold">Örnek form</h3>
+          {fields
+            .filter((f) => fieldVisible(f, values))
+            .map((f) => (
+              <div key={f.key}>
+                <FieldControl
+                  field={f.type === 'lookup' ? { ...f, type: 'text' } : f}
+                  value={values[f.key] ?? ''}
+                  error={errors[f.key]}
+                  computedValue={computedFormFieldValue(f, values)}
+                  onChange={(value) => {
+                    setValues({ ...values, [f.key]: value })
+                    setPath(undefined)
+                    setErrors({})
+                    fail('')
+                  }}
+                />
+                {f.type === 'lookup' && (
+                  <p className="mt-1 text-xs text-(--fg-2)">Listeden kaydedilecek örnek kodu girin.</p>
+                )}
+              </div>
+            ))}
+          <Button type="submit" variant="primary">
+            <Play size={14} />
+            Rotayı göster
+          </Button>
+          {failure && (
+            <p role="alert" className="text-(--rejected)">
+              {failure}
+            </p>
+          )}
+        </form>
+        <section
+          className="min-w-0 space-y-3 rounded-lg border border-(--border) bg-(--bg-sidebar) p-4"
+          aria-live="polite"
+        >
+          <h3 className="font-semibold">İzlenecek adımlar{path && ' · ' + path.length}</h3>
+          <p className="text-xs leading-5 text-(--fg-2)">
+            Deneme, onaycıların formu değiştirmeden kabul ettiğini ve SQL adımlarının başarıyla geçildiğini
+            varsayar.
+          </p>
+          {path && (
+            <ol className="space-y-2">
+              {path.map((step) => (
+                <Step key={step.node.id} workflow={workflow} step={step} />
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
+    </dialog>
+  )
+}

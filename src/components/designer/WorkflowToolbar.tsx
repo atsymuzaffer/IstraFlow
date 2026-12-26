@@ -5,6 +5,7 @@ import { roleLabel } from '../../lib/trLabels'
 import { sendCommand } from '../../domain/client'
 import type { Workflow } from '../../domain/types'
 import { useUiStore } from '../../state/uiStore'
+import { PathPreview } from './PathPreview'
 import { Button } from '../ui/Button'
 import { inputClass } from '../ui/controls'
 
@@ -16,6 +17,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
   select: (id: string) => void
 }) {
   const {roles} = useDomainState()
+  const [preview, simulate] = useState(false)
   const [open,show]=useState(false)
   const [access,update]=useState(workflow.audience??{department:'',branch:'',roles:[] as string[]})
   const [name, setName] = useState('')
@@ -86,6 +88,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
             <Button variant="primary" disabled={busy} onClick={() => change('version')}>{t('Yeni sürüm')}</Button>
           )}
           {workflow.lifecycle==='draft' && <Button disabled={busy} onClick={()=>show(!open)}>Başlatma yetkisi</Button>}
+          <Button disabled={busy} onClick={()=>simulate(true)}>Akışı dene</Button>
           <Button disabled={busy} onClick={()=>setCopy('createProcess')}>Yeni süreç</Button>
           <Button disabled={busy} onClick={() => setCopy('copy')}>{t('Kopyala')}</Button>
           {workflow.lifecycle !== 'archived' && (
@@ -93,6 +96,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
           )}
         </>
       )}
+      {preview && <PathPreview workflow={workflow} roles={roles} close={()=>simulate(false)}/>}
       {open && workflow.lifecycle==='draft' && <div className="flex basis-full flex-wrap items-center gap-3 border-t border-(--border) pt-3 text-xs">
         <p className="basis-full text-(--fg-2)">Talep sahibi rolü gerekir. Boş bırakılan ölçütler sınırlama getirmez. Seçilen rollerden biri yeterlidir.</p>
         <input className={inputClass()+' max-w-48'} aria-label="Şube" placeholder="Şube" maxLength={80} value={access.branch} onChange={e=>update({...access,branch:e.target.value})}/>

@@ -1430,3 +1430,40 @@ describe('decision comment normalization', () => {
     expect(approval?.data).toMatchObject({ comment: 'Uygun bulundu.' })
   })
 })
+
+describe('condition groups', () => {
+  it.each(['all', 'any'] as const)('normalizes, persists and routes %s rules', mode => {
+    const storage = createMemoryStorage()
+    const service = createWorkflowService(storage)
+    const workflowId = seededWorkflow(service.loadState()).id
+    const configuration = {
+      workflowId, nodeId: 'n-condition', type: 'condition' as const, label: 'Risk',
+      rule: { field: 'total', operator: 'gte' as const, value: '10000' },
+      group: { mode, rules: [{ field: 'quantity', operator: 'gt' as const, value: ' 5 ' }] },
+      branches: [
+        { edgeId: 'e-condition-manager-high', label: 'match' },
+        { edgeId: 'e-condition-manager-low', label: 'otherwise' },
+      ],
+    }
+    expect(() => service.configureWorkflowNode({
+      ...configuration, group: { mode, rules: [{ field: 'product', operator: 'gt', value: 5 }] },
+    })).toThrow()
+    service.configureWorkflowNode(configuration)
+    const restored = createWorkflowService(storage)
+    const state = restored.loadState()
+    const node = seededWorkflow(state).nodes.find(n => n.type === 'condition')
+    expect(node?.config.group?.rules[0].value).toBe(5)
+    for (const [quantity, unitPrice] of [[1, 100], [6, 100], [1, 12000], [6, 12000]]) {
+      const request = restored.submitRequest({
+        workflowId, actor: requesterPersona(), formData: { product: 'Test', quantity, unitPrice },
+      })
+      const current = restored.getState()
+      const execution = current.executions.find(e => e.requestId === request.id)!
+      const results = [quantity * unitPrice >= 10000, quantity > 5]
+      const high = mode === 'any' ? results.some(Boolean) : results.every(Boolean)
+      expect(execution.currentNodeId).toBe(high ? 'n-approval-manager' : 'n-approval-manager-low')
+      expect(current.historyEvents.find(h => h.executionId === execution.id && h.nodeId === 'n-condition')?.data)
+        .toMatchObject({ results, matched: high })
+    }
+  })
+})

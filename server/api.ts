@@ -136,11 +136,12 @@ export function createApp(db: DatabaseSync) {
     }).safeParse(req.body)
     if (!input.success) throw new Problem(400,'Bağlantı ve tablo seçin.')
     const {connection,table} = input.data
-    const names = (await columns(connection,table)).map(c=>c.name)
+    const schema = await columns(connection,table)
+    const names = schema.map(c=>c.name)
     const actor = admin(req)
     const source = connections().find(c=>c.id===connection && c.tables.includes(table))
     if (!source || viewer.id!==actor.id) throw new Problem(403,'Bu işlem için yetkiniz yok.')
-    res.json(tableUsage(db,actor,connection,table,names,source.writable.includes(table)))
+    res.json({...tableUsage(db,actor,connection,table,names,source.writable.includes(table)),schema})
   })
   function writeDesigner(req:express.Request) {
     const actor = admin(req)

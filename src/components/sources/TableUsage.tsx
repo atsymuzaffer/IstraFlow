@@ -1,29 +1,44 @@
 import { useState } from 'react'
 import { CheckCircle2, AlertTriangle, ScanSearch } from 'lucide-react'
 import { api } from '../../domain/client'
-import type { TableUse } from '../../domain/lookup'
+import type { Column, TableUse } from '../../domain/lookup'
 import { Button } from '../ui/Button'
 
 interface Summary {
   uses: TableUse[]
   writes: boolean
   columns: number
+  schema: Column[]
   at: string
 }
 
-export function TableUsage({ connection, table }: { connection: string; table: string }) {
+export function TableUsage({
+  connection,
+  table,
+  lock,
+  refresh,
+}: {
+  connection: string
+  table: string
+  lock: (value: boolean) => void
+  refresh: (columns: Column[]) => void
+}) {
   const [report, set] = useState<Summary>()
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   async function inspect() {
+    lock(true)
     wait(true)
     fail('')
     set(undefined)
     try {
-      set(await api('studio/usage', { connection, table }))
+      const data: Summary = await api('studio/usage', { connection, table })
+      refresh(data.schema)
+      set(data)
     } catch (e) {
       fail((e as Error).message)
     } finally {
+      lock(false)
       wait(false)
     }
   }

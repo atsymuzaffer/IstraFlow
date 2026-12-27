@@ -145,15 +145,36 @@ export function SourcesView() {
       wait(false)
     }
   }
-  const ready = !!schema.length && (!related || !!joined.length)
+  // Preserve existing mappings when the database changes. The designer must
+  // explicitly replace any removed column before previewing or saving.
+  const missing = (list: Column[], keys: string[]) => [
+    ...new Set(keys.filter((key) => key && !list.some((c) => c.name === key))),
+  ]
+  const missingBase = draft
+    ? missing(schema, [
+        draft.valueColumn,
+        draft.join?.local ?? draft.labelColumn,
+        ...(draft.extra ?? []),
+        ...draft.filters.map((f) => f.column),
+      ])
+    : []
+  const missingJoined = draft?.join ? missing(joined, [draft.join.foreign, draft.labelColumn]) : []
+  const absent = [...missingBase, ...missingJoined]
+  const ready = !!schema.length && (!related || !!joined.length) && !absent.length
   const columnOptions = (list: Column[]) =>
     list.map((c) => (
       <option key={c.name} value={c.name}>
         {c.name} ({c.type})
       </option>
     ))
-  const columns = columnOptions(schema)
-  const relatedColumns = columnOptions(joined)
+  const absentOptions = (names: string[]) =>
+    names.map((name) => (
+      <option key={name} value={name} disabled>
+        {name} (bulunamadı)
+      </option>
+    ))
+  const columns = [...absentOptions(missingBase), ...columnOptions(schema)]
+  const relatedColumns = [...absentOptions(missingJoined), ...columnOptions(joined)]
   const join = draft?.join
   return (
     <>
@@ -218,7 +239,20 @@ export function SourcesView() {
                 {schema.length ? 'Bağlantı doğrulandı' : 'Sütunlar bekleniyor'} /{' '}
                 {source.writable.includes(draft.table) ? 'SQL yazma açık' : 'Salt okunur'}
               </p>
-              <TableUsage key={JSON.stringify([source.id, draft.table, saved.length])} connection={source.id} table={draft.table} />
+              <TableUsage
+                key={JSON.stringify([source.id, draft.table, saved.length])}
+                connection={source.id}
+                table={draft.table}
+                lock={wait}
+                refresh={(data) => {
+                  if (JSON.stringify(data) !== JSON.stringify(schema)) {
+                    show(data)
+                    preview(undefined)
+                    notify('')
+                  }
+                  fail('')
+                }}
+              />
               <h3 className="border-t border-(--border) pt-3 font-semibold">Kayıtlı listeler</h3>
               {!saved.length && (
                 <p className="text-xs text-(--fg-2)">İlk listeyi sağdaki alanlarla oluşturun.</p>
@@ -243,6 +277,11 @@ export function SourcesView() {
             <div className="min-w-0 space-y-4">
               <div className={panel}>
                 <h2 className="font-semibold">Form için seçim listesi</h2>
+                {!!absent.length && !!schema.length && (!related || !!joined.length) && (
+                  <p role="alert" className="text-xs text-(--pending)">
+                    Sütun eşlemesini güncelleyin · {absent.join(', ')}
+                  </p>
+                )}
                 <label className={label}>
                   Liste adı
                   <input
@@ -356,6 +395,18 @@ export function SourcesView() {
                     görmeye yetkili kişilerle paylaşın.
                   </p>
                   <div className="flex flex-wrap gap-3">
+                    {missingBase
+                      .filter((name) => draft.extra?.includes(name))
+                      .map((name) => (
+                        <label className="text-xs text-(--pending)" key={name}>
+                          <input
+                            type="checkbox"
+                            checked
+                            onChange={() => change({ extra: draft.extra?.filter((key) => key !== name) })}
+                          />{' '}
+                          {name} (bulunamadı)
+                        </label>
+                      ))}
                     {schema.map((c) => (
                       <label className="text-xs" key={c.name}>
                         <input

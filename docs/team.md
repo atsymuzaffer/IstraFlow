@@ -755,3 +755,9 @@ Set `ISTRA_SQL_CONFIG` to that file in the test process only, inject
 `npm run verify:mssql -- ReportingTest`. The test requires a trusted server
 certificate and a login that can create session-local temporary tables.
 Do not pass credentials in arguments or enable this alias in the team service.
+
+The check also refreshes the source editor's column list. If a mapped
+column disappeared, the editor preserves its name, disables preview and
+save, and marks the missing selection. Replace the missing mapping or
+remove an obsolete extra column explicitly. This does not change any
+previously published workflow.

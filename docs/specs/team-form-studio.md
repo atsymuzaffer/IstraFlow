@@ -18,3 +18,18 @@ Keep legacy half-width metadata readable. No workspace migration is needed.
 - Use disposable HTTP and browser fixtures. Check old layouts, malformed
   metadata, a saved and reopened draft, resize, clipboard, narrow forms,
   submitted data and immutable execution snapshots.
+
+## Structured input tools
+
+Date range inserts two half-width date fields as one undoable action. Preserve
+independent keys for SQL and reporting. Link the end to an earlier visible
+start. If either value is supplied require both, and reject a reverse range.
+Use ISO calendar dates without time zone conversions. The designer can
+unlink the dates or bind a different start. Rebind the link when duplicating
+a pair or renaming the start.
+
+Masked input is a text field with a bounded, digit-only template. Each #
+accepts one decimal digit. Supported separators are spaces, parentheses,
+dots, slashes and hyphens. Keep leading zeroes and separators in storage.
+Display extra digits as invalid instead of silently changing the identifier.
+Revalidate canonical values on submission and approval. No user code runs.

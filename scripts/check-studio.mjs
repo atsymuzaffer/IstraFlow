@@ -74,11 +74,25 @@ export async function checkStudio({ designer, asker, manager, button, selectNode
   await select('priority', 'Control')
   await fits(designer)
   await capture(designer, 'studio-layout')
+  await click('Araç kutusu')
+  await click('Tarih aralığı')
+  assert.equal(await slider.count(), 2)
+  await click('Geri al')
+  assert.equal(await designer.locator('.form-cell').count(), 4)
+  await click('Yinele')
+  await click('Maskeli giriş')
+  await designer.getByLabel('Alan etiketi').fill('Makine kodu')
+  await click('Seri no')
+  await capture(designer, 'studio-mask')
   await click('Formu dene')
   const fillForm = async (page) => {
     await page.locator('#field-subject').fill(subject)
     await page.locator('#field-priority').selectOption('Acil')
     await page.locator('#field-email').fill('bakim@example.org')
+    await page.locator('#field-alan5').fill('2027-03-01')
+    await page.locator('#field-alan6').fill('2027-03-02')
+    await page.locator('#field-alan7').fill('00120345')
+    assert.equal(await page.locator('#field-alan7').inputValue(), '0012-0345')
     assert.equal(await page.locator('#field-description').getAttribute('aria-required'), 'true')
     assert.equal(
       await page.locator('#field-description').getAttribute('placeholder'),
@@ -86,6 +100,10 @@ export async function checkStudio({ designer, asker, manager, button, selectNode
     )
   }
   await fillForm(designer)
+  await designer.locator('#field-alan6').fill('2027-02-28')
+  await click('Alanları doğrula')
+  await designer.getByText('Bitiş tarihi başlangıçtan önce olamaz.').waitFor()
+  await designer.locator('#field-alan6').fill('2027-03-01')
   const section = designer.locator('summary').filter({ hasText: 'İletişim ve ayrıntılar' })
   for (let i = 0; i < 2; i++) {
     await section.click()
@@ -138,5 +156,6 @@ export async function checkStudio({ designer, asker, manager, button, selectNode
   await button(manager, 'İşleme al').click()
   await field(manager, 'description').getByText('E14 sensör arızası').waitFor()
   assert.equal(await field(manager, 'subject').getAttribute('data-span'), '6')
+  await field(manager, 'alan7').getByText('0012-0345').waitFor()
   await capture(manager, 'studio-approval')
 }

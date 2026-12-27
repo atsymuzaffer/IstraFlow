@@ -1,3 +1,4 @@
+import { reversedRange, structuredFieldIssue } from './structuredInput.ts'
 import { calculate, checkGrid, checkReview, gridIssue, numeric, rowsOf, sumColumn } from './grid.ts'
 import { formulaIssue, formulaSources, matchesRule, fieldVisible, reviewable, validFieldRule, inputIssue, lineTotal } from './fields.ts'
 import type {
@@ -183,6 +184,8 @@ export function validateWorkflow(
         node.config.fields.map((field) => [field.key, field] as const),
       )
       for (const field of node.config.fields) {
+        const structuredIssue=structuredFieldIssue(node.config.fields,field)
+        if (structuredIssue) error(field.label+' — '+structuredIssue,node.id)
         if (field.requiredIf && (field.required || field.requiredAbove ||
             !validFieldRule(node.config.fields,field,field.requiredIf))) {
           error(field.label+' için zorunluluk koşulunu kontrol edin.',node.id)
@@ -556,6 +559,10 @@ export function computedFormFieldValue(
 }
 
 export function isRequired(field: FormField, fields: FormField[], values: FormValues) {
+  if (field.type === 'date') {
+    if (field.dateFrom && String(values[field.dateFrom] ?? '').trim()) return true
+    if (fields.some(end => end.dateFrom === field.key && fieldVisible(end,values) && String(values[end.key] ?? '').trim())) return true
+  }
   if (field.requiredIf && !field.required) return matchesRule(field.requiredIf, values)
   if (field.required || !field.requiredAbove) return field.required
   const { key, threshold } = field.requiredAbove
@@ -596,6 +603,7 @@ export function validateFormValues(
     }
     const issue = inputIssue({ ...field, required }, raw)
     if (issue) errors[field.key] = issue
+    else if (reversedRange(field, values)) errors[field.key] = field.label+' başlangıçtan önce olamaz.'
   }
   return errors
 }
@@ -729,7 +737,9 @@ export function normalizeFormData(
 
   // Validate conditional requirements against the authoritative totals.
   for (const field of fields) {
-    if ((field.requiredAbove || field.requiredIf) && !field.required && fieldVisible(field, normalized) &&
+    if (!fieldVisible(field, normalized)) continue
+    if (reversedRange(field,normalized)) problems.push(field.label+' başlangıçtan önce olamaz.')
+    if ((field.type==='date' || field.requiredAbove || field.requiredIf) && !field.required &&
         normalized[field.key] === undefined && isRequired(field, fields, normalized)) {
       problems.push(field.label + ' zorunludur')
     }

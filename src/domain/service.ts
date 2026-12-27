@@ -1,3 +1,4 @@
+import { structuredFieldIssue, validMask } from './structuredInput.ts'
 import { insertStep } from './placement.ts'
 import { gridIssue, numeric } from './grid.ts'
 import { FIELD_TYPES, formulaIssue, validFieldRule } from './fields.ts'
@@ -290,6 +291,13 @@ function isFormField(value: unknown): boolean {
     (value.type !== 'grid' || (Array.isArray(value.grid) && value.grid.every(isRecord))) &&
     (value.type !== 'lookup' || typeof value.lookupId === 'string') &&
     ((value.type !== 'select' && value.type !== 'radio' && value.type !== 'multi') || (Array.isArray(value.choices) && value.choices.every(item => typeof item === 'string'))) &&
+    (value.span === undefined || (typeof value.span === 'number' && Number.isInteger(value.span) && value.span>=3 && value.span<=12)) &&
+    (value.newRow === undefined || typeof value.newRow === 'boolean') &&
+    (value.help === undefined || typeof value.help === 'string') &&
+    (value.placeholder === undefined || typeof value.placeholder === 'string') &&
+    (value.dateFrom === undefined || typeof value.dateFrom === 'string') &&
+    (value.mask === undefined || (typeof value.mask === 'string' && validMask(value.mask))) &&
+    (value.requiredIf === undefined || (isRecord(value.requiredIf) && typeof value.requiredIf.key === 'string' && typeof value.requiredIf.value === 'string')) &&
     typeof value.required === 'boolean' &&
     (value.computed === undefined || isComputedRule(value.computed))
   )
@@ -618,6 +626,10 @@ function analyzeFormFields(input: FormConfigurationInput): {
       }
       normalized.fill={...field.fill}
     }
+    const issue=structuredFieldIssue(input.fields,field)
+    if (issue) issues.push({target:'form-field-type',index,message:issue})
+    if (field.mask) normalized.mask=field.mask
+    if (field.dateFrom) normalized.dateFrom=field.dateFrom
     if (field.span !== undefined) {
       if (!Number.isInteger(field.span) || field.span < 3 || field.span > 12)
         issues.push({target:'form-field-type',index,message:'Alan genişliği 3 ile 12 sütun arasında olmalı.'})

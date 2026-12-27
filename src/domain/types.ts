@@ -56,6 +56,8 @@ export interface FormField {
   help?: string
   placeholder?: string
   requiredIf?: FieldCondition
+  mask?: string
+  dateFrom?: string
   money?: boolean
   requiredAbove?: { key: string; threshold: number }
   visibleIf?: FieldCondition

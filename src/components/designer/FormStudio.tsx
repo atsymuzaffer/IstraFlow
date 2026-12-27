@@ -14,7 +14,9 @@ import {
   Undo2,
   Redo2,
 } from 'lucide-react'
-import type { FormField, FormFieldType } from '../../domain/types'
+import type { StudioTool } from './studioFields'
+import { StructuredProperties } from './StructuredProperties'
+import type { FormField } from '../../domain/types'
 import { computedFormFieldValue, isRequired, validateFormValues } from '../../domain/engine'
 import { FieldRuleEditor } from './FieldRuleEditor'
 import { GridStudio } from './GridStudio'
@@ -41,11 +43,13 @@ const devices = [
 
 type Field = FormField & { draftId: string }
 const label = 'grid gap-1 text-xs text-(--fg-2)'
-const tools: Record<FormFieldType, string> = {
+const tools: Record<StudioTool, string> = {
   text: 'Metin',
+  masked: 'Maskeli giriş',
   textarea: 'Uzun metin',
   number: 'Sayı',
   date: 'Tarih',
+  dateRange: 'Tarih aralığı',
   time: 'Saat',
   email: 'E-posta',
   tel: 'Telefon',
@@ -320,7 +324,9 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                       onChange={(e) => patch({ tab: e.target.value })}
                     />
                   </label>
-                  {!field.computed &&
+                  <StructuredProperties field={field} fields={fields} patch={patch} />
+                  {!field.mask &&
+                    !field.computed &&
                     ['text', 'textarea', 'number', 'email', 'tel'].includes(field.type) &&
                     (lookups.length > 0 || field.fill) && (
                       <>

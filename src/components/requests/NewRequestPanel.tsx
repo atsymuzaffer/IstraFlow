@@ -1,3 +1,4 @@
+import { MaskedInput } from './MaskedInput'
 import { FormLayout } from './FormLayout'
 import {DataGrid} from './DataGrid'
 import {recalculate,rowsOf,gridText} from '../../domain/grid'
@@ -118,6 +119,8 @@ export function FieldControl({
         <select {...shared}><option value="">Seçin</option>
           {(options ?? field.choices?.map(v=>({label:v,value:v})) ?? []).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
+      ) : field.mask ? (
+        <MaskedInput {...shared} mask={field.mask}/>
       ) : field.type === 'textarea' ? (
         <textarea {...shared} />
       ) : (

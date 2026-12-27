@@ -1,3 +1,4 @@
+import { formatMasked } from './structuredInput.ts'
 import { calculate, checkGrid, type GridColumn } from './grid.ts'
 import type { FieldCondition, FormField, FormValues } from './types.ts'
 
@@ -23,6 +24,8 @@ export const FIELD_TYPES = [
 export function inputIssue(field: FormField, value: string) {
   if (!value) return field.required ? `${field.label} zorunludur.` : undefined
   const invalid = `${field.label} için geçerli bir değer girin.`
+  if (field.mask && (value.length !== field.mask.length || formatMasked(field.mask, value) !== value))
+    return field.label + ' için ' + field.mask + ' biçimini kullanın.'
   switch (field.type) {
     case 'date': {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return invalid
@@ -201,6 +204,7 @@ export function lineTotal(raw: string): number | null {
 export function renameDependencies<T extends FormField>(field: T, oldKey: string, nextKey: string): T {
   const name = (value: string) => (value === oldKey ? nextKey : value)
   const next = { ...field }
+  if (field.dateFrom) next.dateFrom = name(field.dateFrom)
   if (field.fill) next.fill = { ...field.fill, from: name(field.fill.from) }
   if (field.reviewIf) next.reviewIf = { ...field.reviewIf, key: name(field.reviewIf.key) }
   if (field.visibleIf) next.visibleIf = { ...field.visibleIf, key: name(field.visibleIf.key) }

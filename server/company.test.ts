@@ -1057,3 +1057,24 @@ test('form widths, sections and conditional requirements survive publishing and 
   assert.equal((await approve({priority:'Acil'})).status,422)
   assert.equal((await approve({priority:'Acil',reason:'Hat durdu'})).status,200)
 })
+
+test('linked dates and digit masks reject malformed submissions and retain leading zeroes',async t=>{
+  const {command,db}=await fixture(t)
+  const created=await command('Admin',{action:'createProcess',name:'Maintenance',template:'general'})
+  const workflowId=(await created.json() as {result:Workflow}).result.id
+  const save=(fields:object[])=>command('Admin',{action:'configureWorkflowNode',config:{type:'form',label:'Plan',nodeId:'form',workflowId,fields}})
+  const start={type:'date',key:'startDate',label:'Start',required:false}
+  const end={...start,key:'endDate',label:'End',dateFrom:'startDate'}
+  const code={type:'text',key:'code',label:'Code',required:true,mask:'####-####'}
+  assert.equal((await save([end,start])).status,422)
+  assert.equal((await save([{...code,mask:'[0-9]+'}])).status,422)
+  assert.equal((await save([start,end,code])).status,200)
+  assert.equal((await command('Admin',{action:'publish',workflowId})).status,200)
+  const submit=(formData:object)=>command('Requester',{action:'submitRequest',workflowId,formData:{code:'0012-0345',...formData}})
+  const startDate='2027-03-01'
+  for(const data of [{startDate},{endDate:startDate},{startDate,endDate:'2027-02-28'},{code:'00120345'},{code:'0012-03456'}]){
+    assert.equal((await submit(data)).status,422)
+  }
+  assert.equal((await submit({startDate,endDate:startDate})).status,200)
+  assert.equal(readWorkspace(db).state.requests[0].formData.code,'0012-0345')
+})

@@ -103,7 +103,8 @@ export function StudioCanvas({
                 </span>
                 <span className="mt-1 flex items-center gap-1 text-xs text-(--fg-2)">
                   <span className="mr-auto truncate">
-                    {tools[f.type]} / @{f.key}
+                    {f.mask ? 'Maskeli giriş' : tools[f.type]} / @{f.key}
+                    {f.dateFrom ? ' / @' + f.dateFrom : ''}
                     {f.fill ? ' / SQL' : ''}
                     {f.visibleIf || f.requiredIf || f.requiredAbove || f.reviewIf ? ' / Koşullu' : ''}
                   </span>

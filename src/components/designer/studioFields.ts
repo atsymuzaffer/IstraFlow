@@ -1,6 +1,7 @@
 import { renameDependencies } from '../../domain/fields'
-import type { FormField } from '../../domain/types'
+import type { FormField, FormFieldType } from '../../domain/types'
 
+export type StudioTool = FormFieldType | 'dateRange' | 'masked'
 export type StudioField = FormField & { draftId: string }
 
 // Reserve all destination names before copying. Internal dependencies move

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { GripVertical, ListTree, Shapes } from 'lucide-react'
-import type { FormFieldType } from '../../domain/types'
+import type { StudioTool } from './studioFields'
 import { fieldGroups } from '../../domain/layout'
 import { Button } from '../ui/Button'
 import { inputClass } from '../ui/controls'
@@ -13,17 +13,17 @@ export function StudioPalette({
   choose,
   add,
 }: {
-  tools: Record<FormFieldType, string>
+  tools: Record<StudioTool, string>
   fields: StudioField[]
   selected: StudioField[]
   choose: (id: string, toggle: boolean, range: boolean) => void
-  add: (type: FormFieldType) => void
+  add: (type: StudioTool) => void
 }) {
   const [outline, show] = useState(false)
   const [search, filter] = useState('')
   const matches = (text: string) =>
     text.toLocaleLowerCase('tr').includes(search.trim().toLocaleLowerCase('tr'))
-  const available = (Object.keys(tools) as FormFieldType[]).filter((type) => matches(tools[type]))
+  const available = (Object.keys(tools) as StudioTool[]).filter((type) => matches(tools[type]))
   const groups = fieldGroups(fields.filter((f) => matches([f.key, f.label, f.tab, f.section].join(' '))))
   return (
     <aside

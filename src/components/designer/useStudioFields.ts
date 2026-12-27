@@ -1,8 +1,9 @@
 import { useRef, useState, type KeyboardEvent, type DragEvent } from 'react'
 import type { FormFieldType } from '../../domain/types'
+import { phoneMask } from '../../domain/structuredInput'
 import { renameDependencies } from '../../domain/fields'
 import { orderColumns } from '../../domain/grid'
-import { duplicateFields, moveFields, type StudioField as Field } from './studioFields'
+import { duplicateFields, moveFields, type StudioTool, type StudioField as Field } from './studioFields'
 
 interface Snapshot {
   fields: Field[]
@@ -13,7 +14,7 @@ type Clip = { mode: 'copy'; items: Field[] } | { mode: 'cut'; ids: string[] }
 export function useStudioFields(
   fields: Field[],
   update: (fields: Field[]) => void,
-  tools: Record<FormFieldType, string>,
+  tools: Record<StudioTool, string>,
 ) {
   const [ids, select] = useState<string[]>([])
   const [past, setPast] = useState<Snapshot[]>([])
@@ -77,20 +78,28 @@ export function useStudioFields(
       }),
     )
   }
-  function add(type: FormFieldType, at = fields.length) {
+  function add(tool: StudioTool, at = fields.length) {
     let num = fields.length + 1
-    while (fields.some((f) => f.key.trim().toLowerCase() === 'alan' + num)) num++
-    const item: Field = {
-      type,
-      required: false,
-      grid: type === 'grid' ? orderColumns() : undefined,
-      label: tools[type],
-      key: 'alan' + num,
-      draftId: nextId(),
+    function create(type: FormFieldType, label: string): Field {
+      while (fields.some((f) => f.key.trim().toLowerCase() === 'alan' + num)) num++
+      return { type, required: false, label, key: 'alan' + num++, draftId: nextId() }
+    }
+    let items: Field[]
+    if (tool === 'dateRange') {
+      const start = { ...create('date', 'Başlangıç tarihi'), span: 6, newRow: true }
+      const end = { ...create('date', 'Bitiş tarihi'), span: 6, dateFrom: start.key }
+      items = [start, end]
+    } else if (tool === 'masked') {
+      items = [{ ...create('text', 'Telefon numarası'), mask: phoneMask }]
+    } else {
+      items = [{ ...create(tool, tools[tool]), grid: tool === 'grid' ? orderColumns() : undefined }]
     }
     const next = [...fields]
-    next.splice(at, 0, item)
-    change(next, [item.draftId])
+    next.splice(at, 0, ...items)
+    change(
+      next,
+      items.map((f) => f.draftId),
+    )
   }
   function remove() {
     const next = fields.filter((f) => !selected.includes(f))
@@ -131,7 +140,7 @@ export function useStudioFields(
     e.preventDefault()
     e.stopPropagation()
     indicate(undefined)
-    const type = e.dataTransfer.getData('application/istra-type') as FormFieldType
+    const type = e.dataTransfer.getData('application/istra-type') as StudioTool
     if (Object.hasOwn(tools, type)) return add(type, to)
     const id = e.dataTransfer.getData('application/istra-field')
     if (!fields.some((f) => f.draftId === id)) return

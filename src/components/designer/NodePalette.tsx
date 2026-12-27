@@ -1,3 +1,4 @@
+import { SubprocessPicker } from './SubprocessPicker'
 import { useState } from 'react'
 import { BetweenHorizontalStart, X } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -41,7 +42,7 @@ export function NodePalette({ onAddNode, workflow, selectedEdge }: NodePalettePr
           {edge && (
             <section
               aria-label="Araya adım ekle"
-              className="absolute left-14 top-0 w-80 space-y-3 rounded-lg border border-(--border) bg-(--bg-sidebar) p-4 shadow-float"
+              className="absolute left-14 top-0 max-h-[calc(100dvh-13rem)] w-80 space-y-3 overflow-auto rounded-lg border border-(--border) bg-(--bg-sidebar) p-4 shadow-float"
               onKeyDown={(e) => {
                 if (e.key === 'Escape') choose('')
               }}
@@ -88,6 +89,7 @@ export function NodePalette({ onAddNode, workflow, selectedEdge }: NodePalettePr
                   })}
               </div>
               <p className="text-xs text-(--fg-2)">Yeni adım iki düğüme de bağlanır. Koşul dalı korunur.</p>
+              <SubprocessPicker workflow={workflow} edge={edge} close={() => choose('')} />
             </section>
           )}
         </>

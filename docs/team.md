@@ -637,3 +637,25 @@ allowed choice. Up to 16 distinct filter values are queried per form.
 Changing a parent cell clears its dependent selection and recalculates
 mapped cells in that row. Excel imports and final submissions also resolve
 the scoped options. Bulk list replacement is unavailable on scoped grids.
+
+### Reusing steps and assigning approvals
+
+In a draft, use **Araya adım ekle** on an edge after the form. **Alt süreç
+ekle** lists published versions from other process families containing a
+linear chain of up to 32 approvals, timers and notifications. The designer
+can preview the steps before inserting them. This copies the chosen version
+into the draft with fresh IDs. The parent form, request and timeline remain
+the only ones. Subsequent publication or archival of the source has no
+effect on this copy. SQL, branches and field edit grants are excluded.
+Set any required edit permissions explicitly on the new steps.
+
+A single approval can prefer the applicant's supervisor, branch or department.
+For branch and department matching the system assigns the active eligible
+role holder with the fewest personal tasks, breaking ties by login. A blank
+profile, no match or missing supervisor leaves the role pool responsible.
+The assignment is recorded once at entry. The usual overdue fallback applies.
+
+A parallel approval can require all roles, the first decision or a minimum
+number of approvals. Each vote uses one distinct actor and one outstanding
+role. A rejection ends the request immediately. Parallel approval does not
+allow personal assignment or field editing.

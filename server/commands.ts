@@ -1,3 +1,4 @@
+import { insertSubprocess } from '../src/domain/subprocess.ts'
 import { digest } from './auth.ts'
 import { randomUUID } from 'node:crypto'
 import { checkGrid, columnTypes, gridLimit } from '../src/domain/grid.ts'
@@ -59,6 +60,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('comment'), requestId: id, comment: z.string().trim().min(1).max(2000) }),
   z.object({ action: z.literal('submitRequest'), submissionId:z.uuidv4().optional(), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, formValue) }),
   z.object({ action: z.enum(['approve', 'reject','returnForCorrection']), ...decision }),
+  z.object({ action:z.literal('insertSubprocess'), ...graph, edgeId:id, sourceId:id }),
   z.object({ action: z.literal('addWorkflowNode'), ...graph, position, edgeId:id.optional(),
     type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql','timer','notify']) }),
   z.object({ action: z.literal('moveWorkflowNode'), ...node, position }),
@@ -69,6 +71,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('configureWorkflowNode'), config: z.discriminatedUnion('type', [
     z.object({ ...config, type: z.enum(['start', 'end']) }),
     z.object({ ...config, type: z.literal('approval'), role: id,
+      routing:z.enum(['department','branch']).optional(), quorum:z.int().min(2).max(11).optional(),
       firstResponse:z.boolean().optional(), returnLabel:z.string().max(48).optional(),
       approveLabel: z.string().max(48).optional(), rejectLabel: z.string().max(48).optional(),
       editable: z.array(key).max(100).optional(), supervisor: z.boolean().optional(),
@@ -236,6 +239,13 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       }
     }
     requireAccess(workflow.lifecycle === 'draft')
+    if (input.action==='insertSubprocess') {
+      const source = findWorkflow(state, input.sourceId)
+      const next = insertSubprocess(workflow, input.edgeId, source, randomUUID)
+      const count = next.nodes.length - workflow.nodes.length
+      Object.assign(workflow, next)
+      return { state, result:{id:target,count}, target, action }
+    }
     if (input.action==='audience') {
       const {roles,branch,department}=input
       if (roles.some(name=>!state.roles.some(r=>r.name===name && name!=='Requester'))) throw new Problem(422,'Rol bulunamadı.')

@@ -110,6 +110,7 @@ function eventTitle(event: HistoryEvent, execution: Execution): string {
   if (step?.type==='approval') {
     if (event.type==='approved' && step.config.approveLabel) return label+' / '+step.config.approveLabel+' (onaylandı)'
     if (event.type==='rejected' && step.config.rejectLabel) return label+' / '+step.config.rejectLabel+' (reddedildi)'
+    if (event.type==='node-entered' && step.config.quorum) return label+' / '+(1+(step.config.parallel?.length??0))+' rolden '+step.config.quorum+' onay gerekli'
     if (event.type==='node-entered' && (step.config.approveLabel || step.config.rejectLabel || step.config.parallel?.length)) return label+' / '+[step.config.role,...step.config.parallel??[]].map(roleLabel).join(', ')
   }
   switch (event.type) {
@@ -230,6 +231,10 @@ export function ExecutionTimeline({
                 {String(event.data.name)}
               </a>
             )}
+            {event.type==='node-entered' && event.data?.assignmentChecked===true && <p className="text-xs text-(--fg-2)">
+              {event.data.routing==='department'?'Aynı departman':event.data.routing==='branch'?'Aynı şube':'Doğrudan amir'}
+              {!event.data.recipient && ' · Uygun kişi bulunamadı, rol havuzunda'}
+            </p>}
             {event.type==='node-entered' && typeof event.data?.recipient==='string' && <p className="text-xs text-(--fg-2)">Atanan kişi — {event.data.recipient}</p>}
             {typeof event.data?.role==='string' && <p className="text-xs text-(--fg-2)">{roleLabel(event.data.role)}</p>}
             {Array.isArray(event.data?.changed) && <p className="text-xs text-(--fg-2)">Güncellenen alanlar — {event.data.changed.join(', ')}</p>}

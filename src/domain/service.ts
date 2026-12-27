@@ -946,6 +946,7 @@ function analyzeNodeConfiguration(
       label,
       role: input.role,
       returnLabel: input.returnLabel?.trim() || undefined, firstResponse:input.firstResponse,
+      routing:input.routing, quorum:input.quorum,
       approveLabel: input.approveLabel?.trim() || undefined,
       rejectLabel: input.rejectLabel?.trim() || undefined,
       editable: input.editable, supervisor: input.supervisor, parallel: input.parallel, deadline: input.deadline, reminder: input.reminder,
@@ -1259,7 +1260,8 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
             configured = {
               ...candidate,
               label: configuration.label,
-              config: { role: configuration.role, returnLabel:configuration.returnLabel, firstResponse:configuration.firstResponse, approveLabel: configuration.approveLabel, rejectLabel: configuration.rejectLabel,
+              config: { role: configuration.role, returnLabel:configuration.returnLabel, firstResponse:configuration.firstResponse,
+                routing:configuration.routing, quorum:configuration.quorum, approveLabel: configuration.approveLabel, rejectLabel: configuration.rejectLabel,
                 editable: configuration.editable, supervisor: configuration.supervisor, parallel: configuration.parallel, deadline: configuration.deadline, reminder: configuration.reminder },
             }
             return configured

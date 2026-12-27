@@ -633,6 +633,27 @@ try {
   await button(asker,'Talep listesine dön').click()
   assert.equal(readWorkspace(db).state.requests.at(-1).formData.total,127.5)
 
+  await designer.reload()
+  await button(designer,'Yeni süreç').click()
+  await designer.getByLabel('Süreç şablonu').selectOption('general')
+  await designer.getByLabel('Yeni akış adı').fill('Bölge operasyonları')
+  await button(designer,'Taslak oluştur').click()
+  await selectNode('approval')
+  await designer.getByLabel('Otomatik atama').selectOption('branch')
+  await capture(designer,'routing')
+  await apply()
+  await button(designer,'Yapılandırma panelini kapat').click()
+  await button(designer,'Araya adım ekle').click()
+  const picker=designer.getByRole('region',{name:'Araya adım ekle'})
+  await picker.getByRole('combobox').selectOption('finish')
+  await button(picker,'Alt süreç ekle').click()
+  await picker.getByLabel('Alt süreç',{exact:true}).selectOption(officeId)
+  await capture(designer,'subprocess')
+  await button(picker,'Adımları ekle').click()
+  await picker.waitFor({state:'hidden'})
+  const composed=readWorkspace(db).state.workflows.at(-1)
+  assert.equal(composed.nodes.find(n=>n.id==='approval').config.routing,'branch')
+  assert.match(composed.nodes.at(-1).label,/İdari işler v1/)
   // Exercise SQL review against the disposable target. A constraint conflict
   // must not be treated as a reason to retry or change the workflow result.
   const journalId = issue('eda', { action: 'createProcess', template: 'general', name: 'Servis kaydı' }).result.id

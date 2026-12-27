@@ -106,7 +106,7 @@ export function ApprovalDetail({
         </div>
         <div className="mt-0.5 text-xs text-(--fg-2)">
           Yetkili rol: {roleLabel(item.approval.role)}
-          {!!item.node.config.parallel?.length && <p>{item.node.config.firstResponse?'İlk karar yeterli':(item.execution.votes?.length??0)+' / '+(1+item.node.config.parallel.length)+' onay alındı'}</p>}
+          {!!item.node.config.parallel?.length && <p>{item.node.config.firstResponse?'İlk karar yeterli':(item.execution.votes?.length??0)+' / '+(item.node.config.quorum ?? 1+item.node.config.parallel.length)+' onay alındı'}</p>}
           {team && <p>Son tarih — {new Date(Date.parse(item.execution.updatedAt)+(item.node.config.deadline??24)*3600000).toLocaleString('tr')}</p>}
         </div>
       </div>

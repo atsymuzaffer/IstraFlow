@@ -102,6 +102,8 @@ export interface ApprovalConfig {
   approveLabel?: string
   rejectLabel?: string
   editable?: string[]
+  routing?: 'department' | 'branch'
+  quorum?: number
   supervisor?: boolean
   parallel?: string[]
   firstResponse?: boolean

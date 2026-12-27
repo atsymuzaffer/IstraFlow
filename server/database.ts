@@ -134,24 +134,38 @@ export function readWorkspace(db: DatabaseSync) {
   return { revision: Number(row?.revision), state }
 }
 
-// Resolve personal assignment once on entry. Missing or ineligible managers
-// leave the step in its configured fallback pool.
-function assignSupervisor(db:DatabaseSync,state:AppState) {
+// Resolve personal assignment once on entry. The existing role pool remains
+// the fallback when no eligible person matches the requested scope.
+function assignApprovals(db: DatabaseSync, state: AppState) {
+  const load = new Map<string, number>()
+  const count = (id: string) => load.get(id) ?? 0
+  for (const e of state.executions) {
+    if (e.status === 'running' && !e.returned && e.delegateId) load.set(e.delegateId, count(e.delegateId) + 1)
+  }
   for (const execution of state.executions) {
-    if (execution.status!=='running' || execution.delegateId || execution.returned) continue
-    const node=execution.workflowSnapshot.nodes.find(n=>n.id===execution.currentNodeId)
-    if (node?.type!=='approval' || !node.config.supervisor) continue
-    const event=state.historyEvents.findLast(h=>h.executionId===execution.id)
-    if (event?.type!=='node-entered' || event.data?.assignmentChecked) continue
-    const owner=state.requests.find(r=>r.id===execution.requestId)?.ownerId
+    if (execution.status !== 'running' || execution.delegateId || execution.returned) continue
+    const node = execution.workflowSnapshot.nodes.find(n => n.id === execution.currentNodeId)
+    if (node?.type !== 'approval' || !(node.config.supervisor || node.config.routing)) continue
+    const event = state.historyEvents.findLast(h => h.executionId === execution.id)
+    if (event?.type !== 'node-entered' || event.data?.assignmentChecked) continue
+    const owner = state.requests.find(r => r.id === execution.requestId)?.ownerId
     if (!owner) continue
-    const manager=db.prepare(`SELECT u.id,u.name FROM staff s JOIN users u ON json_extract(s.profile,'$.manager')=u.id
-      LEFT JOIN staff m ON m.user_id=u.id WHERE s.user_id=? AND u.id<>? AND coalesce(m.active,1)=1
-      AND (u.role=? OR ? IN (SELECT value FROM json_each(m.profile,'$.roles')))`).get(owner,owner,node.config.role,node.config.role)
-    event.data={...event.data,assignmentChecked:true,role:node.config.role}
-    if (manager) {
-      execution.delegateId=String(manager.id)
-      event.data.recipient=manager.name
+    const { role, routing } = node.config
+    const path = '$.' + (routing ?? 'manager')
+    const candidates = db.prepare(`SELECT u.id,u.name FROM staff s JOIN users u ON u.id<>s.user_id
+      LEFT JOIN staff m ON m.user_id=u.id
+      WHERE s.user_id=? AND coalesce(m.active,1)=1 AND coalesce(m.reset,0)=0
+      AND (u.role=? OR ? IN (SELECT value FROM json_each(m.profile,'$.roles')))
+      AND trim(json_extract(s.profile,?))<>''
+      AND json_extract(s.profile,?)=CASE WHEN ?='$.manager' THEN u.id ELSE json_extract(m.profile,?) END
+      ORDER BY u.login`).all(owner,role,role,path,path,path,path)
+    const recipient = candidates.sort((a,b) => count(String(a.id)) - count(String(b.id)))[0]
+    event.data = { ...event.data, assignmentChecked: true, role, routing: routing ?? 'manager' }
+    if (recipient) {
+      const id = String(recipient.id)
+      execution.delegateId = id
+      event.data.recipient = recipient.name
+      load.set(id, count(id)+1)
     }
   }
 }
@@ -159,7 +173,7 @@ function assignSupervisor(db:DatabaseSync,state:AppState) {
 // Keep the revision check, state update and audit insert in the same transaction.
 export function writeWorkspace(db: DatabaseSync, actor: Persona | null, action: string,
   target: string, revision: number, state: AppState) {
-  assignSupervisor(db,state)
+  assignApprovals(db,state)
   if (!isAppState(state)) throw new Error('Invalid command result')
   db.prepare('UPDATE workspace SET revision=?,state=? WHERE id=1')
     .run(revision, encodeWorkspace(state))

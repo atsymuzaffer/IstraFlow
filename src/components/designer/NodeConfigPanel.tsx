@@ -987,7 +987,7 @@ export function NodeConfigPanel({
                   value={draft.role}
                   onChange={(value) => {
                     setDraft((current) =>
-                      current.type === 'approval' ? { ...current, role: value, parallel:current.parallel?.filter(r=>r!==value) } : current,
+                      current.type === 'approval' ? { ...current, role: value, quorum:undefined, parallel:current.parallel?.filter(r=>r!==value) } : current,
                     )
                     setError(null)
                   }}
@@ -1016,13 +1016,26 @@ export function NodeConfigPanel({
                     onChange={e=>setDraft({...draft,reminder:e.target.value ? Number(e.target.value):undefined})}/>
                 </label>
                 <p className="text-[11px] text-(--fg-2)">0 girerseniz erken hatırlatma kapanır. Gecikmeler yine bildirilir.</p>
-                <label><input type="checkbox" checked={!!draft.supervisor} disabled={!!draft.parallel?.length} onChange={e=>setDraft({...draft,supervisor:e.target.checked})}/> Başvuranın amirine öncelik ver</label>
+                <label><input type="checkbox" checked={!!draft.supervisor} disabled={!!draft.parallel?.length || !!draft.routing} onChange={e=>setDraft({...draft,supervisor:e.target.checked})}/> Başvuranın amirine öncelik ver</label>
+                <label className="grid gap-1">Otomatik atama
+                  <select aria-label="Otomatik atama" className={inputClass()} value={draft.routing ?? ''}
+                    disabled={!!draft.supervisor || !!draft.parallel?.length}
+                    onChange={e=>setDraft({...draft,routing:e.target.value === 'department' ? 'department' : e.target.value === 'branch' ? 'branch' : undefined})}>
+                    <option value="">Rol havuzu</option>
+                    <option value="department">Aynı departman</option>
+                    <option value="branch">Aynı şube</option>
+                  </select>
+                </label>
+                {draft.routing && <p>En az kişisel işi olan uygun kullanıcıya atanır. Eşleşme yoksa rol havuzuna düşer.</p>}
                 <fieldset className="grid gap-2"><legend>Paralel onay rolleri</legend>
                   {approvalRoles.filter(r=>r.name!==draft.role).map(r=><label key={r.id}>
-                    <input type="checkbox" disabled={draft.supervisor || !!draft.editable?.length} checked={!!draft.parallel?.includes(r.name)} onChange={e=>setDraft({...draft,parallel:e.target.checked?[...draft.parallel??[],r.name]:draft.parallel?.filter(v=>v!==r.name)})}/> {roleLabel(r.name)}
+                    <input type="checkbox" disabled={draft.supervisor || !!draft.routing || !!draft.editable?.length} checked={!!draft.parallel?.includes(r.name)} onChange={e=>setDraft({...draft,quorum:undefined,parallel:e.target.checked?[...draft.parallel??[],r.name]:draft.parallel?.filter(v=>v!==r.name)})}/> {roleLabel(r.name)}
                   </label>)}
-                  {!!draft.parallel?.length && <select className={inputClass()} aria-label="Onay kuralı" value={draft.firstResponse?'one':'all'} onChange={e=>setDraft({...draft,firstResponse:e.target.value==='one'})}>
+                  {!!draft.parallel?.length && <select className={inputClass()} aria-label="Onay kuralı" value={draft.firstResponse?'one':draft.quorum ?? 'all'}
+                    onChange={e=>setDraft({...draft,firstResponse:e.target.value==='one',quorum:Number(e.target.value)||undefined})}>
                     <option value="all">Her rol ayrı onaylasın</option><option value="one">İlk karar yeterli</option>
+                    {Array.from({length:draft.parallel.length-1},(_,i)=>
+                      <option key={i} value={i+2}>{draft.parallel!.length+1} rolden {i+2} onay yeterli</option>)}
                   </select>}
                 </fieldset>
                 <fieldset className="space-y-2"><legend>Bu adımda düzenlenebilen alanlar</legend>

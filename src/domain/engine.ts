@@ -302,7 +302,12 @@ export function validateWorkflow(
       if (new Set(group).size!==group.length || node.config.parallel?.some(r=>!roleNames.has(r))) {
         error('Paralel onay için farklı ve geçerli roller seçin.',node.id)
       }
-      if (group.length>1 && (node.config.supervisor || node.config.editable?.length)) {
+      const { routing, supervisor, quorum, firstResponse } = node.config
+      if (quorum !== undefined && (!Number.isInteger(quorum) || quorum < 2 || quorum > group.length || firstResponse)) {
+        error('Gerekli onay sayısı seçilen rol sayısıyla uyumlu olmalı.',node.id)
+      }
+      if (routing && supervisor) error('Tek bir otomatik atama yöntemi seçin.',node.id)
+      if (group.length>1 && (routing || supervisor || node.config.editable?.length)) {
         error('Paralel adımda kişisel atama ve eşzamanlı alan düzenlemesi kullanılamaz.',node.id)
       }
       if (node.config.editable?.some(key=>!formFieldsByKey.has(key) || formFieldsByKey.get(key)?.computed || formFieldsByKey.get(key)?.fill || formFieldsByKey.get(key)?.type==='lookup')) {
@@ -1120,7 +1125,7 @@ export function approveExecution(
 
   if (node.config.parallel?.length && !node.config.firstResponse) {
     const votes = [...nextExecution.votes??[], {role:node.config.role,actor:input.actor.id}]
-    if (votes.length <= node.config.parallel.length) {
+    if (votes.length < (node.config.quorum ?? 1 + node.config.parallel.length)) {
       nextExecution.votes = votes
       return commitDecision(state,ctx)
     }

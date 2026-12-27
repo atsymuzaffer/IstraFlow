@@ -35,9 +35,11 @@ function Step({ step, workflow }: { step: SimulatedStep; workflow: Workflow }) {
         {node.type === 'approval' && (
           <p>
             {node.config.supervisor ? 'Önce doğrudan amir, yedek rol — ' : ''}
+            {node.config.routing && (node.config.routing === 'branch' ? 'Aynı şube · ' : 'Aynı departman · ')}
+            {node.config.quorum && `${node.config.quorum} onay gerekli · `}
             {[node.config.role, ...(node.config.parallel ?? [])]
               .map(roleLabel)
-              .join(node.config.firstResponse ? ' veya ' : ' ve ')}
+              .join(node.config.quorum ? ', ' : node.config.firstResponse ? ' veya ' : ' ve ')}
             {' · '}
             {node.config.deadline ?? 24} saat
           </p>

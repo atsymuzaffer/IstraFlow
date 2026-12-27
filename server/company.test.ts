@@ -854,3 +854,89 @@ test('form rules compare numeric inputs and enforce incoming review permissions 
   assert.equal((await approve({code:'allowed'})).status,200)
   assert.equal(readWorkspace(db).state.requests.at(-1)?.formData.code,'allowed')
 })
+
+test('routing balances eligible branch members once, then falls back to the role pool',async t=>{
+  const {db,command}=await fixture(t)
+  const member=(id:string,branch:string,active=1,reset=0)=>{
+    db.prepare('INSERT INTO staff VALUES (?,?,?,?)').run(id,active,reset,JSON.stringify({branch,roles:['Manager']}))
+  }
+  member('Requester','Bursa')
+  member('Manager','Bursa')
+  member('Finance Manager','Bursa')
+  db.prepare("INSERT INTO users VALUES ('Inactive','disabled','Inactive','Manager','',x'00')").run()
+  member('Inactive','Bursa',0)
+  member('Designer','Bursa',1,1)
+  const create=await command('Admin',{action:'createProcess',name:'Şube',template:'general'})
+  const workflowId=(await create.json() as {result:Workflow}).result.id
+  const config={type:'approval',label:'Şube',nodeId:'approval',workflowId,role:'Manager',routing:'branch'}
+  assert.equal((await command('Admin',{action:'configureWorkflowNode',config})).status,200)
+  assert.equal((await command('Admin',{action:'publish',workflowId})).status,200)
+  const submit=async()=>{
+    const response=await command('Requester',{action:'submitRequest',workflowId,formData:{subject:'Test'}})
+    assert.equal(response.status,200)
+    return readWorkspace(db).state.executions.at(-1)!
+  }
+  const first=await submit()
+  assert.equal(first.delegateId,'Finance Manager')
+  assert.equal((await command('Manager',{action:'approve',executionId:first.id})).status,403)
+  assert.equal((await submit()).delegateId,'Manager')
+  db.exec(`UPDATE staff SET profile='{"branch":"İzmir"}' WHERE user_id='Requester'`)
+  assert.equal((await submit()).delegateId,undefined)
+  const {state}=readWorkspace(db)
+  assert.equal(state.executions[0].delegateId,first.delegateId)
+  assert.equal(state.historyEvents.at(-1)?.data?.assignmentChecked,true)
+})
+
+test('a pinned subprocess keeps its vote threshold and does not grant source field rights',async t=>{
+  const {db,command,call}=await fixture(t)
+  assert.equal((await call('Admin','staff',{revision:0,role:'Hukuk'})).status,200)
+  const create=async (name:string)=>{
+    const response=await command('Admin',{action:'createProcess',name,template:'general'})
+    return (await response.json() as {result:Workflow}).result.id
+  }
+  const sourceId=await create('İnceleme')
+  const workflowId=await create('Başvuru')
+  const insert={action:'insertSubprocess',sourceId,workflowId,edgeId:'review'}
+  assert.equal((await command('Admin',insert)).status,422)
+  const configure=async(id:string,extra:object)=>{
+    const config={type:'approval',label:'Karar',nodeId:'approval',workflowId:id,role:'Manager',...extra}
+    assert.equal((await command('Admin',{action:'configureWorkflowNode',config})).status,200)
+  }
+  const publish=async(id:string,expected=200)=>assert.equal((await command('Admin',{action:'publish',workflowId:id})).status,expected)
+  await configure(sourceId,{editable:['subject']})
+  await publish(sourceId)
+  assert.equal((await command('Requester',insert)).status,403)
+  assert.equal((await command('Admin',{...insert,edgeId:'entry'})).status,422)
+  assert.equal((await command('Admin',insert)).status,200)
+  const copied=readWorkspace(db).state.workflows.at(-1)!.nodes.at(-1)!
+  assert.ok(copied.type==='approval')
+  assert.match(copied.label!,/İnceleme v1/)
+  assert.equal(copied.config.editable,undefined)
+  assert.equal((await command('Admin',{action:'archive',workflowId:sourceId})).status,200)
+  const parallel=['Finance Manager','Hukuk']
+  await configure(workflowId,{parallel,quorum:4})
+  await publish(workflowId,422)
+  await configure(workflowId,{parallel,quorum:2})
+  await publish(workflowId)
+  assert.equal((await command('Admin',insert)).status,403)
+  const submit=async()=>{
+    const response=await command('Requester',{action:'submitRequest',workflowId,formData:{subject:'Test'}})
+    assert.equal(response.status,200)
+    const execution=readWorkspace(db).state.executions.at(-1)!
+    assert.equal(execution.currentNodeId,copied.id)
+    return {action:'approve',executionId:execution.id}
+  }
+  const approve=await submit()
+  assert.equal((await command('Manager',{...approve,edits:{subject:'No'}})).status,422)
+  assert.equal((await command('Manager',approve)).status,200)
+  assert.equal((await command('Manager',approve)).status,200)
+  assert.equal((await command('Manager',approve)).status,403)
+  assert.equal(readWorkspace(db).state.executions.at(-1)?.votes?.length,1)
+  assert.equal((await command('Finance Manager',approve)).status,200)
+  assert.equal(readWorkspace(db).state.requests.at(-1)?.status,'approved')
+  const next=await submit()
+  await command('Manager',next)
+  await command('Manager',next)
+  assert.equal((await command('Finance Manager',{...next,action:'reject',comment:'Kontrol eksik'})).status,200)
+  assert.equal(readWorkspace(db).state.requests.at(-1)?.status,'rejected')
+})

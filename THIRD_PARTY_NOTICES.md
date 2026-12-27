@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-This file summarizes third-party license metadata relevant to IstraFlow v1.0.0. It is an inventory, not legal advice. The authoritative license texts are distributed with the installed npm packages under `node_modules/`, vendored with the corresponding skill under `.devin/skills/`, or included beside vendored font assets under `docs/design/assets/fonts/`.
+This file summarizes third-party license metadata relevant to IstraFlow v1.1.0. It is an inventory, not legal advice. The authoritative license texts are distributed with the installed npm packages under `node_modules/`, vendored with the corresponding skill under `.devin/skills/`, or included beside vendored font assets under `docs/design/assets/fonts/`.
 
 ## Runtime dependencies
 

@@ -2,7 +2,7 @@
 
 IstraFlow — a visual workflow automation and approval management platform for business processes.
 
-**Status: public MVP release snapshot.** The MVP spec lives at `docs/specs/istraflow-mvp-spec.md`; the visual system at `DESIGN.md`. The app is a Vite + React 19 + TypeScript SPA in `src/` with a framework-free domain layer (`src/domain/`), React Flow designer, and localStorage persistence.
+**Status** — Standalone browser demo and self-hosted team pilot. Read [the setup guide](docs/team.md) for the Node 24 server and SQLite workspace. The [original MVP specification](docs/specs/istraflow-mvp-spec.md) describes the demo. Both modes share the React UI and domain model. Verify team changes with `npm run team:build` and `npm run verify:team`.
 
 ## Communication rules
 

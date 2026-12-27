@@ -2,6 +2,23 @@
 
 All notable changes to IstraFlow are documented in this file. The project uses conventional commits during development and semantic versioning for public releases.
 
+## [1.1.0] - 2026-12-27
+
+IstraFlow now includes a self-hosted team pilot alongside the standalone browser demo.
+
+- Design responsive forms with group editing, phone and tablet previews, masked codes, date ranges, formulas and data grids.
+- Publish workflow versions and route work through parallel approvals, quorum rules, corrections, timers and notifications.
+- Manage accounts and permissions, review decision history and track workloads in company reports.
+- Use server-managed SQL lookups and parameterized writes with a review path for failed operations.
+
+### Getting started
+
+Use Node 24 and follow the [team setup guide](https://github.com/atsymuzaffer/IstraFlow/blob/v1.1.0/docs/team.md). The [hosted demo](https://istraflow.vercel.app/) continues to use local sample data. Team mode starts with a separate SQLite database and requires account provisioning.
+
+### Upgrade notes
+
+Back up existing pilot databases before upgrading. Keep the single-workspace pilot private. Test SQL connections and mail delivery in your own staging environment before enabling either integration.
+
 ## [1.0.0] - 2026-12-21
 
 Initial release of the IstraFlow MVP demo slice: a frontend-only visual workflow automation and approval management application running entirely in the browser.

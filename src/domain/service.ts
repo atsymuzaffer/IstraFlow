@@ -1,6 +1,6 @@
 import { insertStep } from './placement.ts'
 import { gridIssue, numeric } from './grid.ts'
-import { FIELD_TYPES, formulaIssue } from './fields.ts'
+import { FIELD_TYPES, formulaIssue, validFieldRule } from './fields.ts'
 import { CONDITION_BRANCH_KEYS } from './branches.ts'
 import { seedAppState } from './seed.ts'
 import {
@@ -289,7 +289,7 @@ function isFormField(value: unknown): boolean {
     FORM_FIELD_TYPES.has(value.type) &&
     (value.type !== 'grid' || (Array.isArray(value.grid) && value.grid.every(isRecord))) &&
     (value.type !== 'lookup' || typeof value.lookupId === 'string') &&
-    ((value.type !== 'select' && value.type !== 'multi') || (Array.isArray(value.choices) && value.choices.every(item => typeof item === 'string'))) &&
+    ((value.type !== 'select' && value.type !== 'radio' && value.type !== 'multi') || (Array.isArray(value.choices) && value.choices.every(item => typeof item === 'string'))) &&
     typeof value.required === 'boolean' &&
     (value.computed === undefined || isComputedRule(value.computed))
   )
@@ -630,15 +630,15 @@ function analyzeFormFields(input: FormConfigurationInput): {
       }
       normalized.requiredAbove = { key: sourceKey, threshold }
     }
-    if (field.visibleIf) {
-      const controller=input.fields.find(f=>f.key.trim()===field.visibleIf?.key)
-      if (!controller || controller===field || controller.visibleIf || field.computed || field.type==='lookup' ||
-          !(controller.type==='checkbox' ? field.visibleIf.value==='yes' : controller.type==='select' && controller.choices?.includes(field.visibleIf.value))) {
-        issues.push({target:'form-field-type',index,message:'Görünürlük koşulunu kontrol edin.'})
+    for (const kind of ['visibleIf','reviewIf'] as const) {
+      const rule = field[kind]
+      if (!rule) continue
+      if (!validFieldRule(input.fields,field,rule) || (kind==='reviewIf' && field.fill)) {
+        issues.push({target:'form-field-type',index,message:kind==='reviewIf'?'Onay düzenleme koşulunu kontrol edin.':'Görünürlük koşulunu kontrol edin.'})
       }
-      normalized.visibleIf=field.visibleIf
+      normalized[kind]={...rule}
     }
-    if (field.type === 'select' || field.type==='multi') {
+    if (field.type === 'select' || field.type==='radio' || field.type==='multi') {
       const choices = field.choices?.map(s => s.trim()).filter(Boolean) ?? []
       if (!choices.length || new Set(choices).size !== choices.length) {
         issues.push({ target: 'form-field-type', index, message: 'Benzersiz seçenekler girin.' })

@@ -257,6 +257,21 @@ try {
   await button(designer,'Başlatma yetkisi').click()
   await selectNode('form')
   await button(designer,'Form tasarla').click()
+  const toolbox=designer.getByLabel('Araç ara')
+  await toolbox.fill('Tekli')
+  await button(designer,'Tekli seçim').dragTo(designer.getByText(/Alanı buraya sürükleyin/))
+  await designer.getByLabel('Alan etiketi').fill('Ödeme biçimi')
+  await designer.getByLabel(/Seçenekler .satır başına/).fill('Nakit\nKart')
+  await toolbox.fill('')
+  await button(designer,'Geri al').click()
+  await button(designer,'Yinele').click()
+  await designer.getByLabel('Onayda düzenleme koşulu',{exact:true}).selectOption('priority')
+  await designer.getByLabel('Bu değerde düzenle').selectOption('Acil')
+  await capture(designer,'field-rules')
+  await button(designer,'Formu dene').click()
+  await designer.getByRole('radio',{name:'Kart'}).check()
+  await button(designer,'Düzenle').click()
+  await button(designer,'Alanı sil').click()
   await button(designer,'Detay tablosu').click()
   await designer.getByLabel('Alan etiketi').fill('Malzemeler')
   await capture(designer,'form-studio')
@@ -400,6 +415,7 @@ try {
   await designer.getByLabel('Tablo veya görünüm').selectOption('Stoklar')
   await designer.getByLabel('Liste adı').fill('Stok kartları')
   await designer.getByRole('checkbox',{name:'Fiyat'}).check()
+  await designer.getByRole('checkbox',{name:'Grup'}).check()
   await button(designer,'Listeyi kaydet').click()
   await designer.getByText(/Liste kaydedildi/).waitFor()
   await button(designer,'Akış Tasarımı').click()
@@ -587,6 +603,36 @@ try {
   assert.equal(await button(manager, 'Reddet').count(), 0)
   assert.equal(readWorkspace(db).state.requests.at(-1).status, 'rejected')
   assert.equal(readWorkspace(db).state.requests.at(-2).status, 'in-progress')
+  // Changing a parent selection clears only its own row and loads the matching SQL choices.
+  const scopedId = issue('eda', {action:'createProcess',template:'order',name:'Gruplu sipariş'}).result.id
+  const scopedFields=readWorkspace(db).state.workflows.at(-1).nodes.find(n=>n.type==='form').config.fields
+  const table=scopedFields.find(f=>f.key==='items')
+  table.lookupId=db.prepare("SELECT id FROM lookups WHERE name='Stok kartları'").get().id
+  table.grid[0]={...table.grid[0], type:'lookup',rowFilter:{key:'category',column:'Grup'}}
+  table.grid[2].bind='Fiyat'
+  table.grid.unshift({key:'category',type:'select',label:'Ürün grubu',required:true,choices:['Donanım','Ağ']})
+  issue('eda',{action:'configureWorkflowNode',config:{type:'form',workflowId:scopedId,nodeId:'form',label:'Sipariş',fields:scopedFields}})
+  issue('eda',{action:'publish',workflowId:scopedId})
+  await asker.reload()
+  await button(asker,'Gruplu sipariş').click()
+  await asker.locator('#field-subject').fill('Ekip donanımı')
+  await button(asker,'Satır ekle').click()
+  await asker.getByLabel('Ürün grubu 1').selectOption('Donanım')
+  await asker.getByLabel('Ürün 1',{exact:true}).selectOption('STK001')
+  await asker.getByLabel('Miktar 1',{exact:true}).fill('2')
+  await button(asker,'Satır ekle').click()
+  await asker.getByLabel('Ürün grubu 2').selectOption('Ağ')
+  await asker.getByLabel('Ürün 2',{exact:true}).selectOption('STK003')
+  await asker.getByLabel('Miktar 2',{exact:true}).fill('1')
+  await capture(asker,'row-lookup')
+  await asker.getByLabel('Ürün grubu 1').selectOption('Ağ')
+  assert.equal(await asker.getByLabel('Ürün 1',{exact:true}).inputValue(),'')
+  await asker.getByLabel('Ürün 1',{exact:true}).selectOption('STK003')
+  assert.equal(await asker.getByLabel('Ürün 2',{exact:true}).inputValue(),'STK003')
+  await button(asker,'Talebi Oluştur').click()
+  await button(asker,'Talep listesine dön').click()
+  assert.equal(readWorkspace(db).state.requests.at(-1).formData.total,127.5)
+
   // Exercise SQL review against the disposable target. A constraint conflict
   // must not be treated as a reason to retry or change the workflow result.
   const journalId = issue('eda', { action: 'createProcess', template: 'general', name: 'Servis kaydı' }).result.id

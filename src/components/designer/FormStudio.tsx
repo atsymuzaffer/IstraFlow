@@ -1,7 +1,8 @@
 import { useEffect, useState, type DragEvent } from 'react'
-import { ArrowDown, ArrowUp, Copy, Eye, GripVertical, Pencil, Trash2, Undo2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, Eye, GripVertical, Pencil, Trash2, Undo2, Redo2 } from 'lucide-react'
 import type { FormField, FormFieldType } from '../../domain/types'
 import { computedFormFieldValue, isRequired, validateFormValues } from '../../domain/engine'
+import { FieldRuleEditor } from './FieldRuleEditor'
 import { GridStudio } from './GridStudio'
 import { numeric, orderColumns } from '../../domain/grid'
 import { FormTabs } from '../requests/FormTabs'
@@ -22,6 +23,8 @@ const tools: Record<FormFieldType, string> = {
   time: 'Saat',
   email: 'E-posta',
   tel: 'Telefon',
+  radio: 'Tekli seçim',
+  url: 'Web adresi',
   checkbox: 'Onay kutusu',
   select: 'Seçim listesi',
   multi: 'Çoklu seçim',
@@ -37,6 +40,9 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
   const [values, fill] = useState<Record<string, string>>({})
   const [errors, validate] = useState<Record<string, string>>()
   const [undo, remember] = useState<Field[][]>([])
+  const [redo, repeat] = useState<Field[][]>([])
+  const [search, filter] = useState('')
+  const [slot, indicate] = useState<number>()
   const [sources, list] = useState<SavedLookup[]>([])
   const [tab, selectTab] = useState('')
   const pages = formPages(fields, values, tab)
@@ -49,6 +55,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
       .catch((e) => notify(e.message))
   }, [])
   function change(next: Field[]) {
+    repeat([])
     remember([...undo.slice(-39), fields])
     update(next)
     validate(undefined)
@@ -65,6 +72,8 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
   function add(type: FormFieldType, at = fields.length, copy?: Field) {
     let num = fields.length + 1
     while (fields.some((f) => f.key === 'alan' + num)) num++
+    let draftId = 'new-' + num
+    while (fields.some((f) => f.draftId === draftId)) draftId += '-'
     const item: Field = {
       type,
       required: false,
@@ -72,7 +81,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
       ...copy,
       label: copy ? copy.label + ' kopyası' : tools[type],
       key: 'alan' + num,
-      draftId: crypto.randomUUID(),
+      draftId,
     }
     const next = [...fields]
     next.splice(at, 0, item)
@@ -89,18 +98,20 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
   function drop(e: DragEvent, to: number) {
     e.preventDefault()
     e.stopPropagation()
+    indicate(undefined)
     const type = e.dataTransfer.getData('application/istra-type') as FormFieldType
     if (Object.hasOwn(tools, type)) return add(type, to)
     const id = e.dataTransfer.getData('application/istra-field')
-    move(
-      fields.findIndex((f) => f.draftId === id),
-      to,
-    )
+    const from = fields.findIndex((f) => f.draftId === id)
+    move(from, from < to ? to - 1 : to)
   }
-  const controllers = fields.filter(
-    (f) => f !== field && !f.visibleIf && (f.type === 'checkbox' || f.type === 'select'),
+  function insertionPoint(e: DragEvent<HTMLButtonElement>, index: number) {
+    const rect = e.currentTarget.getBoundingClientRect()
+    return index + Number(e.clientY >= rect.top + rect.height / 2)
+  }
+  const available = (Object.keys(tools) as FormFieldType[]).filter((type) =>
+    tools[type].toLocaleLowerCase('tr').includes(search.trim().toLocaleLowerCase('tr')),
   )
-  const parent = controllers.find((f) => f.key === field?.visibleIf?.key)
   const lookups = fields.filter((f) => f.type === 'lookup' && f.lookupId)
   const selectedSource = sources.find(
     (s) => s.id === lookups.find((f) => f.key === field?.fill?.from)?.lookupId,
@@ -124,19 +135,34 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
   const amounts = fields.filter((f) => f !== field && f.type === 'number' && !f.visibleIf)
   const numbers = fields.filter((f) => f !== field && f.type === 'number' && !f.visibleIf && !f.computed)
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" onDragEnd={() => indicate(undefined)}>
       <div className="flex flex-wrap items-center gap-2">
         <b className="mr-auto">Form tasarımcısı</b>
         <Button
           size="sm"
           disabled={!undo.length}
           onClick={() => {
+            repeat([...redo, fields])
+            validate(undefined)
             update(undo.at(-1)!)
             remember(undo.slice(0, -1))
           }}
         >
           <Undo2 size={14} />
           Geri al
+        </Button>
+        <Button
+          size="sm"
+          disabled={!redo.length}
+          onClick={() => {
+            remember([...undo, fields])
+            update(redo.at(-1)!)
+            repeat(redo.slice(0, -1))
+            validate(undefined)
+          }}
+        >
+          <Redo2 size={14} />
+          Yinele
         </Button>
         <Button size="sm" onClick={() => resize(!narrow)}>
           {narrow ? 'Geniş ekran' : 'Telefon'}
@@ -150,7 +176,16 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
         {!preview && (
           <aside className="flex flex-wrap gap-1 lg:flex-col">
             <h3 className="mb-2 w-full font-medium">Araç kutusu</h3>
-            {(Object.keys(tools) as FormFieldType[]).map((type) => (
+            <input
+              type="search"
+              aria-label="Araç ara"
+              placeholder="Araç ara"
+              className={inputClass() + ' mb-1'}
+              value={search}
+              onChange={(e) => filter(e.target.value)}
+            />
+            {!available.length && <p className="text-xs text-(--fg-2)">Eşleşen araç yok.</p>}
+            {available.map((type) => (
               <button
                 type="button"
                 draggable
@@ -170,7 +205,10 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
             'mx-auto min-h-80 w-full min-w-0 space-y-3 rounded-lg border border-(--border) bg-(--bg) p-4 ' +
             (narrow ? 'max-w-[320px]' : 'max-w-4xl')
           }
-          onDragOver={(e) => e.preventDefault()}
+          onDragOver={(e) => {
+            e.preventDefault()
+            if (!preview) indicate(fields.length)
+          }}
           onDrop={(e) => {
             if (!preview) drop(e, fields.length)
           }}
@@ -198,12 +236,18 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                   ) : (
                     <button
                       type="button"
-                      className="w-full cursor-grab rounded-md border border-(--border) bg-(--surface) p-3 text-left hover:border-(--border-hover) aria-pressed:border-(--accent)"
+                      className="data-before:shadow-[inset_0_2px_0_var(--accent)] data-after:shadow-[inset_0_-2px_0_var(--accent)] w-full cursor-grab rounded-md border border-(--border) bg-(--surface) p-3 text-left hover:border-(--border-hover) aria-pressed:border-(--accent)"
                       draggable
                       aria-pressed={field === f}
                       onDragStart={(e) => e.dataTransfer.setData('application/istra-field', f.draftId)}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => drop(e, i)}
+                      onDragOver={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        indicate(insertionPoint(e, i))
+                      }}
+                      onDrop={(e) => drop(e, insertionPoint(e, i))}
+                      data-before={slot === i || undefined}
+                      data-after={(i === fields.length - 1 && slot === fields.length) || undefined}
                       onClick={() => select(f.draftId)}
                     >
                       <span className="flex items-center gap-2">
@@ -217,7 +261,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                         {tools[f.type]} / @{f.key}
                         {f.tab ? ' / ' + f.tab : ''}
                         {f.fill ? ' / SQL' : ''}
-                        {f.visibleIf || f.requiredAbove ? ' / Koşullu' : ''}
+                        {f.visibleIf || f.requiredAbove || f.reviewIf ? ' / Koşullu' : ''}
                       </span>
                     </button>
                   )}
@@ -313,6 +357,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                       value={field.fill?.from ?? ''}
                       onChange={(e) =>
                         patch({
+                          reviewIf: undefined,
                           fill: e.target.value ? { from: e.target.value, column: '$label' } : undefined,
                         })
                       }
@@ -566,7 +611,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                   ))}
               </>
             )}
-            {(field.type === 'select' || field.type === 'multi') && (
+            {(field.type === 'select' || field.type === 'radio' || field.type === 'multi') && (
               <label className={label}>
                 Seçenekler (satır başına bir seçenek)
                 <textarea
@@ -593,49 +638,19 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                 </select>
                 {message}
               </label>
-            ) : (
-              !field.computed &&
-              !!(controllers.length || field.visibleIf) && (
-                <>
-                  <label className={label}>
-                    Görünürlük
-                    <select
-                      className={inputClass()}
-                      value={field.visibleIf?.key ?? ''}
-                      onChange={(e) => {
-                        const c = controllers.find((f) => f.key === e.target.value)
-                        patch({
-                          visibleIf: c
-                            ? { key: c.key, value: c.type === 'checkbox' ? 'yes' : (c.choices?.[0] ?? '') }
-                            : undefined,
-                        })
-                      }}
-                    >
-                      <option value="">Her zaman göster</option>
-                      {controllers.map((c) => (
-                        <option key={c.draftId} value={c.key}>
-                          {c.label} seçimine bağlı
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {parent?.type === 'select' && (
-                    <label className={label}>
-                      Bu değerde göster
-                      <select
-                        className={inputClass()}
-                        value={field.visibleIf?.value}
-                        onChange={(e) => patch({ visibleIf: { key: parent.key, value: e.target.value } })}
-                      >
-                        {parent.choices?.map((v, i) => (
-                          <option key={i}>{v}</option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </>
-              )
-            )}
+            ) : null}
+            <FieldRuleEditor
+              field={field}
+              fields={fields}
+              kind="visibleIf"
+              change={(visibleIf) => patch({ visibleIf })}
+            />
+            <FieldRuleEditor
+              field={field}
+              fields={fields}
+              kind="reviewIf"
+              change={(reviewIf) => patch({ reviewIf })}
+            />
           </aside>
         )}
       </div>

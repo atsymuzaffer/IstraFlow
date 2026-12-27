@@ -126,6 +126,7 @@ export function GridStudio({
                   formula: undefined,
                   choices: undefined,
                   bind: undefined,
+                  rowFilter: undefined,
                   review: false,
                   sum: type === 'formula',
                   required: type === 'lookup' || type === 'formula' ? true : col.required,
@@ -149,7 +150,12 @@ export function GridStudio({
               <select
                 className={inputClass()}
                 value={field.lookupId ?? ''}
-                onChange={(e) => patch({ lookupId: e.target.value || undefined })}
+                onChange={(e) =>
+                  patch({
+                    lookupId: e.target.value || undefined,
+                    grid: cols.map((c) => ({ ...c, rowFilter: undefined })),
+                  })
+                }
               >
                 <option value="">Liste seçin</option>
                 {sources.map((s) => (
@@ -159,6 +165,55 @@ export function GridStudio({
                 ))}
               </select>
             </label>
+          )}
+          {col.type === 'lookup' && source && (
+            <>
+              <label className={label}>
+                Satır filtresi
+                <select
+                  className={inputClass()}
+                  value={col.rowFilter?.key ?? ''}
+                  onChange={(e) =>
+                    change({
+                      rowFilter: e.target.value
+                        ? { key: e.target.value, column: source.extra?.[0] ?? '' }
+                        : undefined,
+                    })
+                  }
+                >
+                  <option value="">Tüm satırlarda aynı liste</option>
+                  {cols
+                    .slice(0, i)
+                    .filter((c) => c.type === 'select' && c.required && !c.review)
+                    .map((c) => (
+                      <option value={c.key} key={c.key}>
+                        {c.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {col.rowFilter ? (
+                <label className={label}>
+                  SQL filtre sütunu
+                  <select
+                    className={inputClass()}
+                    value={col.rowFilter.column}
+                    onChange={(e) =>
+                      change({ rowFilter: { key: col.rowFilter!.key, column: e.target.value } })
+                    }
+                  >
+                    <option value="">Ek sütun seçin</option>
+                    {source.extra?.map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="text-xs text-(--fg-2)">
+                  Filtre için önce zorunlu ve onayda kilitli bir seçim sütunu ekleyin.
+                </p>
+              )}
+            </>
           )}
           {col.type === 'select' && (
             <label className={label}>

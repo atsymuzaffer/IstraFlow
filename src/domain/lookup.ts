@@ -1,4 +1,5 @@
 export interface LookupOption {
+  rowValue?: string
   extra?: Record<string, string>
   value: string
   label: string

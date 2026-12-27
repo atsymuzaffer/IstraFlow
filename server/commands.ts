@@ -20,16 +20,18 @@ const id = z.string().min(1).max(128)
 const position = z.object({ x: z.number(), y: z.number() })
 const label = z.string().max(200)
 const key = id.refine(value => !(value.trim() in Object.prototype) && value.trim() !== 'prototype')
+const fieldCondition = z.object({key, operator:z.enum(['eq','neq','gt','gte','lt','lte']).optional(),value:label})
 const field = z.object({
   key:key.refine(k=>!['_requestId','_ownerId'].includes(k.trim())), label, required: z.boolean(), type: z.enum(FIELD_TYPES),
   grid: z.array(z.object({
     key, label:label.trim().min(1), type:z.enum(columnTypes), required:z.boolean().optional(), review:z.boolean().optional(),
+    rowFilter:z.object({key,column:id}).optional(),
     sum:z.boolean().optional(), choices:z.array(label).max(100).optional(), formula:z.string().max(160).optional(), bind:id.optional(),
   })).min(1).max(20).optional(),
   tab: z.string().trim().max(60).optional(), fill:z.object({ from:key, column:id }).optional(),
   section:label.optional(), half:z.boolean().optional(), money:z.boolean().optional(),
   requiredAbove: z.object({ key, threshold: z.number().nonnegative() }).optional(),
-  visibleIf:z.object({key,value:label}).optional(),
+  visibleIf:fieldCondition.optional(), reviewIf:fieldCondition.optional(),
   choices: z.array(z.string().max(160)).max(100).optional(), lookupId: id.optional(),
   computed: z.discriminatedUnion('op', [
     z.object({ op:z.literal('formula'), expression:z.string().trim().min(1).max(160) }),

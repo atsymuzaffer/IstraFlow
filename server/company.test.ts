@@ -795,3 +795,62 @@ test('parallel forms and lost responses preserve distinct submissions and never 
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit').get()?.n,3)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM submissions').get()?.n,3)
 })
+
+test('row filters scope fresh SQL values per parent and cannot be bypassed at submission',async t=>{
+  const {command,call}=await fixture(t)
+  const lookup=await (await call('Admin','studio/sources',{connection:'IstraFlow',table:'Stoklar',name:'Stock',valueColumn:'Kod',labelColumn:'Ad',extra:['Fiyat','Grup'],filters:[],descending:false,limit:10})).json() as {id:string}
+  const created=await (await command('Admin',{action:'createProcess',name:'Scoped stock',template:'order'})).json() as {result:Workflow}
+  const workflowId=created.result.id
+  const form=created.result.nodes.find(n=>n.type==='form')!
+  const fields=form.config.fields
+  const items=fields.find(f=>f.key==='items')!
+  items.lookupId=lookup.id
+  const grid=items.grid!
+  grid[0]={...grid[0],type:'lookup',rowFilter:{key:'group',column:'Grup'}}
+  grid[2].bind='Fiyat'
+  grid.unshift({key:'group',label:'Category',type:'select',required:true,choices:['Ağ','Donanım']})
+  const configure=()=>command('Admin',{action:'configureWorkflowNode',config:{nodeId:form.id,workflowId,type:'form',label:'Items',fields}})
+  grid[0].review=true
+  assert.equal((await configure()).status,422)
+  grid[0].review=false
+  assert.equal((await configure()).status,200)
+  assert.equal((await command('Admin',{action:'publish',workflowId})).status,200)
+  const row={group:'Ağ',product:'STK003',units:'2'}
+  const rows=[row,{group:'Donanım',product:'STK001',units:'1'}]
+  const query=async (rows:object[])=>call('Requester','options/'+workflowId,{values:{items:JSON.stringify(rows)}})
+  assert.equal((await query([{group:'invalid'}])).status,422)
+  const list=await (await query([...rows,row])).json() as Record<string,{rowValue:string;value:string}[]>
+  assert.equal(list[lookup.id].length,3)
+  assert.deepEqual(list[lookup.id].filter(o=>o.rowValue==='Ağ').map(o=>o.value),['STK003'])
+  const submit=(first:object)=>command('Requester',{action:'submitRequest',workflowId,formData:{subject:'Order',items:JSON.stringify([first,rows[1]])}})
+  assert.equal((await submit({...row,product:'STK001'})).status,422)
+  assert.equal((await submit({...row,price:'7'})).status,422)
+  const result=await submit(row)
+  assert.equal(result.status,200)
+  assert.equal((await result.json() as {result:Request}).result.formData.total,5085)
+})
+
+test('form rules compare numeric inputs and enforce incoming review permissions independent of edit order',async t=>{
+  const {db,command}=await fixture(t)
+  const workflowId=(await (await command('Admin',{action:'createProcess',template:'general',name:'Policy'})).json() as {result:Workflow}).result.id
+  const configure=(config:object)=>command('Admin',{action:'configureWorkflowNode',config:{workflowId,label:'Policy',...config}})
+  const fields=[
+    {key:'method',type:'radio',label:'Method',required:true,choices:['Cash','Card']},
+    {key:'amount',type:'number',label:'Amount',required:true},
+    {key:'site',type:'url',label:'Site',required:true,visibleIf:{key:'amount',operator:'gte',value:'100'}},
+    {key:'code',type:'text',label:'Code',required:false,reviewIf:{key:'method',operator:'eq',value:'Card'}}
+  ]
+  assert.equal((await configure({type:'form',nodeId:'form',fields})).status,200)
+  assert.equal((await configure({type:'approval',nodeId:'approval',role:'Manager',editable:['code','method','amount']})).status,200)
+  assert.equal((await command('Admin',{action:'publish',workflowId})).status,200)
+  const submit=(method:string,amount:number,site='')=>command('Requester',{action:'submitRequest',workflowId,formData:{method,amount,site}})
+  assert.equal((await submit('Cash',100,'file:///local')).status,422)
+  assert.equal((await submit('Other',10)).status,422)
+  assert.equal((await submit('Cash',99,'bad')).status,200)
+  const approve=(edits:object)=>command('Manager',{action:'approve',executionId:readWorkspace(db).state.executions.at(-1)!.id,edits})
+  assert.equal((await approve({method:'Card',code:'denied'})).status,422)
+  assert.equal((await submit('Card',100,'https://example.org/')).status,200)
+  assert.equal((await approve({amount:20})).status,422)
+  assert.equal((await approve({code:'allowed'})).status,200)
+  assert.equal(readWorkspace(db).state.requests.at(-1)?.formData.code,'allowed')
+})

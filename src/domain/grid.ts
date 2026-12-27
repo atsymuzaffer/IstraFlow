@@ -20,6 +20,7 @@ export interface GridColumn {
   required?: boolean
   choices?: string[]
   bind?: string
+  rowFilter?: { key: string; column: string }
   formula?: string
   review?: boolean
   sum?: boolean
@@ -119,6 +120,17 @@ export function gridIssue(columns: GridColumn[] = [], lookupId?: string) {
       return i + 1 + '. sütunun adını ve benzersiz değişkenini kontrol edin.'
     }
     keys.add(key)
+    if (c.rowFilter) {
+      const parent = columns.slice(0, i).find((p) => p.key === c.rowFilter?.key)
+      if (
+        c.type !== 'lookup' ||
+        parent?.type !== 'select' ||
+        !parent.required ||
+        parent.review ||
+        !c.rowFilter.column
+      )
+        return 'Satır filtresi için önce zorunlu ve onayda kilitli bir seçim sütunu ekleyin.'
+    }
     if (c.bind && (!count || !['number', 'text'].includes(c.type)))
       return 'Kaynak sütun için bir SQL seçimi ekleyin.'
     if (c.review && (locked(c) || c.type === 'lookup'))
@@ -171,6 +183,31 @@ export function gridText(rows: Row[]) {
   return text
 }
 
+export function rowOptions(column: GridColumn, row: Row, options?: LookupOption[]) {
+  const dependency = column.rowFilter
+  if (!dependency) return options
+  const parent = row[dependency.key]
+  return parent ? options?.filter((o) => o.rowValue === parent) : []
+}
+
+export function editCell(
+  columns: GridColumn[],
+  original: Row,
+  column: GridColumn,
+  value: string,
+  options?: LookupOption[],
+) {
+  const row = { ...original, [column.key]: value }
+  if (original[column.key] !== value) {
+    for (const child of columns)
+      if (child.rowFilter?.key === column.key) {
+        delete row[child.key]
+        for (const bound of columns) if (bound.bind) delete row[bound.key]
+      }
+  }
+  return recalculate(columns, row, options)
+}
+
 // When options are omitted, retain the submitted snapshot, e.g. during approval.
 // Actual submissions always provide an authoritative (possibly empty) list.
 export function recalculate(
@@ -181,7 +218,7 @@ export function recalculate(
 ): Row {
   const row: Row = { ...input }
   const key = columns.find((c) => c.type === 'lookup')
-  const selected = key && options?.find((o) => o.value === row[key.key])
+  const selected = key && rowOptions(key, row, options)?.find((o) => o.value === row[key.key])
   if (strict && key && options && row[key.key] && !selected)
     throw new Error('SQL seçimi artık geçerli değil.')
   for (const c of columns) {

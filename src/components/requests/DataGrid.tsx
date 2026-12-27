@@ -3,6 +3,8 @@ import { Plus, Trash2, ArrowDown, ArrowUp, Copy } from 'lucide-react'
 import type { LookupOption } from '../../domain/lookup'
 import {
   gridText,
+  rowOptions,
+  editCell,
   rowsOf,
   rowLimit,
   recalculate,
@@ -26,6 +28,7 @@ type Props = {
   options?: LookupOption[]
   onChange?: (text: string) => void
   review?: boolean
+  importOptions?: (text: string) => Promise<LookupOption[]>
 }
 const totals = (cols: GridColumn[], rows: Row[]) =>
   cols
@@ -36,7 +39,7 @@ const totals = (cols: GridColumn[], rows: Row[]) =>
         {sumColumn(rows, c.key)?.toLocaleString('tr', { minimumFractionDigits: 2 }) ?? '—'}
       </span>
     ))
-export function DataGrid({ label, columns, text, options, onChange, review }: Props) {
+export function DataGrid({ label, columns, text, options, onChange, review, importOptions }: Props) {
   const [search, filter] = useState('')
   const [group, groupBy] = useState('')
   const [sort, order] = useState({ key: '', reverse: false })
@@ -66,7 +69,7 @@ export function DataGrid({ label, columns, text, options, onChange, review }: Pr
   }
   function change(index: number, c: GridColumn, value: string) {
     if (!onChange || locked(c) || (review && !c.review)) return
-    const updated = recalculate(columns, { ...rows[index], [c.key]: value }, review ? undefined : options)
+    const updated = editCell(columns, rows[index], c, value, review ? undefined : options)
     save(rows.map((row, i) => (i === index ? updated : row)))
   }
   function cell(c: GridColumn, r: Row, i: number) {
@@ -103,10 +106,21 @@ export function DataGrid({ label, columns, text, options, onChange, review }: Pr
         />
       )
     if (c.type === 'select' || c.type === 'lookup') {
-      const items = c.type === 'lookup' ? options : (c.choices ?? []).map((v) => ({ value: v, label: v }))
+      const items =
+        c.type === 'lookup'
+          ? rowOptions(c, r, options)
+          : (c.choices ?? []).map((v) => ({ value: v, label: v }))
       return (
-        <select {...props} onChange={(e) => change(i, c, e.target.value)}>
-          <option value="">Seçin</option>
+        <select
+          {...props}
+          disabled={!!c.rowFilter && (!r[c.rowFilter.key] || !options)}
+          onChange={(e) => change(i, c, e.target.value)}
+        >
+          <option value="">
+            {c.rowFilter && !r[c.rowFilter.key]
+              ? 'Önce ' + columns.find((p) => p.key === c.rowFilter?.key)?.label + ' seçin'
+              : 'Seçin'}
+          </option>
           {items?.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -132,7 +146,7 @@ export function DataGrid({ label, columns, text, options, onChange, review }: Pr
       const lib = await import('../../lib/gridWorkbook')
       if (!file) lib.downloadGrid(columns, rows)
       else if (editing) {
-        const next = await lib.importGrid(file, columns, options)
+        const next = await lib.importGrid(file, columns, options, importOptions)
         if (!rows.length || window.confirm('Mevcut satırlar Excel verileriyle değiştirilsin mi?')) {
           onChange?.(next)
           filter('')
@@ -216,7 +230,7 @@ export function DataGrid({ label, columns, text, options, onChange, review }: Pr
             <Button size="sm" onClick={() => input.current?.click()}>
               Excel yükle
             </Button>
-            {key && (
+            {key && !key.rowFilter && (
               <Button
                 size="sm"
                 disabled={!options?.length || options.length > rowLimit}

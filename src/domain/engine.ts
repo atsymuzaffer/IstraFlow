@@ -1,5 +1,5 @@
 import { calculate, checkGrid, checkReview, gridIssue, numeric, rowsOf, sumColumn } from './grid.ts'
-import { formulaIssue, formulaSources, fieldVisible, inputIssue, lineTotal } from './fields.ts'
+import { formulaIssue, formulaSources, fieldVisible, reviewable, validFieldRule, inputIssue, lineTotal } from './fields.ts'
 import type {
   AppState,
   Persona,
@@ -183,6 +183,10 @@ export function validateWorkflow(
         node.config.fields.map((field) => [field.key, field] as const),
       )
       for (const field of node.config.fields) {
+        if ((field.visibleIf && !validFieldRule(node.config.fields,field,field.visibleIf)) ||
+            (field.reviewIf && (field.fill || !validFieldRule(node.config.fields,field,field.reviewIf)))) {
+          error(field.label+' için görünürlük ve onay kurallarını kontrol edin.',node.id)
+        }
         if(field.type==='grid'){
           const problem=gridIssue(field.grid,field.lookupId)
           if(problem)error(problem,node.id)
@@ -1087,13 +1091,17 @@ export function approveExecution(
     const values = { ...nextRequest.formData }
     for (const key of keys) {
       const field = fields.find(f => f.key === key)
-      if (!field || field.computed || field.fill || field.type === 'lookup' || !node.config.editable?.includes(key)) {
+      if (!field || !reviewable(field,nextRequest.formData,node.config.editable)) {
         throw new Error('Bu alanı değiştirme yetkiniz yok.')
       }
       if(field.type==='grid')checkReview(field.grid??[],String(values[key]??''),String(input.edits![key]))
       values[key] = input.edits![key]
     }
-    for (const field of fields) if (field.computed) delete values[field.key]
+    for(const f of fields) {
+      if (Object.hasOwn(nextRequest.formData,f.key) && !fieldVisible(f, values) && !reviewable(f,nextRequest.formData,node.config.editable))
+        throw new Error('Bu değişiklik kilitli bir alanın değerini siler.')
+      if (f.computed) delete values[f.key]
+    }
     nextRequest.formData = normalizeFormData({ ...nextExecution.workflowSnapshot, id: nextRequest.workflowId, name: '', createdAt: nextRequest.createdAt }, values)
     const title = fields.find(f=>f.type==='text' && nextRequest.formData[f.key])
     if (title) nextRequest.title = String(nextRequest.formData[title.key])

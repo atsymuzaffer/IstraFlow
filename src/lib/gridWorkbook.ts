@@ -94,7 +94,7 @@ export function downloadGrid(columns: GridColumn[], rows: Row[]) {
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 
-export async function importGrid(file: File, columns: GridColumn[], options?: LookupOption[]) {
+export async function importGrid(file: File, columns: GridColumn[], options?: LookupOption[], resolve?: (text:string)=>Promise<LookupOption[]>) {
   const fail = (): never => {
     throw new Error('Tek sayfalık .xlsx şablonunu kullanın. Formül yerine hücre değerlerini aktarın.')
   }
@@ -158,8 +158,9 @@ export async function importGrid(file: File, columns: GridColumn[], options?: Lo
           v = ['1', 'true', 'evet', 'yes'].includes(v.toLowerCase()) ? 'yes' : v === '0' ? '' : v
         row[c.key] = v
       })
-      return recalculate(columns, row, options ?? [])
+      return row
     })
   if (!imported.length) throw new Error('Aktarılacak satır yok.')
-  return checkGrid(columns, gridText(imported), options ?? [])
+  const list=resolve?await resolve(gridText(imported)):options??[]
+  return checkGrid(columns, gridText(imported.map(row=>recalculate(columns,row,list))), list)
 }

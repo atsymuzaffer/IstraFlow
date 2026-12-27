@@ -38,6 +38,12 @@ export type ComputedFieldRule =
   | { op: 'multiply'; operands: [string, string] }
   | { op: 'sumLines'; operands: [string]; column?:string }
 
+export interface FieldCondition {
+  key: string
+  operator?: 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte'
+  value: string
+}
+
 export interface FormField {
   grid?: import('./grid.ts').GridColumn[]
   tab?: string
@@ -46,7 +52,8 @@ export interface FormField {
   half?: boolean
   money?: boolean
   requiredAbove?: { key: string; threshold: number }
-  visibleIf?: {key:string;value:string}
+  visibleIf?: FieldCondition
+  reviewIf?: FieldCondition
   choices?: string[]
   lookupId?: string
   parents?: string[]

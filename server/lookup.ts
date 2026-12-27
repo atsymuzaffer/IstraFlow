@@ -5,6 +5,7 @@ import { Connection, Request, TYPES } from 'tedious'
 import { z } from 'zod'
 import type { Column, DataConnection, Lookup, LookupOption, SavedLookup } from '../src/domain/lookup.ts'
 import type { Persona, Workflow } from '../src/domain/types.ts'
+import { rowsOf } from '../src/domain/grid.ts'
 import { formFieldsOf } from '../src/domain/engine.ts'
 import { Problem } from './database.ts'
 
@@ -367,12 +368,16 @@ export function linkLookups(db: DatabaseSync, workflow: Workflow) {
     if(field.grid?.some(c=>c.bind && !['$value','$label',...lookup.extra??[]].includes(c.bind))){
       throw new Problem(422,field.label+' için geçersiz SQL sütunu.')
     }
+    const dependency=field.grid?.find(c=>c.rowFilter)?.rowFilter
+    if(dependency && (!lookup.extra?.includes(dependency.column) || fields.filter(f=>f.lookupId===field.lookupId).length!==1)){
+      throw new Problem(422,field.label+' için ayrı bir SQL listesi ve geçerli filtre sütunu seçin.')
+    }
     const parents = lookup.filters.filter((f) => f.operator === 'selection').map((f) => f.value)
     for (const key of parents) {
       if (
         !fields
           .slice(0, index)
-          .some((f) => f.key === key && !f.visibleIf && ['lookup', 'select'].includes(f.type)) ||
+          .some((f) => f.key === key && !f.visibleIf && ['lookup', 'select','radio'].includes(f.type)) ||
         editable.has(key)
       ) {
         throw new Problem(422, field.label + ' için önce sabit bir seçim alanı ekleyin. Üst alan — ' + key)
@@ -390,10 +395,11 @@ export async function formOptions(
 ) {
   const options = new Map<string, LookupOption[]>()
   const selected: Record<string, string> = Object.create(null)
+  let remaining=16
   const fields = formFieldsOf(workflow)
   for (const field of fields) {
     const value = typeof input[field.key] === 'string' ? String(input[field.key]).trim() : ''
-    if (field.type === 'select' && field.choices?.includes(value)) selected[field.key] = value
+    if ((field.type === 'select'||field.type==='radio') && field.choices?.includes(value)) selected[field.key] = value
     if (!field.lookupId || !['grid','lookup'].includes(field.type)) continue
     if (!options.has(field.lookupId)) {
       const def = definitionById(db, field.lookupId)
@@ -408,7 +414,24 @@ export async function formOptions(
       for(const f of fields) if(f.lookupId===field.lookupId) for(const c of f.grid??[]) if(c.bind) used.add(c.bind)
       def.extra = def.extra?.filter((c) => used.has(c))
       const missing = def.filters.some((f) => f.operator === 'selection' && !selected[f.value])
-      options.set(field.lookupId, missing ? [] : await queryLookup(def, actor, selected))
+      const dependency=field.grid?.find(c=>c.rowFilter)?.rowFilter
+      if(dependency && !missing){
+        const parent=field.grid?.find(c=>c.key===dependency.key)
+        let values:string[]
+        try{
+          values=[...new Set(rowsOf(value).map(row=>row[dependency.key]).filter(Boolean))]
+        }catch{ throw new Problem(422,'Satır filtresi okunamadı.') }
+        remaining-=values.length
+        if(remaining<0)throw new Problem(422,'Formda en fazla 16 farklı satır filtresi kullanın.')
+        const items:LookupOption[]=[]
+        for(const rowValue of values){
+          if(!parent?.choices?.includes(rowValue))throw new Problem(422,'Geçersiz satır filtresi.')
+          const scoped:Lookup={...def, filters:[...def.filters,{column:dependency.column,operator:'eq',value:rowValue}]}
+          const rows=await queryLookup(scoped,actor,selected)
+          items.push(...rows.map(o=>({...o,rowValue})))
+        }
+        options.set(field.lookupId,items)
+      }else options.set(field.lookupId, missing ? [] : await queryLookup(def, actor, selected))
     }
     if (options.get(field.lookupId)?.some((v) => v.value === value)) selected[field.key] = value
   }

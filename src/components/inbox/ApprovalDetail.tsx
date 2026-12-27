@@ -5,7 +5,7 @@ import { computedFormFieldValue, formFieldsOf, isRequired, nodeById } from '../.
 import type { HistoryEvent } from '../../domain/types'
 import type { InboxItem } from '../../lib/inbox'
 import { formatRequestTime } from '../../lib/format'
-import { fieldVisible } from '../../domain/fields'
+import { fieldVisible, reviewable } from '../../domain/fields'
 import { ExecutionTimeline } from '../requests/ExecutionTimeline'
 import { FieldControl } from '../requests/NewRequestPanel'
 import { useDomainState } from '../../state/useDomainState'
@@ -123,15 +123,15 @@ export function ApprovalDetail({
                 field.type === 'textarea' || field.type==='grid' ? 'min-w-0 col-span-2 max-[720px]:col-span-1' : ''
               }`}
             >
-              {(field.type==='grid' || !item.node.config.editable?.includes(field.key)) && <div className="mb-0.5 text-xs text-(--fg-2)">{field.label}</div>}
+              {(field.type==='grid' || !reviewable(field,item.request.formData,item.node.config.editable)) && <div className="mb-0.5 text-xs text-(--fg-2)">{field.label}</div>}
               <div
                 className={`text-[13px] text-(--fg-1) ${
                   field.type === 'number' ? 'font-medium tabular-nums' : ''
                 }`}
               >
                 {field.type==='grid' ? <DataGrid label={field.label} columns={field.grid??[]} text={String(current[field.key]??'')} review
-                  onChange={item.node.config.editable?.includes(field.key)?v=>setEdits({...edits,[field.key]:v}):undefined}/> :
-                  item.node.config.editable?.includes(field.key) && !field.computed && field.type!=='lookup' ?
+                  onChange={reviewable(field,item.request.formData,item.node.config.editable)?v=>setEdits({...edits,[field.key]:v}):undefined}/> :
+                  reviewable(field,item.request.formData,item.node.config.editable) && !field.computed && field.type!=='lookup' ?
                   <FieldControl fields={fields} field={{...field, required:isRequired(field,fields,current)}} value={edits[field.key]??String(item.request.formData[field.key]??'')} onChange={v=>setEdits({...edits,[field.key]:v})}/>
                   : formatFormFieldValue(field, field.computed ? computedFormFieldValue(field,current,fields) ?? undefined : current[field.key],item.request.lookupLabels?.[field.key])}
               </div>

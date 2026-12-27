@@ -36,6 +36,7 @@ interface NewRequestPanelProps {
 
 export function FieldControl({
   locked,
+  importOptions,
   fields,
   options,
   field,
@@ -46,6 +47,7 @@ export function FieldControl({
 }: {
   field: FormField
   locked?: boolean
+  importOptions?:(text:string)=>Promise<LookupOption[]>
   fields?: FormField[]
   options?: LookupOption[]
   value: string
@@ -89,9 +91,17 @@ export function FieldControl({
           className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
         />
       ) : field.type==='grid' ? (
-        <DataGrid columns={field.grid??[]} options={options} label={field.label} text={value} onChange={onChange}/>
+        <DataGrid importOptions={importOptions} columns={field.grid??[]} options={options} label={field.label} text={value} onChange={onChange}/>
       ) : field.type==='lines' ? (
         <LineEditor value={value} onChange={onChange}/>
+      ) : field.type==='radio' ? (
+        <div className="flex flex-wrap gap-3" role="radiogroup" aria-label={field.label} aria-required={field.required}>
+          {field.choices?.map((choice,i)=><label key={choice} className="flex min-h-8 items-center gap-2">
+            <input type="radio" id={i===0?id:undefined} name={id} value={choice} checked={value===choice}
+              className="accent-(--accent)" onChange={()=>onChange(choice)} />{choice}
+          </label>)}
+          {!field.required && value && <Button size="sm" variant="ghost" onClick={()=>onChange('')}>Seçimi temizle</Button>}
+        </div>
       ) : field.type==='multi' ? (
         <div className="flex flex-wrap gap-3">{field.choices?.map(choice=><label key={choice}>
           <input type="checkbox" checked={selections(value).includes(choice)} onChange={e=>{
@@ -217,7 +227,17 @@ export function NewRequestPanel({
   const [draftMsg,notify] = useState('')
   const lookup = fields.some(f=>!!f.lookupId)
   const filters = JSON.stringify(Object.fromEntries(
-    fields.flatMap(field => (field.parents ?? []).map(key => [key, inputs[key] ?? ''])),
+    fields.flatMap(field => {
+      const pairs=(field.parents??[]).map(key=>[key,inputs[key]??''])
+      const filter=field.grid?.find(c=>c.rowFilter)?.rowFilter
+      if(filter && inputs[field.key]){
+        try{
+          const values=[...new Set(rowsOf(inputs[field.key]).map(row=>row[filter.key]).filter(Boolean))].sort()
+          if(values.length)pairs.push([field.key,gridText(values.map(value=>({[filter.key]:value})))])
+        }catch{ /* Draft validation reports malformed grids. */ }
+      }
+      return pairs
+    }),
   ))
   const queryKey = JSON.stringify([workflowId, filters, attempt])
   const current = selection?.key === queryKey ? selection : undefined
@@ -483,6 +503,10 @@ export function NewRequestPanel({
           <div key={field.key} className={field.half?'min-w-0':'min-w-0 sm:col-span-2'}>
           {field.section && field.section!==visible[i-1]?.section && <h3 className="mb-3 border-b border-(--border) pb-2 font-semibold">{field.section}</h3>}
           <FieldControl
+            importOptions={field.grid?.some(c=>c.rowFilter) && field.lookupId && workflowId ? async text=>{
+              const data=await api('options/'+encodeURIComponent(workflowId),{values:{...JSON.parse(filters),[field.key]:text}})
+              return data[field.lookupId!]??[]
+            }:undefined}
             key={field.key} locked={!!field.fill} fields={fields} options={field.lookupId ? options[field.lookupId] : undefined}
             field={{...field, required:isRequired(field, fields, values)}}
             value={values[field.key] ?? ''}

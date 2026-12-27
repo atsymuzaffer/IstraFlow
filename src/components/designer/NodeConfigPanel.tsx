@@ -90,7 +90,7 @@ const FIELD_TYPE_OPTIONS: { value: FormFieldType; label: string }[] = [
 
 if (team) FIELD_TYPE_OPTIONS.push(
   {value:'date',label:'Tarih'}, {value:'time',label:'Saat'}, {value:'email',label:'E-posta'},
-  {value:'multi',label:'Çoklu seçim'}, {value:'lines',label:'Detay tablosu'}, {value:'grid',label:'Veri tablosu'},
+  {value:'radio',label:'Tekli seçim'}, {value:'url',label:'Web adresi'}, {value:'multi',label:'Çoklu seçim'}, {value:'lines',label:'Detay tablosu'}, {value:'grid',label:'Veri tablosu'},
   {value:'tel',label:'Telefon'}, {value:'checkbox',label:'Onay kutusu'},
   {value:'select',label:'Seçim listesi'}, {value:'lookup',label:'SQL listesi'},
 )
@@ -182,7 +182,7 @@ function configurationFromDraft(
           label: field.label,
           type: field.type,
           required: field.required,
-          grid:field.grid, tab:field.tab, fill:field.fill, requiredAbove:field.requiredAbove, section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf,
+          grid:field.grid, tab:field.tab, fill:field.fill, requiredAbove:field.requiredAbove, section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf, reviewIf:field.reviewIf,
           lookupId: field.lookupId,
           choices: field.choices,
           computed: copyComputedRule(field.computed),
@@ -715,7 +715,7 @@ export function NodeConfigPanel({
                               value={field.type}
                               onChange={(value) =>
                                 updateFormField(field.draftId, {
-                                  type: value as FormFieldType, grid:value==='grid'?orderColumns():undefined,lookupId:undefined, choices:undefined, computed:undefined, fill:undefined,
+                                  type: value as FormFieldType, grid:value==='grid'?orderColumns():undefined,lookupId:undefined, choices:undefined, computed:undefined, fill:undefined, reviewIf:undefined, visibleIf:undefined,
                                 })
                               }
                               invalid={Boolean(typeIssue)}
@@ -759,7 +759,7 @@ export function NodeConfigPanel({
                             className="col-span-3"
                           />
                         </div>
-                        {(field.type==='select'||field.type==='multi') && <label className="block text-xs text-(--fg-2)">Seçenekler (her satıra bir tane)
+                        {(field.type==='select'||field.type==='radio'||field.type==='multi') && <label className="block text-xs text-(--fg-2)">Seçenekler (her satıra bir tane)
                           <textarea className={inputClass()+' min-h-20'} value={field.choices?.join('\n')??''} onChange={e=>updateFormField(field.draftId,{choices:e.target.value.split('\n')})}/>
                         </label>}
                         {field.type==='grid' && <p className="mt-2 text-xs text-(--fg-2)">Sütunları düzenlemek için Form tasarla düğmesini kullanın.</p>}

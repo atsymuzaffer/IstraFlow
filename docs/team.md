@@ -614,3 +614,26 @@ are stored by the check. Existing rows, additional WHERE conditions and
 replica lag can all make the count inconclusive. The query inspects only the
 request identifier, not the contents, affected rows or transaction outcome.
 It never chooses a review result or bypasses manual verification.
+
+### Form rules and dependent table choices
+
+Search the form toolbox, then drag a control above or below an existing
+field. Use the arrow buttons for keyboard placement. Redo is available
+until the next edit. **Tekli seçim** uses radio buttons and **Web adresi**
+validates HTTP(S) addresses without embedded credentials.
+
+Visibility and approval edit conditions support checkbox state, choice
+equality or inequality and numeric comparisons. Use an unconditional input
+as the controller. An approval edit condition further restricts the fields
+enabled on the approval node. The server checks the incoming values before
+any edits and rejects attempts to remove a locked field by hiding it.
+
+For a cascading table, create a SQL list with the filter column selected
+as an extra column. Use a dedicated list for the table. Add a required,
+non-reviewable choice column before the SQL column. In **Satır filtresi**
+pick that choice and map **SQL filtre sütunu**. The server combines the
+saved restrictions with a parameterized equality comparison per distinct
+allowed choice. Up to 16 distinct filter values are queried per form.
+Changing a parent cell clears its dependent selection and recalculates
+mapped cells in that row. Excel imports and final submissions also resolve
+the scoped options. Bulk list replacement is unavailable on scoped grids.

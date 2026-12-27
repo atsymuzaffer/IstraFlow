@@ -618,7 +618,19 @@ function analyzeFormFields(input: FormConfigurationInput): {
       }
       normalized.fill={...field.fill}
     }
-    if (field.half) normalized.half=true
+    if (field.span !== undefined) {
+      if (!Number.isInteger(field.span) || field.span < 3 || field.span > 12)
+        issues.push({target:'form-field-type',index,message:'Alan genişliği 3 ile 12 sütun arasında olmalı.'})
+      normalized.span=field.span
+    } else if (field.half) normalized.half=true
+    if (field.newRow) normalized.newRow=true
+    if (field.help?.trim()) normalized.help=field.help.trim()
+    if (field.placeholder?.trim()) normalized.placeholder=field.placeholder.trim()
+    if (field.requiredIf) {
+      if (field.required || field.requiredAbove || !validFieldRule(input.fields,field,field.requiredIf))
+        issues.push({target:'form-field-type',index,message:'Zorunluluk koşulunu kontrol edin.'})
+      normalized.requiredIf={...field.requiredIf}
+    }
     if (field.money && field.type==='number') normalized.money=true
     if (field.section?.trim()) normalized.section=field.section.trim()
     if (field.requiredAbove && !field.required) {

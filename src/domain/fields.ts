@@ -101,7 +101,7 @@ export function validFieldRule(fields: FormField[], field: FormField, rule: Fiel
   return ['select', 'radio'].includes(source.type) && !!source.choices?.some((v) => v.trim() === rule.value)
 }
 
-function matchesRule(rule: FieldCondition | undefined, values: FormValues) {
+export function matchesRule(rule: FieldCondition | undefined, values: FormValues) {
   if (!rule) return true
   const text = String(values[rule.key] ?? '').trim()
   if (rule.operator === 'neq') return text !== rule.value
@@ -204,6 +204,7 @@ export function renameDependencies<T extends FormField>(field: T, oldKey: string
   if (field.fill) next.fill = { ...field.fill, from: name(field.fill.from) }
   if (field.reviewIf) next.reviewIf = { ...field.reviewIf, key: name(field.reviewIf.key) }
   if (field.visibleIf) next.visibleIf = { ...field.visibleIf, key: name(field.visibleIf.key) }
+  if (field.requiredIf) next.requiredIf = { ...field.requiredIf, key: name(field.requiredIf.key) }
   if (field.requiredAbove)
     next.requiredAbove = { ...field.requiredAbove, key: name(field.requiredAbove.key) }
   const rule = field.computed

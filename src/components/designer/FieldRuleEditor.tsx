@@ -9,7 +9,7 @@ export function FieldRuleEditor({
 }: {
   field: FormField
   fields: FormField[]
-  kind: 'visibleIf' | 'reviewIf'
+  kind: 'visibleIf' | 'reviewIf' | 'requiredIf'
   change: (rule?: FieldCondition) => void
 }) {
   const rule = field[kind]
@@ -22,7 +22,8 @@ export function FieldRuleEditor({
   )
   const source = choices.find((c) => c.key === rule?.key)
   const review = kind === 'reviewIf'
-  const title = review ? 'Onayda düzenleme koşulu' : 'Görünürlük'
+  const required = kind === 'requiredIf'
+  const title = review ? 'Onayda düzenleme koşulu' : required ? 'Zorunluluk koşulu' : 'Görünürlük'
   if (field.computed || field.type === 'lookup' || (review && field.fill) || (!choices.length && !rule))
     return null
   return (
@@ -51,7 +52,9 @@ export function FieldRuleEditor({
             )
           }}
         >
-          <option value="">{review ? 'Onay adımının iznini kullan' : 'Her zaman göster'}</option>
+          <option value="">
+            {review ? 'Onay adımının iznini kullan' : required ? 'İsteğe bağlı' : 'Her zaman göster'}
+          </option>
           {choices.map((f) => (
             <option key={f.key} value={f.key}>
               {f.label}
@@ -96,7 +99,9 @@ export function FieldRuleEditor({
             source.type !== 'checkbox' && (
               <select
                 className={inputClass()}
-                aria-label={review ? 'Bu değerde düzenle' : 'Bu değerde göster'}
+                aria-label={
+                  review ? 'Bu değerde düzenle' : required ? 'Bu değerde zorunlu' : 'Bu değerde göster'
+                }
                 value={rule.value}
                 onChange={(e) => change({ ...rule, value: e.target.value })}
               >

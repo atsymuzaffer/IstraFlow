@@ -49,7 +49,13 @@ export interface FormField {
   tab?: string
   fill?: { from: string; column: string }
   section?: string
+  /** Legacy flag for forms created before the responsive grid. */
   half?: boolean
+  span?: number
+  newRow?: boolean
+  help?: string
+  placeholder?: string
+  requiredIf?: FieldCondition
   money?: boolean
   requiredAbove?: { key: string; threshold: number }
   visibleIf?: FieldCondition

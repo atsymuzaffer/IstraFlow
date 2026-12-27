@@ -842,3 +842,27 @@
   font-size: 12px;
   line-height: 16px;
 }
+
+/* Form controls in split panes and simulated devices follow their container. */
+.form-layout {
+  container: form-layout / inline-size;
+}
+.form-tracks {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.form-cell {
+  grid-column: auto / span var(--field-tracks);
+  overflow-wrap: anywhere;
+}
+.form-cell[data-new-row] {
+  grid-column-start: 1;
+}
+@container form-layout (width < 480px) {
+  .form-cell {
+    grid-column: 1 / -1;
+  }
+  .form-resize {
+    display: none;
+  }
+}

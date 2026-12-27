@@ -1020,3 +1020,40 @@ test('schema 8 upgrades preserve read receipts and add an empty mail journal',t=
   assert.equal(next.prepare('SELECT notice FROM read_notices').get()?.notice,'last')
   assert.equal(next.prepare('SELECT count(*) n FROM mail_deliveries').get()?.n,0)
 })
+
+test('form widths, sections and conditional requirements survive publishing and constrain approval edits', async t => {
+  const {command,db}=await fixture(t)
+  const draft=await command('Admin',{action:'createProcess',name:'Bakım',template:'general'})
+  const workflowId=(await draft.json() as {result:Workflow}).result.id
+  const configure=(config:object)=>command('Admin',{action:'configureWorkflowNode',config:{workflowId,...config}})
+  const save=(fields:object[])=>configure({type:'form',label:'Bakım',nodeId:'form',fields})
+  const subject={type:'text',key:'subject',label:'Konu',required:true,span:8,half:true,section:'Bilgiler'}
+  const priority={type:'select',key:'priority',label:'Öncelik',required:true,span:4,section:'Bilgiler',choices:['Normal','Acil']}
+  const reason={type:'textarea',key:'reason',label:'Gerekçe',required:false,half:true,newRow:true,
+    placeholder:' Sorunu yazın ',help:' Arızayı anlatın ',requiredIf:{key:'priority',value:'Acil'}}
+  for (const span of [2,4.5,13]) assert.equal((await save([{...subject,span}])).status,400)
+  assert.equal((await save([subject,priority,{...reason,requiredIf:{key:'reason',value:'Acil'}}])).status,422)
+  assert.equal((await save([subject,priority,{...reason,required:true}])).status,422)
+  assert.equal((await save([subject,priority,reason])).status,200)
+  assert.equal((await configure({type:'approval',nodeId:'approval',label:'Onay',role:'Manager',editable:['priority','reason']})).status,200)
+  assert.equal((await command('Admin',{action:'publish',workflowId})).status,200)
+  const submit=(priority:string)=>command('Requester',{action:'submitRequest',workflowId,formData:{subject:'Motor',priority}})
+  assert.equal((await submit('Acil')).status,422)
+  assert.equal(readWorkspace(db).state.requests.length,0)
+  assert.equal((await submit('Normal')).status,200)
+  const execution=readWorkspace(db).state.executions[0]
+  const form=execution.workflowSnapshot.nodes.find(n=>n.type==='form')
+  assert.ok(form?.type==='form')
+  const fields=form.config.fields
+  assert.equal(fields[0].span,8)
+  assert.equal(fields[0].half,undefined)
+  assert.equal(fields[1].section,'Bilgiler')
+  assert.equal(fields[2].half,true)
+  assert.equal(fields[2].newRow,true)
+  assert.equal(fields[2].placeholder,'Sorunu yazın')
+  assert.equal(fields[2].help,'Arızayı anlatın')
+  assert.deepEqual(fields[2].requiredIf,reason.requiredIf)
+  const approve=(edits:object)=>command('Manager',{action:'approve',executionId:execution.id,edits})
+  assert.equal((await approve({priority:'Acil'})).status,422)
+  assert.equal((await approve({priority:'Acil',reason:'Hat durdu'})).status,200)
+})

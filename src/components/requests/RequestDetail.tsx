@@ -1,3 +1,4 @@
+import { FormLayout } from '../requests/FormLayout'
 import { fieldVisible } from '../../domain/fields'
 import { countLabel, english, t } from '../../lib/i18n'
 import { AlertTriangle, CircleDot, Clock3, GitFork, ShieldCheck } from 'lucide-react'
@@ -176,14 +177,8 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
             <p className="text-[13px] text-(--fg-2)">Bu talebin form alanı kaydı bulunamadı.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-(--border) bg-(--border) max-[720px]:grid-cols-1">
-            {fields.map((field) => (
-              <div
-                key={field.key}
-                className={`bg-(--surface) px-4 py-3 ${
-                  field.type === 'textarea' || field.type==='grid' ? 'min-w-0 col-span-2 max-[720px]:col-span-1' : ''
-                }`}
-              >
+          <FormLayout fields={fields} detail>
+            {field => <>
                 <div className="mb-0.5 text-xs text-(--fg-2)">{field.label}</div>
                 <div
                   className={`text-[13px] whitespace-pre-wrap text-(--fg-1) ${
@@ -193,9 +188,8 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
                   {field.type==='grid'?<DataGrid label={field.label} columns={field.grid??[]} text={String(request.formData[field.key]??'')}/>:
                   formatFormFieldValue(field, request.formData[field.key], request.lookupLabels?.[field.key])}
                 </div>
-              </div>
-            ))}
-          </div>
+            </>}
+          </FormLayout>
         )}
       </section>
 

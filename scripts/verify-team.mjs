@@ -1,4 +1,5 @@
 // Run against the actual team build and a throwaway, same-origin HTTP server.
+import { checkStudio } from './check-studio.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -772,6 +773,7 @@ try {
   external.exec('ALTER TABLE Tickets RENAME COLUMN Name TO Title')
   assert.deepEqual(tickets(), originalTickets)
   assert.deepEqual(readWorkspace(db).state.requests.at(-1), failedRequest)
+  await checkStudio({designer,asker,manager,button,selectNode,apply,capture})
   assert.deepEqual(errors, [])
   console.log('Team browser checks passed')
 } finally {

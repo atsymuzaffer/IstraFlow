@@ -1,3 +1,4 @@
+import { FormLayout } from './FormLayout'
 import {DataGrid} from './DataGrid'
 import {recalculate,rowsOf,gridText} from '../../domain/grid'
 import { LineEditor } from './LineEditor'
@@ -64,7 +65,8 @@ export function FieldControl({
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
       onChange(e.target.value),
     'aria-invalid': error ? true : undefined,
-    'aria-describedby': error ? errorId : undefined,
+    'aria-describedby': [field.help && id+'-help', error && errorId].filter(Boolean).join(' ') || undefined,
+    placeholder:field.placeholder,
     'aria-required': field.required ? true : undefined,
     className: `${field.type === 'textarea' ? textareaClass(!!error) : `${inputClass(!!error)} ${field.type === 'number' ? NUMBER_INPUT_CLASS : ''}`}`,
   }
@@ -126,6 +128,7 @@ export function FieldControl({
           min={field.type === 'number' ? 0 : undefined}
         />
       )}
+      {field.help && <p id={id+'-help'} className="mt-1 text-xs text-(--fg-2)">{field.help}</p>}
       {field.requiredAbove && (
         <p className="mt-1 text-xs text-(--fg-2)">
           {fields?.find(f => f.key === field.requiredAbove?.key)?.label ?? field.requiredAbove.key} değeri {field.requiredAbove.threshold.toLocaleString('tr')} üzerinde olduğunda zorunlu.
@@ -206,7 +209,7 @@ export function NewRequestPanel({
     Object.fromEntries(Object.entries(source?.formData ?? initialDraft ?? {}).map(([k, v]) => [k, String(v)])),
   )
   const [busy, setBusy] = useState(false)
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [validationAttempt, recheck] = useState(0)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [createdId, setCreatedId] = useState<string | null>(null)
 
@@ -263,6 +266,7 @@ export function NewRequestPanel({
   }, [lookup, workflowId, step, filters, queryKey])
 
   function updateField(key: string, value: string) {
+    setSubmitError(null)
     setValues(prev => {
       if (prev[key] === value) return prev
       const next = { ...prev, [key]: value }
@@ -301,10 +305,12 @@ export function NewRequestPanel({
     return workflow ? workflowService.validateRequestFormValues(workflow.id, values) : {}
   }
 
+  const errors = validationAttempt ? validate() : {}
+
   async function handleSubmit() {
     if (waiting || busy) return
     const found = validate()
-    setErrors(found)
+    recheck(n => n+1)
     const invalid = fields.find(f=>found[f.key])
     if(invalid) selectTab(invalid.tab||'Genel')
     setSubmitError(null)
@@ -498,10 +504,8 @@ export function NewRequestPanel({
         {lookup && lookupError && <p role="alert">{lookupError} <Button onClick={()=>retry(n=>n+1)}>Tekrar dene</Button></p>}
         {lookup && !waiting && <div><Button size="sm" onClick={()=>retry(n=>n+1)}>SQL verilerini yenile</Button></div>}
         <FormTabs names={pages.names} current={pages.current} choose={selectTab}/>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {pages.items.map((field,i,visible) => (
-          <div key={field.key} className={field.half?'min-w-0':'min-w-0 sm:col-span-2'}>
-          {field.section && field.section!==visible[i-1]?.section && <h3 className="mb-3 border-b border-(--border) pb-2 font-semibold">{field.section}</h3>}
+        <FormLayout fields={pages.items} errors={errors} validationAttempt={validationAttempt}>
+        {field => <>
           <FieldControl
             importOptions={field.grid?.some(c=>c.rowFilter) && field.lookupId && workflowId ? async text=>{
               const data=await api('options/'+encodeURIComponent(workflowId),{values:{...JSON.parse(filters),[field.key]:text}})
@@ -523,9 +527,8 @@ export function NewRequestPanel({
               Önce şu alanları seçin — {field.parents.filter(k => !values[k]).map(k => fields.find(f => f.key === k)?.label).join(', ')}
             </p>
           )}
-          </div>
-        ))}
-        </div>
+        </>}
+        </FormLayout>
 
         {submitError && (
           <p role="alert" className="text-[13px] text-(--rejected)">

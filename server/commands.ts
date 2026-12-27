@@ -30,6 +30,8 @@ const field = z.object({
     sum:z.boolean().optional(), choices:z.array(label).max(100).optional(), formula:z.string().max(160).optional(), bind:id.optional(),
   })).min(1).max(20).optional(),
   tab: z.string().trim().max(60).optional(), fill:z.object({ from:key, column:id }).optional(),
+  span:z.int().min(3).max(12).optional(), newRow:z.boolean().optional(),
+  help:z.string().trim().max(300).optional(), placeholder:label.optional(), requiredIf:fieldCondition.optional(),
   section:label.optional(), half:z.boolean().optional(), money:z.boolean().optional(),
   requiredAbove: z.object({ key, threshold: z.number().nonnegative() }).optional(),
   visibleIf:fieldCondition.optional(), reviewIf:fieldCondition.optional(),

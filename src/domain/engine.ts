@@ -1,5 +1,5 @@
 import { calculate, checkGrid, checkReview, gridIssue, numeric, rowsOf, sumColumn } from './grid.ts'
-import { formulaIssue, formulaSources, fieldVisible, reviewable, validFieldRule, inputIssue, lineTotal } from './fields.ts'
+import { formulaIssue, formulaSources, matchesRule, fieldVisible, reviewable, validFieldRule, inputIssue, lineTotal } from './fields.ts'
 import type {
   AppState,
   Persona,
@@ -183,6 +183,10 @@ export function validateWorkflow(
         node.config.fields.map((field) => [field.key, field] as const),
       )
       for (const field of node.config.fields) {
+        if (field.requiredIf && (field.required || field.requiredAbove ||
+            !validFieldRule(node.config.fields,field,field.requiredIf))) {
+          error(field.label+' için zorunluluk koşulunu kontrol edin.',node.id)
+        }
         if ((field.visibleIf && !validFieldRule(node.config.fields,field,field.visibleIf)) ||
             (field.reviewIf && (field.fill || !validFieldRule(node.config.fields,field,field.reviewIf)))) {
           error(field.label+' için görünürlük ve onay kurallarını kontrol edin.',node.id)
@@ -552,6 +556,7 @@ export function computedFormFieldValue(
 }
 
 export function isRequired(field: FormField, fields: FormField[], values: FormValues) {
+  if (field.requiredIf && !field.required) return matchesRule(field.requiredIf, values)
   if (field.required || !field.requiredAbove) return field.required
   const { key, threshold } = field.requiredAbove
   const source = fields.find(f => f.key === key)
@@ -724,7 +729,7 @@ export function normalizeFormData(
 
   // Validate conditional requirements against the authoritative totals.
   for (const field of fields) {
-    if (field.requiredAbove && !field.required && fieldVisible(field, normalized) &&
+    if ((field.requiredAbove || field.requiredIf) && !field.required && fieldVisible(field, normalized) &&
         normalized[field.key] === undefined && isRequired(field, fields, normalized)) {
       problems.push(field.label + ' zorunludur')
     }

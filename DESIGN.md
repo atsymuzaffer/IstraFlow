@@ -268,3 +268,16 @@ The designer canvas is the centerpiece — node design carries the brand.
 - No marketing sections, hero banners, or oversized display type inside the app.
 - No pure black/white; stay inside the token ramp.
 - Don't let node accents leak into chrome (buttons, nav, panels) — they belong to nodes and status only.
+
+## 15. Responsive form studio
+
+The team studio uses a 12-track canvas with 12px gaps. Field widths snap to
+3–12 tracks. A new row, tab or named section starts at the left guide.
+Below 480px of available **form** width, fields stack in reading order. The
+phone (360px), tablet (720px) and desktop (896px) preview frames are maximum
+widths, constrained by the available workspace. The designer uses the same
+tracks and shows a ruler above the cards. A selected card has an accent
+border and a 32px keyboard-operable resize target at the right edge. A drag
+previews width directly, without animation. Selection must also have a text
+or icon cue. The toolbox and object list share one rail. Property controls
+remain in a separate scrollable inspector on desktop.

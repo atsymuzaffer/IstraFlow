@@ -1,3 +1,4 @@
+import { FormLayout } from '../requests/FormLayout'
 import { english, t } from '../../lib/i18n'
 import { useState } from 'react'
 import { Check, ClipboardList, X } from 'lucide-react'
@@ -115,14 +116,8 @@ export function ApprovalDetail({
         <h3 id="approval-form-data" className="mb-2.5 text-[13px] font-semibold text-(--fg-1)">
           {t('Talep bilgileri')}
         </h3>
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-(--border) bg-(--border) max-[720px]:grid-cols-1">
-          {fields.map((field) => (
-            <div
-              key={field.key}
-              className={`bg-(--surface) px-4 py-3 ${
-                field.type === 'textarea' || field.type==='grid' ? 'min-w-0 col-span-2 max-[720px]:col-span-1' : ''
-              }`}
-            >
+        <FormLayout fields={fields} detail>
+            {field => <>
               {(field.type==='grid' || !reviewable(field,item.request.formData,item.node.config.editable)) && <div className="mb-0.5 text-xs text-(--fg-2)">{field.label}</div>}
               <div
                 className={`text-[13px] text-(--fg-1) ${
@@ -135,9 +130,8 @@ export function ApprovalDetail({
                   <FieldControl fields={fields} field={{...field, required:isRequired(field,fields,current)}} value={edits[field.key]??String(item.request.formData[field.key]??'')} onChange={v=>setEdits({...edits,[field.key]:v})}/>
                   : formatFormFieldValue(field, field.computed ? computedFormFieldValue(field,current,fields) ?? undefined : current[field.key],item.request.lookupLabels?.[field.key])}
               </div>
-            </div>
-          ))}
-        </div>
+            </>}
+          </FormLayout>
       </section>
 
       {team && <details open className="mb-5">

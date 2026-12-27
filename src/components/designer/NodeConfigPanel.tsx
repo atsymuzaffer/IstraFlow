@@ -182,6 +182,7 @@ function configurationFromDraft(
           label: field.label,
           type: field.type,
           required: field.required,
+          span:field.span, newRow:field.newRow, help:field.help, placeholder:field.placeholder, requiredIf:field.requiredIf,
           grid:field.grid, tab:field.tab, fill:field.fill, requiredAbove:field.requiredAbove, section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf, reviewIf:field.reviewIf,
           lookupId: field.lookupId,
           choices: field.choices,
@@ -715,7 +716,7 @@ export function NodeConfigPanel({
                               value={field.type}
                               onChange={(value) =>
                                 updateFormField(field.draftId, {
-                                  type: value as FormFieldType, grid:value==='grid'?orderColumns():undefined,lookupId:undefined, choices:undefined, computed:undefined, fill:undefined, reviewIf:undefined, visibleIf:undefined,
+                                  type: value as FormFieldType, grid:value==='grid'?orderColumns():undefined,lookupId:undefined, choices:undefined, computed:undefined, fill:undefined, reviewIf:undefined, visibleIf:undefined, requiredIf:undefined, requiredAbove:undefined,
                                 })
                               }
                               invalid={Boolean(typeIssue)}
@@ -738,7 +739,7 @@ export function NodeConfigPanel({
                               checked={field.required}
                               onChange={(event) =>
                                 updateFormField(field.draftId, {
-                                  required: event.target.checked, requiredAbove: undefined,
+                                  required: event.target.checked, requiredAbove: undefined, requiredIf: undefined,
                                 })
                               }
                               className="size-3.5 accent-(--accent)"

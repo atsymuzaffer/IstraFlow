@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { FormLayout } from '../requests/FormLayout'
 import { Play, X } from 'lucide-react'
 import { computedFormFieldValue, formFieldsOf, isRequired, validateFormValues } from '../../domain/engine'
 import { fieldVisible } from '../../domain/fields'
@@ -112,10 +113,8 @@ export function PathPreview({
           }}
         >
           <h3 className="font-semibold">Örnek form</h3>
-          {fields
-            .filter((f) => fieldVisible(f, values))
-            .map((f) => (
-              <div key={f.key}>
+          <FormLayout fields={fields.filter(f=>fieldVisible(f,values))} errors={errors}>
+            {f => <>
                 <FieldControl
                   fields={fields}
                   field={{
@@ -136,8 +135,8 @@ export function PathPreview({
                 {f.type === 'lookup' && (
                   <p className="mt-1 text-xs text-(--fg-2)">Listeden kaydedilecek örnek kodu girin.</p>
                 )}
-              </div>
-            ))}
+            </>}
+          </FormLayout>
           <Button type="submit" variant="primary">
             <Play size={14} />
             Rotayı göster

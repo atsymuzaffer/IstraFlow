@@ -501,7 +501,9 @@ review edits before checking required fields, conditions and SQL bindings.
   TLS certificate and the password in its configured environment variable.
   No customer schema is needed. The command creates only session-local
   `#IstraFlowCheck` tables, binds Turkish text and decimal values, runs
-  INSERT, UPDATE and DELETE and checks a deliberate zero-row rollback. It
+  INSERT, UPDATE and DELETE and checks a deliberate zero-row rollback.
+  Separate temporary tables verify a filtered lookup with a numeric extra
+  column and request presence with both existing and absent IDs. It
   never references the alias's allowed business tables. A passing check
   verifies driver behavior, not the permissions or schema of production
   targets. Ordinary tests exercise the generated batches with a stub.
@@ -720,3 +722,36 @@ SELECT batch, user_id, claimed_at, status, COUNT(*) AS notices
 FROM mail_deliveries WHERE status IN ('sending','check')
 GROUP BY batch, user_id, claimed_at, status ORDER BY claimed_at DESC;
 ```
+
+### Checking schema changes
+
+Under **Veri kaynakları**, choose a connection and table, then click
+**Tablo kullanımını denetle**. The server retrieves only the table's current
+column metadata. It checks saved lists, including filters, extra columns and
+both sides of joins. An administrator who also has design and SQL write
+access can see references in currently published SQL steps, including
+predicate columns and changes to the application write allowlist.
+
+This on-demand report checks one table at a time. Repeat it for the other
+side of a join. It does not check types, database privileges, business
+records, drafts or historical snapshots. It never sends form contents or
+SQL statements to the browser. No mutation is performed by this operation.
+
+For isolated SQL Server testing, define a separate test alias in a private
+configuration file. A placeholder table name is sufficient. The temporary
+table verification never queries it. Example for a dedicated test host:
+
+```json
+[{
+  "driver": "mssql", "id": "ReportingTest",
+  "host": "sql-test.example.org", "database": "IntegrationTest",
+  "username": "workflow_pilot", "passwordVariable": "ISTRA_PILOT_PASSWORD",
+  "tables": ["PilotPlaceholder"], "writable": []
+}]
+```
+
+Set `ISTRA_SQL_CONFIG` to that file in the test process only, inject
+`ISTRA_PILOT_PASSWORD` from the secret manager, and run
+`npm run verify:mssql -- ReportingTest`. The test requires a trusted server
+certificate and a login that can create session-local temporary tables.
+Do not pass credentials in arguments or enable this alias in the team service.

@@ -1,3 +1,4 @@
+import { tableUsage } from './usage.ts'
 import { inspectReviewedTarget, reviewWrite, writeJournal } from './writeReviews.ts'
 import { workspaceView, currentView } from './workspaceView.ts'
 import { notifications } from './notifications.ts'
@@ -127,6 +128,19 @@ export function createApp(db: DatabaseSync) {
     const { connection, table } = req.query
     if (typeof connection !== 'string' || typeof table !== 'string') throw new Problem(400, 'Tablo seçin.')
     res.json(await columns(connection, table))
+  })
+  app.post('/api/studio/usage', async (req, res) => {
+    const viewer = admin(req)
+    const input = z.strictObject({
+      connection:z.string().min(1).max(128),table:z.string().min(1).max(128),
+    }).safeParse(req.body)
+    if (!input.success) throw new Problem(400,'Bağlantı ve tablo seçin.')
+    const {connection,table} = input.data
+    const names = (await columns(connection,table)).map(c=>c.name)
+    const actor = admin(req)
+    const source = connections().find(c=>c.id===connection && c.tables.includes(table))
+    if (!source || viewer.id!==actor.id) throw new Problem(403,'Bu işlem için yetkiniz yok.')
+    res.json(tableUsage(db,actor,connection,table,names,source.writable.includes(table)))
   })
   function writeDesigner(req:express.Request) {
     const actor = admin(req)

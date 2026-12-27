@@ -126,6 +126,23 @@ test('a published workflow writes the final validated form once and does not dis
     await design({action:'addWorkflowEdge',workflowId,sourceNodeId,targetNodeId})
   }
   await design({action:'publish',workflowId})
+  const usage=(table:string,actor='Admin')=>call(actor,'studio/usage',{connection:'ERP',table})
+  assert.equal((await usage('Records','Manager')).status,403)
+  assert.equal((await usage('Hidden')).status,422)
+  const records=await (await usage('Records')).json() as {uses:object[]}
+  assert.deepEqual(records.uses,[{kind:'write',label:'Help v1 · Sync',missing:[],blocked:false}])
+  assert.ok(!JSON.stringify(records).includes(statement))
+  db.prepare("INSERT INTO staff VALUES ('Admin',1,0,?)").run(JSON.stringify({permissions:['sources']}))
+  const restricted=await (await usage('Records')).json() as {uses:object[];writes:boolean}
+  assert.equal(restricted.writes,false)
+  assert.deepEqual(restricted.uses,[])
+  external.exec('ALTER TABLE Cities RENAME COLUMN Name TO Caption')
+  const cities=await (await usage('Cities')).json() as {uses:object[]}
+  assert.deepEqual(cities.uses,[{kind:'lookup',label:'City',missing:['Name'],blocked:false}])
+  assert.ok(!JSON.stringify(cities).includes('İzmir'))
+  external.exec('ALTER TABLE Cities RENAME COLUMN Caption TO Name')
+  db.exec("DELETE FROM staff WHERE user_id='Admin'")
+  assert.equal(external.prepare('SELECT COUNT(*) AS n FROM Records').get()?.n,0)
   assert.equal((await call('Requester','options/'+workflowId)).status,200)
   const submissionId=crypto.randomUUID()
   const submit=(city:string)=>command('Requester',{action:'submitRequest',workflowId,submissionId,formData:{subject:'initial',city}})

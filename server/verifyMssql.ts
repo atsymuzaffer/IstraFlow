@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { parseMutation } from '../src/domain/mutation.ts'
 import type { FormValues } from '../src/domain/types.ts'
-import { connections, resolve, sqlServer } from './lookup.ts'
-import { compileWrite, sqlServerBatch } from './mutation.ts'
+import { buildQuery, connections, resolve, sqlServer } from './lookup.ts'
+import { compileWrite, presenceQuery, sqlServerBatch } from './mutation.ts'
 
 const fixture =
   'CREATE TABLE #IstraFlowCheck (Id INT PRIMARY KEY, Label NVARCHAR(80), Amount DECIMAL(12,2));'
@@ -31,9 +31,8 @@ function batch(rows: [string, FormValues][]) {
   return sqlServerBatch(commands)
 }
 
-export async function verifyMssql(
-  execute: (sql: string, values: (string | null)[]) => Promise<unknown[][]>,
-) {
+type Execute = (sql: string, values: (string | null)[]) => Promise<unknown[][]>
+export async function verifyMssql(execute: Execute) {
   const successful = batch([
     [insert, first],
     [insert, { ...first, id: 2 }],
@@ -65,6 +64,41 @@ export async function verifyMssql(
     END CATCH;
     SELECT @expected,COUNT(*) FROM #IstraFlowCheck;`
   assert.deepEqual(await execute(sql, failed.values), [[1, 0]])
+  await verifyReads(execute)
+}
+
+export async function verifyReads(execute: Execute) {
+  const group = "Ağ'ın ürünleri"
+  const lookup = buildQuery(
+    {
+      name: 'Pilot',
+      connection: 'Pilot',
+      table: 'Fixture',
+      valueColumn: 'Id',
+      labelColumn: 'Label',
+      extra: ['Amount'],
+      limit: 10,
+      descending: false,
+      filters: [{ column: 'Category', operator: 'eq', value: group }],
+    },
+    ['Id', 'Label', 'Amount', 'Category'].map((name) => ({ name, type: 'nvarchar' })),
+    { id: 'pilot', name: 'Pilot', role: 'Requester' },
+    'dbo',
+  )
+  const ddl = `CREATE TABLE #IstraFlowCheck (Id INT PRIMARY KEY, Label NVARCHAR(80), Amount DECIMAL(12,2), Category NVARCHAR(80));
+    INSERT INTO #IstraFlowCheck VALUES (1,@p1,42.50,@p2),(2,N'Other',0,N'Other');`
+  const query = lookup.sql.replace('[dbo].[Fixture]', '#IstraFlowCheck')
+  assert.ok(query.includes('FROM #IstraFlowCheck') && !query.includes('[dbo]'))
+  assert.deepEqual(await execute(ddl + query, [...lookup.values, first.label, group]), [
+    [1, first.label, 42.5],
+  ])
+
+  const parsed = parseMutation('INSERT INTO Fixture (Id,Label) VALUES (@_requestId,@label)')
+  const presence = presenceQuery(parsed, 'dbo').replace('[dbo].[Fixture]', '#IstraFlowCheck')
+  assert.ok(presence.includes('FROM #IstraFlowCheck') && !presence.includes('[dbo]'))
+  const check = fixture + ' INSERT INTO #IstraFlowCheck VALUES (1,@p1,10.00),(2,@p1,20.00); ' + presence
+  assert.deepEqual(await execute(check, ['2', first.label]), [[1]])
+  assert.deepEqual(await execute(check, ['3', first.label]), [])
 }
 
 if (import.meta.main) {
@@ -80,7 +114,7 @@ if (import.meta.main) {
       if (source.driver !== 'mssql') throw new Error('SQL Server required')
       await verifyMssql((sql, values) => sqlServer(source, sql, values, true))
       console.log(
-        'SQL Server temporary-table checks passed: Unicode, decimal, insert, update, delete and rollback.',
+        'SQL Server temporary-table checks passed: Unicode, decimal, insert, update, delete, rollback, filtered lookup and request presence.',
       )
     } catch {
       console.error(

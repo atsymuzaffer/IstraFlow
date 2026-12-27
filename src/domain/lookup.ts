@@ -57,3 +57,10 @@ export function fillForms(
   }
   return result
 }
+
+export interface TableUse {
+  kind: 'lookup' | 'write'
+  label: string
+  missing: string[]
+  blocked: boolean
+}

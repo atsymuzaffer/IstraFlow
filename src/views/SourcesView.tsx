@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { TableUsage } from '../components/sources/TableUsage'
 import { Database, Plus, Trash2 } from 'lucide-react'
 import type {
   Column,
@@ -217,6 +218,7 @@ export function SourcesView() {
                 {schema.length ? 'Bağlantı doğrulandı' : 'Sütunlar bekleniyor'} /{' '}
                 {source.writable.includes(draft.table) ? 'SQL yazma açık' : 'Salt okunur'}
               </p>
+              <TableUsage key={JSON.stringify([source.id, draft.table, saved.length])} connection={source.id} table={draft.table} />
               <h3 className="border-t border-(--border) pt-3 font-semibold">Kayıtlı listeler</h3>
               {!saved.length && (
                 <p className="text-xs text-(--fg-2)">İlk listeyi sağdaki alanlarla oluşturun.</p>

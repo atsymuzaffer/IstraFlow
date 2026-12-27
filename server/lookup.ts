@@ -1,3 +1,4 @@
+import { visibleFields } from '../src/domain/formAccess.ts'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -392,15 +393,17 @@ export async function formOptions(
   actor: Persona,
   workflow: Workflow,
   input: Record<string, unknown> = {},
+  clientView = false,
 ) {
   const options = new Map<string, LookupOption[]>()
   const selected: Record<string, string> = Object.create(null)
   let remaining=16
-  const fields = formFieldsOf(workflow)
+  const fields = clientView ? visibleFields(formFieldsOf(workflow),actor) : formFieldsOf(workflow)
   for (const field of fields) {
     const value = typeof input[field.key] === 'string' ? String(input[field.key]).trim() : ''
     if ((field.type === 'select'||field.type==='radio') && field.choices?.includes(value)) selected[field.key] = value
     if (!field.lookupId || !['grid','lookup'].includes(field.type)) continue
+    if (clientView && field.type==='grid' && !field.grid?.some(c=>c.type==='lookup')) continue
     if (!options.has(field.lookupId)) {
       const def = definitionById(db, field.lookupId)
       const used = new Set(

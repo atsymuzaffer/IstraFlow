@@ -183,6 +183,7 @@ function configurationFromDraft(
           type: field.type,
           required: field.required,
           mask:field.mask, dateFrom:field.dateFrom, span:field.span, newRow:field.newRow, help:field.help, placeholder:field.placeholder, requiredIf:field.requiredIf,
+          viewRoles:field.viewRoles, editRoles:field.editRoles, events:field.events, tools:field.tools,
           grid:field.grid, tab:field.tab, fill:field.fill, requiredAbove:field.requiredAbove, section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf, reviewIf:field.reviewIf,
           lookupId: field.lookupId,
           choices: field.choices,
@@ -640,7 +641,7 @@ export function NodeConfigPanel({
               <InlineIssue id={`${nameInputId}-error`} issue={labelIssue} />
             </Control>
 
-            {studio && draft.type==='form' && <FormStudio fields={draft.fields} update={fields=>setDraft({...draft,fields})}/>}
+            {studio && draft.type==='form' && <FormStudio roles={roles} fields={draft.fields} update={fields=>setDraft({...draft,fields})}/>}
             {studio && validationIssues.map((issue,i)=><p role="alert" key={i} className="text-xs text-(--rejected)">{issue.message}</p>)}
             {!studio && draft.type === 'form' && (
               <section aria-labelledby={`${idPrefix}-form-fields`}>

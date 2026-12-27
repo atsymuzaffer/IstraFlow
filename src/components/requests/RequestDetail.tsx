@@ -185,7 +185,7 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
                     field.type === 'number' ? 'font-medium tabular-nums' : ''
                   }`}
                 >
-                  {field.type==='grid'?<DataGrid label={field.label} columns={field.grid??[]} text={String(request.formData[field.key]??'')}/>:
+                  {field.type==='grid'?<DataGrid tools={field.tools} label={field.label} columns={field.grid??[]} text={String(request.formData[field.key]??'')}/>:
                   formatFormFieldValue(field, request.formData[field.key], request.lookupLabels?.[field.key])}
                 </div>
             </>}

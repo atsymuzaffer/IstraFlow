@@ -44,7 +44,23 @@ export interface FieldCondition {
   value: string
 }
 
-export interface FormField {
+export interface FieldAccess {
+  viewRoles?: string[]
+  editRoles?: string[]
+}
+
+export interface FormEvent {
+  when: 'open' | 'change' | 'button' | 'submit'
+  action: 'message' | 'clear' | 'load' | 'block'
+  source?: string
+  condition?: FieldCondition
+  message?: string
+  caption?: string
+}
+
+export interface FormField extends FieldAccess {
+  events?: FormEvent[]
+  tools?: Partial<Record<'add' | 'copy' | 'delete' | 'import' | 'export', boolean>>
   grid?: import('./grid.ts').GridColumn[]
   tab?: string
   fill?: { from: string; column: string }
@@ -162,6 +178,7 @@ export interface Edge {
 }
 
 export interface Workflow {
+  folder?: string
   audience?: {roles:string[];branch:string;department:string}
   lifecycle?: 'active' | 'draft' | 'archived'
   familyId?: string

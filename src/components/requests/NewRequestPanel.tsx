@@ -1,3 +1,5 @@
+import { visibleFields,canEdit } from '../../domain/formAccess'
+import { formEvents,loadRows } from '../../domain/formEvents'
 import { MaskedInput } from './MaskedInput'
 import { FormLayout } from './FormLayout'
 import {DataGrid} from './DataGrid'
@@ -12,7 +14,7 @@ import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { AlertTriangle, Check, ClipboardList, Plus } from 'lucide-react'
 import type { FormField, FormValues, Persona, Request, Workflow } from '../../domain/types'
-import { formFieldsOf, isRequired } from '../../domain/engine'
+import { formFieldsOf, isRequired, validateFormValues } from '../../domain/engine'
 import { api, team, actions, workflowService } from '../../domain/client'
 import type { ValidationIssue } from '../../domain/service'
 import { formatFormFieldValue } from '../../lib/formFields'
@@ -94,7 +96,7 @@ export function FieldControl({
           className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
         />
       ) : field.type==='grid' ? (
-        <DataGrid importOptions={importOptions} columns={field.grid??[]} options={options} label={field.label} text={value} onChange={onChange}/>
+        <DataGrid tools={field.tools} importOptions={importOptions} columns={field.grid??[]} options={options} label={field.label} text={value} onChange={onChange}/>
       ) : field.type==='lines' ? (
         <LineEditor value={value} onChange={onChange}/>
       ) : field.type==='radio' ? (
@@ -221,8 +223,11 @@ export function NewRequestPanel({
     [workflows, workflowId],
   )
   const fields = useMemo(
-    () => (workflow ? formFieldsOf(workflow) : []),
-    [workflow],
+    () => {
+      if(!workflow)return []
+      const all=formFieldsOf(workflow)
+      return actor && team ? visibleFields(all,actor) : all
+    },[workflow,actor],
   )
   const [selection, setSelection] = useState<{
     key: string
@@ -230,6 +235,13 @@ export function NewRequestPanel({
     error?: string
   }>()
   const [attempt,retry] = useState(0)
+  const [targets,load] = useState<string[]|null>(null)
+  const [notice,inform] = useState<string>()
+  const opening=formEvents(fields,'open',inputs)
+  const messages=notice??opening.filter(x=>x.event.action==='message').map(x=>x.event.message).join(' ')
+  const jobs=JSON.stringify((targets??opening.filter(x=>x.event.action==='load' && !inputs[x.field.key]).map(x=>x.field.key))
+    .flatMap(key=>fields.filter(f=>f.key===key && f.type==='grid' && !!f.lookupId && actor && canEdit(f,actor))))
+  const buttons=formEvents(fields,'button',inputs)
   const [draftMsg,notify] = useState('')
   const lookup = fields.some(f=>!!f.lookupId)
   const filters = JSON.stringify(Object.fromEntries(
@@ -263,26 +275,46 @@ export function NewRequestPanel({
     if (!lookup || !workflowId || step !== 'form') return
     let active = true
     api('options/' + encodeURIComponent(workflowId), { values: JSON.parse(filters) })
-      .then(data => { if (active) setSelection({ key: queryKey, data }) })
+      .then(data => {
+        if(!active)return
+        const loaded:Record<string,string>={}
+        for(const f of JSON.parse(jobs) as FormField[])loaded[f.key]=loadRows(f,data[f.lookupId!]??[])
+        if(Object.keys(loaded).length) {
+          setValues(prev=>({...prev,...loaded}))
+          inform(Object.values(loaded).some(Boolean)?'Veriler getirildi.':'Kayıt bulunamadı.')
+        }
+        setSelection({ key: queryKey, data })
+      })
       .catch(e => { if (active) setSelection({ key: queryKey, error: e.message }) })
     return () => { active = false }
-  }, [lookup, workflowId, step, filters, queryKey])
+  }, [lookup, workflowId, step, filters, queryKey,jobs])
 
-  function updateField(key: string, value: string) {
-    setSubmitError(null)
-    setValues(prev => {
-      if (prev[key] === value) return prev
-      const next = { ...prev, [key]: value }
-      const changed = new Set([key])
-      // Every parent precedes its children in a published form.
-      for (const field of fields) {
-        if (field.parents?.some(parent => changed.has(parent))) {
-          delete next[field.key]
-          changed.add(field.key)
-        }
+  function apply(next:Record<string,string>,jobs:ReturnType<typeof formEvents>,key?:string) {
+    const changed=new Set(key?[key]:[])
+    const targets:string[]=[]
+    const notices:string[]=[]
+    for(const f of fields){
+      const events=jobs.filter(job=>job.field.key===f.key).map(job=>job.event)
+      const refresh=events.some(e=>e.action==='load')
+      const reset=f.parents?.some(parent=>changed.has(parent)) ||
+        events.some(e=>e.action==='clear') || (refresh && !!f.grid)
+      if(reset && actor && canEdit(f,actor)){
+        if(f.grid && next[f.key] && !window.confirm(f.label+' satırları değiştirilecek. Devam edilsin mi?'))return
+        delete next[f.key]
+        changed.add(f.key)
       }
-      return next
-    })
+      if(refresh)targets.push(f.key)
+      for(const event of events)if(event.action==='message' && event.message)notices.push(event.message)
+    }
+    setSubmitError(null)
+    inform(notices.join(' '))
+    if(targets.length)retry(n=>n+1)
+    load(targets)
+    setValues(next)
+  }
+  function updateField(key: string, value: string) {
+    const next={...inputs,[key]:value}
+    apply(next,formEvents(fields,'change',next,key),key)
   }
   async function draft(save:boolean) {
     try {
@@ -305,7 +337,7 @@ export function NewRequestPanel({
   )
 
   function validate(): Record<string, string> {
-    return workflow ? workflowService.validateRequestFormValues(workflow.id, values) : {}
+    return workflow ? validateFormValues(fields, values) : {}
   }
 
   const errors = validationAttempt ? validate() : {}
@@ -326,7 +358,7 @@ export function NewRequestPanel({
 
     const formData: FormValues = {}
     for (const field of fields) {
-      if (field.computed) continue // engine derives it — never client-supplied
+      if (field.computed || (team && !canEdit(field,actor))) continue // engine derives it — never client-supplied
       const raw = (values[field.key] ?? '').trim()
       if (raw === '') continue
       formData[field.key] =
@@ -506,9 +538,11 @@ export function NewRequestPanel({
         {waiting && !lookupError && <p role="status" className="text-xs text-(--fg-2)">Seçenekler yükleniyor…</p>}
         {lookup && lookupError && <p role="alert">{lookupError} <Button onClick={()=>retry(n=>n+1)}>Tekrar dene</Button></p>}
         {lookup && !waiting && <div><Button size="sm" onClick={()=>retry(n=>n+1)}>SQL verilerini yenile</Button></div>}
+        {messages && <p className="rounded-lg bg-(--surface) p-3 text-(--fg-2)" role="status">{messages}</p>}
         <FormTabs names={pages.names} current={pages.current} choose={selectTab}/>
         <FormLayout fields={pages.items} errors={errors} validationAttempt={validationAttempt}>
         {field => <>
+          <fieldset className="min-w-0" disabled={team && !!actor && !canEdit(field,actor)}>
           <FieldControl
             importOptions={field.grid?.some(c=>c.rowFilter) && field.lookupId && workflowId ? async text=>{
               const data=await api('options/'+encodeURIComponent(workflowId),{values:{...JSON.parse(filters),[field.key]:text}})
@@ -525,6 +559,10 @@ export function NewRequestPanel({
             }
             onChange={v => updateField(field.key, v)}
           />
+          {buttons.filter(b=>b.field.key===field.key).map((job,index)=>
+            <Button className="mt-2" key={index} size="sm" disabled={busy || waiting}
+              onClick={()=>apply({...inputs},[job])}>{job.event.caption}</Button>)}
+          </fieldset>
           {field.parents?.some(key => !values[key]) && (
             <p className="mt-1 text-xs text-(--fg-2)">
               Önce şu alanları seçin — {field.parents.filter(k => !values[k]).map(k => fields.find(f => f.key === k)?.label).join(', ')}

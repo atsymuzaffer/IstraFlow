@@ -1,3 +1,4 @@
+import type { FieldAccess } from './types.ts'
 import { inputIssue } from './fields.ts'
 import { Decimal } from 'decimal.js'
 import type { LookupOption } from './lookup.ts'
@@ -13,7 +14,19 @@ export const columnTypes = [
   'formula',
   'detail',
 ] as const
-export interface GridColumn {
+export interface GridCheck {
+  operator: 'gt' | 'lt' | 'gte' | 'lte'
+  other?: string
+  limit?: string
+  effect: 'warn' | 'block' | 'require'
+  reason?: string
+  message: string
+}
+
+export interface GridColumn extends FieldAccess {
+  check?: GridCheck
+  width?: 'compact' | 'normal' | 'wide'
+  readOnly?: boolean
   key: string
   label: string
   type: (typeof columnTypes)[number]
@@ -120,6 +133,16 @@ export function gridIssue(columns: GridColumn[] = [], lookupId?: string) {
       return i + 1 + '. sütunun adını ve benzersiz değişkenini kontrol edin.'
     }
     keys.add(key)
+    if (c.check) {
+      const rule = c.check
+      const other = columns.find(item => item.key === rule.other)
+      const reason = columns.find(item => item.key === rule.reason)
+      if (!numeric(c) || !rule.message.trim() ||
+        (rule.other ? !other || other === c || !numeric(other) : !validNumber(rule.limit ?? '')) ||
+        (rule.effect === 'require' && (reason?.type !== 'text' || locked(reason)))) {
+        return c.label + ' için sayısal karşılaştırma, mesaj ve gerekçe sütununu kontrol edin.'
+      }
+    }
     if (c.rowFilter) {
       const parent = columns.slice(0, i).find((p) => p.key === c.rowFilter?.key)
       if (
@@ -244,6 +267,23 @@ export function recalculate(
   return row
 }
 
+export function rowChecks(columns: GridColumn[], row: Row) {
+  return columns.flatMap(c => {
+    const check = c.check
+    if (!check) return []
+    const a = row[c.key]
+    const b = check.other ? row[check.other] : check.limit
+    if (!a || !b || !validNumber(a) || !validNumber(b) || !amount(a)[check.operator](amount(b))) return []
+    const reason = columns.find(other => other.key === check.reason)
+    const missing = check.effect === 'require' && (!reason || !row[reason.key]?.trim())
+    return [{
+      key: c.key,
+      blocking: check.effect === 'block' || missing,
+      message: check.message + (missing ? ' ' + (reason?.label ?? 'Gerekçe') + ' zorunludur.' : ''),
+    }]
+  })
+}
+
 export function checkGrid(columns: GridColumn[], text: string, options?: LookupOption[]) {
   const rows = rowsOf(text)
   return gridText(
@@ -272,6 +312,8 @@ export function checkGrid(columns: GridColumn[], text: string, options?: LookupO
             throw new Error(c.label + ' değerini kontrol edin.')
           }
         }
+        const violation = rowChecks(columns, row).find(item => item.blocking)
+        if (violation) throw new Error(violation.message)
         return row
       } catch (e) {
         throw new Error(i + 1 + '. satır — ' + (e as Error).message, { cause: e })

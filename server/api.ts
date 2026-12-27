@@ -1,3 +1,5 @@
+import { formFieldsOf } from '../src/domain/engine.ts'
+import { visibleFields, projectValues } from '../src/domain/formAccess.ts'
 import { tableUsage } from './usage.ts'
 import { inspectReviewedTarget, reviewWrite, writeJournal } from './writeReviews.ts'
 import { workspaceView, currentView } from './workspaceView.ts'
@@ -172,7 +174,7 @@ export function createApp(db: DatabaseSync) {
     res.status(201).json(saveLookup(db, admin(req), definition))
   })
 
-  async function loadOptions(req: express.Request, id: string, input:unknown={}) {
+  async function loadOptions(req: express.Request, id: string, input:unknown={}, clientView=true) {
     const actor = currentUser(db, token(req))
     if (!hasRole(actor, 'Requester')) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
     const {state}=readWorkspace(db)
@@ -181,7 +183,7 @@ export function createApp(db: DatabaseSync) {
     const correction=state.requests.some(r=>r.ownerId===actor.id && r.workflowId===id &&
       state.executions.some(e=>e.requestId===r.id && e.returned && e.status==='running'))
     if (!isActive(workflow) && !correction) throw new Problem(409, 'Bu sürüm artık yayında değil. Güncel sürümle yeni bir talep başlatın.')
-    const result=await formOptions(db,actor,workflow, input && typeof input==='object' ? input as Record<string,unknown> : {})
+    const result=await formOptions(db,actor,workflow, input && typeof input==='object' ? input as Record<string,unknown> : {},clientView)
     if (JSON.stringify(currentUser(db,token(req)))!==JSON.stringify(actor)) throw new Problem(403,'Oturum değişti.')
     return result
   }
@@ -213,14 +215,15 @@ export function createApp(db: DatabaseSync) {
     const actor=currentUser(db,token(req))
     if (!hasRole(actor,'Requester') || !inAudience(actor,findWorkflow(readWorkspace(db).state,req.params.id))) throw new Problem(403,'Yetkiniz yok.')
     const row=db.prepare('SELECT content FROM drafts WHERE user_id=? AND workflow=?').get(actor.id,req.params.id)
-    res.json({values:row ? JSON.parse(String(row.content)) : null})
+    const fields=visibleFields(formFieldsOf(findWorkflow(readWorkspace(db).state,req.params.id)),actor)
+    res.json({values:row ? projectValues(fields,JSON.parse(String(row.content))) : null})
   }).post((req,res)=>{
     const actor=currentUser(db,token(req))
     const workflow=findWorkflow(readWorkspace(db).state,req.params.id)
     if (!hasRole(actor,'Requester') || !isActive(workflow) || !inAudience(actor,workflow)) throw new Problem(403,'Yetkiniz yok.')
     const values=req.body?.values
     if (!values || Array.isArray(values) || typeof values!=='object' || !Object.values(values).every(v=>typeof v==='string')) throw new Problem(400,'Formu kontrol edin.')
-    db.prepare('INSERT OR REPLACE INTO drafts VALUES (?,?,?,?)').run(actor.id,req.params.id,JSON.stringify(values),new Date().toISOString())
+    db.prepare('INSERT OR REPLACE INTO drafts VALUES (?,?,?,?)').run(actor.id,req.params.id,JSON.stringify(projectValues(visibleFields(formFieldsOf(workflow),actor),values)),new Date().toISOString())
     res.sendStatus(204)
   })
   app.post('/api/options/:id', async (req,res)=>{
@@ -247,7 +250,7 @@ export function createApp(db: DatabaseSync) {
       if(prior)return res.json(prior)
     }
     const values = command?.action === 'submitRequest' && typeof command.workflowId === 'string'
-      ? await loadOptions(req, command.workflowId, command.formData) : undefined
+      ? await loadOptions(req, command.workflowId, command.formData, false) : undefined
     // Recheck session and workspace revision after all external I/O.
     const actor=currentUser(db,token(req))
     const outcome=dispatch(db, actor, req.body, values)

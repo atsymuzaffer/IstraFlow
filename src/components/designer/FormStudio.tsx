@@ -16,7 +16,8 @@ import {
 } from 'lucide-react'
 import type { StudioTool } from './studioFields'
 import { StructuredProperties } from './StructuredProperties'
-import type { FormField } from '../../domain/types'
+import { AccessEditor, EventEditor } from './FormBehavior'
+import type { FormField, Role } from '../../domain/types'
 import { computedFormFieldValue, isRequired, validateFormValues } from '../../domain/engine'
 import { FieldRuleEditor } from './FieldRuleEditor'
 import { GridStudio } from './GridStudio'
@@ -63,7 +64,7 @@ const tools: Record<StudioTool, string> = {
   grid: 'Veri tablosu',
 }
 
-export function FormStudio({ fields, update }: { fields: Field[]; update: (fields: Field[]) => void }) {
+export function FormStudio({ fields, update, roles }: { roles:Role[]; fields: Field[]; update: (fields: Field[]) => void }) {
   const [preview, toggle] = useState(false)
   const [device, resize] = useState<(typeof devices)[number]['name']>('desktop')
   const [values, fill] = useState<Record<string, string>>({})
@@ -324,6 +325,8 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                       onChange={(e) => patch({ tab: e.target.value })}
                     />
                   </label>
+                  <AccessEditor item={field} patch={patch} roles={roles}/>
+                  <EventEditor field={field} fields={fields} patch={patch}/>
                   <StructuredProperties field={field} fields={fields} patch={patch} />
                   {!field.mask &&
                     !field.computed &&
@@ -451,7 +454,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                     />
                   )}
                   {field.type === 'grid' && (
-                    <GridStudio key={field.draftId} field={field} sources={sources} patch={patch} />
+                    <GridStudio roles={roles} key={field.draftId} field={field} sources={sources} patch={patch} />
                   )}
                   {field.type === 'number' && (
                     <>

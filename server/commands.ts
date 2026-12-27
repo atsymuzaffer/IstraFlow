@@ -1,7 +1,9 @@
+import { prepareValues, requestFor } from './formAccess.ts'
+import { visibleFields, canEdit } from '../src/domain/formAccess.ts'
 import { insertSubprocess } from '../src/domain/subprocess.ts'
 import { digest } from './auth.ts'
 import { randomUUID } from 'node:crypto'
-import { checkGrid, columnTypes, gridLimit } from '../src/domain/grid.ts'
+import { checkGrid, columnTypes, gridLimit, rowsOf } from '../src/domain/grid.ts'
 import { linkLookups } from './lookup.ts'
 import { plan } from './mutation.ts'
 import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
@@ -22,9 +24,29 @@ const position = z.object({ x: z.number(), y: z.number() })
 const label = z.string().max(200)
 const key = id.refine(value => !(value.trim() in Object.prototype) && value.trim() !== 'prototype')
 const fieldCondition = z.object({key, operator:z.enum(['eq','neq','gt','gte','lt','lte']).optional(),value:label})
+const access = {
+  viewRoles:z.array(id).min(1).max(64).optional(),
+  editRoles:z.array(id).max(64).optional(),
+}
 const field = z.object({
+  ...access,
+  events:z.array(z.object({
+    when:z.enum(['open','change','button','submit']),
+    action:z.enum(['message','clear','load','block']),
+    condition:fieldCondition.optional(),source:key.optional(),message:label.optional(),caption:label.optional(),
+  })).max(8).optional(),
+  tools:z.object({
+    add:z.boolean().optional(),copy:z.boolean().optional(),delete:z.boolean().optional(),
+    import:z.boolean().optional(),export:z.boolean().optional(),
+  }).optional(),
   key:key.refine(k=>!['_requestId','_ownerId'].includes(k.trim())), label, required: z.boolean(), type: z.enum(FIELD_TYPES),
   grid: z.array(z.object({
+    ...access,
+    width:z.enum(['compact','normal','wide']).optional(),
+    check:z.object({
+      operator:z.enum(['gt','gte','lt','lte']),other:key.optional(),limit:label.optional(),
+      effect:z.enum(['warn','block','require']),reason:key.optional(),message:label,
+    }).optional(),
     key, label:label.trim().min(1), type:z.enum(columnTypes), required:z.boolean().optional(), review:z.boolean().optional(),
     rowFilter:z.object({key,column:id}).optional(),
     sum:z.boolean().optional(), choices:z.array(label).max(100).optional(), formula:z.string().max(160).optional(), bind:id.optional(),
@@ -51,10 +73,10 @@ const node = { ...graph, nodeId: id }
 const config = { ...node, label }
 const decision = { edits: z.record(key, formValue).optional(), executionId: id, comment: z.string().max(2000).optional() }
 const command = z.discriminatedUnion('action', [
-  z.object({ action:z.literal('audience'),...graph,roles:z.array(id).max(32),
+  z.object({ action:z.literal('audience'),...graph,folder:z.string().trim().max(80).optional(),roles:z.array(id).max(32),
     branch:z.string().trim().max(80),department:z.string().trim().max(80) }),
   z.object({ action: z.literal('createProcess'), name: z.string().trim().min(1).max(80),
-    template: z.enum(['general', 'leave', 'support', 'expense', 'order', 'blank']), description: z.string().trim().max(300).optional() }),
+    template: z.enum(['general', 'maintenance', 'leave', 'support', 'expense', 'order', 'blank']), description: z.string().trim().max(300).optional() }),
   z.object({ action: z.enum(['copy','version','publish','archive']), ...graph, name: z.string().trim().min(1).max(80).optional() }),
   z.object({ action: z.literal('delegate'), requestId: id, login: z.string().trim().toLowerCase().max(96) }),
   z.object({ action: z.literal('attach'), requestId: id, name: z.string().max(140).regex(/^[\p{L}\p{N} _()-]+\.(pdf|png)$/iu), content: z.base64().max(1398104) }),
@@ -115,8 +137,31 @@ export function visibleState(state: AppState, actor: Persona): AppState {
   const redact = <T extends import('../src/domain/types.ts').WorkflowSnapshot>(graph:T):T => permitted(actor,'write') ? graph : {
     ...graph, nodes: graph.nodes.map(n=>n.type==='sql' ? {...n,config:{connection:'',statement:''}} : n)
   }
-  const executions = state.executions.filter(e => allowed.has(e.id)).map(e=>({...e,workflowSnapshot:redact(e.workflowSnapshot)}))
-  const requests = new Set(executions.map(e => e.requestId))
+  const requests = new Map<string, (typeof state.requests)[number]>()
+  const records = new Map(state.requests.map(r=>[r.id,r]))
+  const visibleKeys = new Map<string, Set<string>>()
+  const executions = state.executions.filter(e => allowed.has(e.id)).map(e=>{
+    const snapshot = redact(e.workflowSnapshot)
+    const request = records.get(e.requestId)
+    const fields = formFieldsOf(snapshot)
+    if (!fields.some(f=>f.viewRoles || f.editRoles || f.grid?.some(c=>c.viewRoles || c.editRoles))) {
+      if (request) requests.set(request.id,request)
+      return {...e, workflowSnapshot:snapshot}
+    }
+    const shown = visibleFields(fields,actor)
+    const byKey = new Map(shown.map(f=>[f.key,f]))
+    visibleKeys.set(e.id,new Set(byKey.keys()))
+    if (request) requests.set(request.id,requestFor(request,fields,shown))
+    const nodes = snapshot.nodes.map(n=>{
+      if (n.type==='form') return {...n,config:{fields:n.config.fields.flatMap(f=>byKey.get(f.key)??[])}}
+      if (n.type==='approval') return {...n,config:{...n.config,editable:n.config.editable?.filter(key=>{
+        const f=byKey.get(key)
+        return f && canEdit(f,actor)
+      })}}
+      return n
+    })
+    return {...e,workflowSnapshot:{...snapshot,nodes}}
+  })
   const included = new Set(executions.map(e=>e.workflowId))
   return {
     ...state,
@@ -124,8 +169,12 @@ export function visibleState(state: AppState, actor: Persona): AppState {
       : state.workflows.filter(w => (isActive(w) && inAudience(actor,w)) || included.has(w.id)).map(redact),
     roles: state.roles.filter(r => r.name !== 'Requester'),
     personas: [actor], executions,
-    requests: state.requests.filter(r => requests.has(r.id)),
-    historyEvents: state.historyEvents.filter(e => allowed.has(e.executionId)),
+    requests: state.requests.flatMap(r => requests.get(r.id)??[]),
+    historyEvents: state.historyEvents.filter(e => allowed.has(e.executionId)).map(e=>{
+      const keys=visibleKeys.get(e.executionId)
+      if(!keys || !Array.isArray(e.data?.changed)) return e
+      return {...e,data:{...e.data,changed:e.data.changed.filter(k=>keys.has(k))}}
+    }),
   }
 }
 
@@ -151,7 +200,18 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     const workflow = findWorkflow(state, input.workflowId)
     requireAccess(inAudience(actor,workflow))
     const fields = formFieldsOf(workflow)
+    prepareValues(workflow,actor,input.formData,correction?.formData)
     const derived = fillForms(fields, input.formData, Object.fromEntries(options))
+    for(const field of fields){
+      if(field.type!=='grid' || field.tools?.add!==false || !fieldVisible(field,input.formData))continue
+      const key=field.grid?.find(c=>c.type==='lookup')
+      const ids=rowsOf(String(input.formData[field.key]??'')).map(row=>key && row[key.key])
+      const allowed=options.get(field.lookupId??'')??[]
+      if(!key || key.rowFilter || new Set(ids).size!==ids.length || ids.some(v=>!v || !allowed.some(o=>o.value===v)) ||
+         (field.tools.delete===false && ids.length!==allowed.length)) {
+        throw new Problem(422,field.label+' için SQL listesindeki satırları kullanın.')
+      }
+    }
     for (const field of fields) {
       if (field.type==='grid' && fieldVisible(field,input.formData) && input.formData[field.key]) {
         input.formData[field.key]=checkGrid(field.grid??[],String(input.formData[field.key]), options.get(field.lookupId??'')??[])
@@ -203,6 +263,11 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
         actor:actor.name,seq:history.length+1,at:execution.updatedAt,data:{comment:input.comment.trim()}})
       return {state,result:undefined,target:execution.id,action}
     }
+    if(input.action==='approve' && input.edits) {
+      const exec=state.executions.find(e=>e.id===input.executionId)!
+      const record=state.requests.find(r=>r.id===exec.requestId)!
+      prepareValues(exec.workflowSnapshot,actor,input.edits,record.formData,true)
+    }
     result = service[input.action]({ ...input, actor })
     target = result.id
   } else {
@@ -253,6 +318,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       const {roles,branch,department}=input
       if (roles.some(name=>!state.roles.some(r=>r.name===name && name!=='Requester'))) throw new Problem(422,'Rol bulunamadı.')
       workflow.audience={roles,branch,department}
+      workflow.folder=input.folder||undefined
       return {state,result:workflow,target,action}
     }
     switch (input.action) {
@@ -330,7 +396,9 @@ export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, option
     writeWorkspace(db, actor, change.action, change.target, revision + 1, change.state)
     const view = visibleState(change.state,actor)
     const result = input.command.action==='approve' || input.command.action==='reject'
-      ? view.executions.find(e=>e.id===change.target) : change.result
+      ? view.executions.find(e=>e.id===change.target)
+      : input.command.action==='submitRequest' || 'requestId' in input.command
+        ? view.requests.find(r=>r.id===change.target) : change.result
     return { revision: revision + 1, state: view, result, replayed:false }
   })
 }

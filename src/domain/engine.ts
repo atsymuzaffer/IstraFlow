@@ -1,5 +1,6 @@
 import { reversedRange, structuredFieldIssue } from './structuredInput.ts'
 import { calculate, checkGrid, checkReview, gridIssue, numeric, rowsOf, sumColumn } from './grid.ts'
+import { eventIssue, submitGuards } from './formEvents.ts'
 import { formulaIssue, formulaSources, matchesRule, fieldVisible, reviewable, validFieldRule, inputIssue, lineTotal } from './fields.ts'
 import type {
   AppState,
@@ -184,7 +185,7 @@ export function validateWorkflow(
         node.config.fields.map((field) => [field.key, field] as const),
       )
       for (const field of node.config.fields) {
-        const structuredIssue=structuredFieldIssue(node.config.fields,field)
+        const structuredIssue=structuredFieldIssue(node.config.fields,field) ?? eventIssue(node.config.fields,field)
         if (structuredIssue) error(field.label+' — '+structuredIssue,node.id)
         if (field.requiredIf && (field.required || field.requiredAbove ||
             !validFieldRule(node.config.fields,field,field.requiredIf))) {
@@ -605,7 +606,7 @@ export function validateFormValues(
     if (issue) errors[field.key] = issue
     else if (reversedRange(field, values)) errors[field.key] = field.label+' başlangıçtan önce olamaz.'
   }
-  return errors
+  return {...submitGuards(fields,values),...errors}
 }
 
 // ---------------------------------------------------------------------------
@@ -744,6 +745,7 @@ export function normalizeFormData(
       problems.push(field.label + ' zorunludur')
     }
   }
+  problems.push(...Object.values(submitGuards(fields,normalized)))
   if (problems.length > 0) {
     throw new Error(`Geçersiz talep formu: ${problems.join('; ')}`)
   }

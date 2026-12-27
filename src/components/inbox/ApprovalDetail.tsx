@@ -124,7 +124,7 @@ export function ApprovalDetail({
                   field.type === 'number' ? 'font-medium tabular-nums' : ''
                 }`}
               >
-                {field.type==='grid' ? <DataGrid label={field.label} columns={field.grid??[]} text={String(current[field.key]??'')} review
+                {field.type==='grid' ? <DataGrid tools={field.tools} label={field.label} columns={field.grid??[]} text={String(current[field.key]??'')} review
                   onChange={reviewable(field,item.request.formData,item.node.config.editable)?v=>setEdits({...edits,[field.key]:v}):undefined}/> :
                   reviewable(field,item.request.formData,item.node.config.editable) && !field.computed && field.type!=='lookup' ?
                   <FieldControl fields={fields} field={{...field, required:isRequired(field,fields,current)}} value={edits[field.key]??String(item.request.formData[field.key]??'')} onChange={v=>setEdits({...edits,[field.key]:v})}/>

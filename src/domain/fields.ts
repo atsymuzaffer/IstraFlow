@@ -204,6 +204,10 @@ export function lineTotal(raw: string): number | null {
 export function renameDependencies<T extends FormField>(field: T, oldKey: string, nextKey: string): T {
   const name = (value: string) => (value === oldKey ? nextKey : value)
   const next = { ...field }
+  if (field.events) next.events = field.events.map(event=>({
+    ...event, source:event.source && name(event.source),
+    condition:event.condition && {...event.condition,key:name(event.condition.key)},
+  }))
   if (field.dateFrom) next.dateFrom = name(field.dateFrom)
   if (field.fill) next.fill = { ...field.fill, from: name(field.fill.from) }
   if (field.reviewIf) next.reviewIf = { ...field.reviewIf, key: name(field.reviewIf.key) }

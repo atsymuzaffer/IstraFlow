@@ -22,6 +22,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
   const [access,update]=useState(workflow.audience??{department:'',branch:'',roles:[] as string[]})
   const [name, setName] = useState('')
   const [copy, setCopy] = useState<false|'copy'|'createProcess'>(false)
+  const [folder,setFolder]=useState(workflow.folder??'')
   const [template, setTemplate] = useState('general')
   const [description, describe] = useState('')
   const [busy, setBusy] = useState(false)
@@ -35,7 +36,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
     setBusy(true)
     setError('')
     try {
-      await sendCommand({action:'audience',workflowId:workflow.id,...access})
+      await sendCommand({action:'audience',workflowId:workflow.id,folder,...access})
       show(false)
     } catch(e) {setError((e as Error).message)} finally {setBusy(false)}
   }
@@ -71,7 +72,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
           {copy === 'createProcess' && <>
             <select aria-label="Süreç şablonu" value={template} className={inputClass()+' max-w-48'} onChange={e=>setTemplate(e.target.value)}>
               <option value="general">Genel başvuru</option><option value="leave">Yıllık izin</option>
-              <option value="order">Sipariş formu</option><option value="expense">Masraf bildirimi</option><option value="support">Teknik destek</option><option value="blank">Boş tuval</option>
+              <option value="maintenance">Makine bakımı</option><option value="order">Sipariş formu</option><option value="expense">Masraf bildirimi</option><option value="support">Teknik destek</option><option value="blank">Boş tuval</option>
             </select>
             <input className={inputClass()+' max-w-48'} aria-label="Süreç açıklaması" placeholder="Süreç açıklaması" value={description} maxLength={300} onChange={e=>describe(e.target.value)}/>
           </>}
@@ -99,6 +100,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
       {preview && <PathPreview workflow={workflow} roles={roles} close={()=>simulate(false)}/>}
       {open && workflow.lifecycle==='draft' && <div className="flex basis-full flex-wrap items-center gap-3 border-t border-(--border) pt-3 text-xs">
         <p className="basis-full text-(--fg-2)">Talep sahibi rolü gerekir. Boş bırakılan ölçütler sınırlama getirmez. Seçilen rollerden biri yeterlidir.</p>
+        <input className={inputClass()+' max-w-48'} aria-label="Katalog klasörü" placeholder="Katalog klasörü" maxLength={80} value={folder} onChange={e=>setFolder(e.target.value)}/>
         <input className={inputClass()+' max-w-48'} aria-label="Şube" placeholder="Şube" maxLength={80} value={access.branch} onChange={e=>update({...access,branch:e.target.value})}/>
         <input className={inputClass()+' max-w-48'} aria-label="Departman" placeholder="Departman" maxLength={80} value={access.department} onChange={e=>update({...access,department:e.target.value})}/>
         {roles.map(r=><label key={r.id}><input type="checkbox" checked={access.roles.includes(r.name)} onChange={e=>update({...access,roles:e.target.checked?[...access.roles,r.name]:access.roles.filter(v=>v!==r.name)})}/> {roleLabel(r.name)}</label>)}

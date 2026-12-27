@@ -1,3 +1,4 @@
+import { eventIssue } from './formEvents.ts'
 import { structuredFieldIssue, validMask } from './structuredInput.ts'
 import { insertStep } from './placement.ts'
 import { gridIssue, numeric } from './grid.ts'
@@ -618,6 +619,10 @@ function analyzeFormFields(input: FormConfigurationInput): {
       type: field.type,
       required: field.required === true,
     }
+    if (field.viewRoles) normalized.viewRoles = [...field.viewRoles]
+    if (field.editRoles) normalized.editRoles = [...field.editRoles]
+    if (field.events?.length) normalized.events = structuredClone(field.events)
+    if (field.tools && field.type==='grid') normalized.tools={...field.tools}
     if (field.tab?.trim()) normalized.tab = field.tab.trim()
     if (field.fill) {
       const source = input.fields.find(f=>f.key.trim()===field.fill?.from)
@@ -626,7 +631,7 @@ function analyzeFormFields(input: FormConfigurationInput): {
       }
       normalized.fill={...field.fill}
     }
-    const issue=structuredFieldIssue(input.fields,field)
+    const issue=structuredFieldIssue(input.fields,field) ?? eventIssue(input.fields,field)
     if (issue) issues.push({target:'form-field-type',index,message:issue})
     if (field.mask) normalized.mask=field.mask
     if (field.dateFrom) normalized.dateFrom=field.dateFrom

@@ -1,3 +1,4 @@
+import {PersonalHistory} from '../components/inbox/PersonalHistory'
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Inbox, Plus, Workflow, Pin, FilePenLine } from 'lucide-react'
 import { QueueControls } from '../components/inbox/QueueControls'
@@ -12,7 +13,6 @@ import { useSelectedPersona } from '../state/useSelectedPersona'
 import { hasRole, inAudience } from '../domain/access'
 import { listPendingApprovals, overdue } from '../domain/engine'
 import { requestTitle } from '../lib/requests'
-import { requestStatusLabel } from '../lib/trLabels'
 import { buildInboxItems } from '../lib/inbox'
 import { t } from '../lib/i18n'
 import { api, sendCommand } from '../domain/client'
@@ -125,17 +125,18 @@ export function WorkCenter() {
       (w) =>
         inAudience(persona, w) &&
         (!w.lifecycle || w.lifecycle === 'active') &&
-        [w.name, w.description, w.audience?.department]
+        [w.name, w.description, w.folder, w.audience?.department]
           .join(' ')
           .toLocaleLowerCase('tr')
           .includes(query.trim().toLocaleLowerCase('tr')),
     )
     .sort((a, b) => Number(favorites.pinned.includes(b.id)) - Number(favorites.pinned.includes(a.id)))
-  const events = [...state.historyEvents].reverse()
-  const executions = new Map(state.executions.map((e) => [e.id, e]))
-  const recent = [...new Set(events.map((event) => event.executionId))]
-    .slice(0, 10)
-    .map((id) => executions.get(id))
+  const folders = new Map<string, typeof catalog>()
+  for(const w of catalog) {
+    const name=favorites.pinned.includes(w.id)?'Sabitlenenler':w.folder||w.audience?.department||'Genel'
+    if(!folders.has(name))folders.set(name,[])
+    folders.get(name)!.push(w)
+  }
   return (
     <>
       <ViewHeader
@@ -246,7 +247,9 @@ export function WorkCenter() {
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
-                {catalog.map((w) => {
+                {[...folders].map(([name,group])=><details open key={name} className="space-y-2">
+                  <summary className="cursor-pointer text-xs font-medium text-(--fg-2)">{name} ({group.length})</summary>
+                  {group.map((w) => {
                   const pinned = favorites.pinned.includes(w.id)
                   const saved = favorites.drafts[w.id]
                   return (
@@ -287,28 +290,12 @@ export function WorkCenter() {
                     </div>
                   )
                 })}
+                </details>)}
                 {!catalog.length && <p>{t('Henüz kayıt yok.')}</p>}
               </div>
             )}
             <div className={panel + (canStart ? ' lg:col-span-2' : '')}>
-              <h3 className="font-semibold">{t('Son hareketler')}</h3>
-              {!recent.length && <p className="text-(--fg-2)">{t('Henüz kayıt yok.')}</p>}
-              {recent.map((e) => {
-                const r = state.requests.find((r) => r.id === e?.requestId)
-                if (!r || !e) return null
-                const last = events.find((h) => h.executionId === e.id && h.actor !== 'system')
-                return (
-                  <button key={r.id} className={row} onClick={() => openRequest(r.id)}>
-                    <span className="min-w-0 break-words">
-                      {requestTitle(r)}
-                      <span className="block text-xs text-(--fg-2)">
-                        {last?.actor} / {new Date(last?.at ?? e.updatedAt).toLocaleString('tr')}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-xs">{requestStatusLabel(r.status)}</span>
-                  </button>
-                )
-              })}
+              <PersonalHistory key={persona.id} actor={persona} state={state} open={openRequest}/>
             </div>
           </div>
         </div>

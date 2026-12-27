@@ -659,3 +659,64 @@ A parallel approval can require all roles, the first decision or a minimum
 number of approvals. Each vote uses one distinct actor and one outstanding
 role. A rejection ends the request immediately. Parallel approval does not
 allow personal assignment or field editing.
+
+### Company performance and scheduled email
+
+The company report includes the last seven calendar days in Europe/Istanbul.
+Select a date to compare submissions with final approval and rejection counts
+on that day, even when the application started earlier. Open, failed and
+cancelled cases do not count as decisions. The role chart counts outstanding
+role slots. A parallel step can appear under several roles until its voting
+rule is satisfied. The late filter keeps the totals of roles with overdue
+tasks. No form values or individual names are included. The CSV columns
+are unchanged.
+
+**Upgrade**. Stop the service and make a verified, private backup before
+opening an existing workspace with schema 9. The upgrade adds a mail delivery
+journal even when mail is disabled. Older servers cannot open this database.
+Restore the earlier backup if rolling back. Keep mail disabled during recovery
+until the restore boundary has been checked for possible duplicate messages.
+
+**Opt-in SMTP**. No mail is sent by default. To enable the minute worker,
+store a protected JSON file outside the repository and web root. Set
+`ISTRA_MAIL_CONFIG` to its absolute path and `ISTRA_SMTP_PASSWORD` to the
+SMTP password via the service secret manager. Restart after changes. Example
+with placeholder values only:
+
+```json
+{
+  "host": "smtp.example.org",
+  "port": 465,
+  "username": "service@example.org",
+  "from": "service@example.org",
+  "portal": "https://portal.example.org/",
+  "since": "2027-01-01T09:00:00+03:00",
+  "recipients": [
+    {"userId": "replace-with-stable-id", "email": "reviewer@example.org"}
+  ]
+}
+```
+
+Use verified addresses and account IDs from the administrator staff directory
+(`GET /api/staff`), never login names. Keep one entry per account, up to 500.
+Use the actual activation timestamp for `since` to avoid historical notices.
+Port 465 uses implicit TLS. Other ports require STARTTLS. Both verify the
+certificate. Supply the root CA through Node's trust store if necessary.
+
+At startup and every minute the worker rechecks access, unread state and the
+latest 100 visible notices. It sends one plain-text summary per account with
+new notice counts and an HTTPS portal link. No request titles, identifiers,
+comments, form data or SQL are sent. Assignment, reminder and overdue stages
+have independent receipts. Email does not mark portal notices as read.
+
+Administrators with reports and accounts permissions see aggregate batch
+counts after the first attempt. **Accepted** means SMTP acceptance, not inbox
+delivery. For a stale sending batch or a check result compare the timestamps
+and account with the SMTP provider's logs. There is no automatic retry after
+an uncertain outcome. A read-only check on the workspace is:
+
+```sql
+SELECT batch, user_id, claimed_at, status, COUNT(*) AS notices
+FROM mail_deliveries WHERE status IN ('sending','check')
+GROUP BY batch, user_id, claimed_at, status ORDER BY claimed_at DESC;
+```

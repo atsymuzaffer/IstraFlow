@@ -1,3 +1,4 @@
+import { performanceSummary } from './performance.ts'
 import { unresolvedWrites } from './writeReviews.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import { permitted } from '../src/domain/access.ts'
@@ -36,8 +37,26 @@ export function report(db: DatabaseSync, actor: Persona) {
           : null,
       }
     })
+  let mail
+  if (permitted(actor, 'accounts')) {
+    const row = db
+      .prepare(
+        `SELECT count(DISTINCT CASE WHEN status='accepted' THEN batch END) AS accepted,
+      count(DISTINCT CASE WHEN status='check' THEN batch END) AS review,
+      count(DISTINCT CASE WHEN status='sending' THEN batch END) AS sending
+      FROM mail_deliveries`,
+      )
+      .get()!
+    mail = { accepted: Number(row.accepted), review: Number(row.review), sending: Number(row.sending) }
+  }
   const writes = permitted(actor, 'write') ? unresolvedWrites(db, state) : []
-  return { groups, writes: writes.slice(0, 100), openWrites: writes.length }
+  return {
+    groups,
+    mail,
+    performance: performanceSummary(state.executions, pending, now),
+    writes: writes.slice(0, 100),
+    openWrites: writes.length,
+  }
 }
 
 export function csvReport(db: DatabaseSync, actor: Persona) {

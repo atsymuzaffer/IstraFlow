@@ -284,7 +284,10 @@ test('report and CSV export are independently authorized, aggregate only and spr
   db.prepare("INSERT INTO staff VALUES ('Admin',1,0,?)").run(JSON.stringify({permissions:['reports']}))
   const report=await call('Admin','reports')
   assert.equal(report.status,200)
-  const results=await report.json() as {groups:{name:string;open:number}[]}
+  const results=await report.json() as {groups:{name:string;open:number}[];performance:{days:{started:number}[];roles:object[]}}
+  assert.equal(results.performance.days.length,7)
+  assert.equal(results.performance.days.reduce((n,d)=>n+d.started,0),1)
+  assert.deepEqual(results.performance.roles,[{role:'Manager',waiting:1,late:0}])
   assert.equal(results.groups.find(w=>w.name==='=1+1')?.open,1)
   assert.ok(!JSON.stringify(results).includes('Confidential'))
   assert.equal((await call('Admin','reports.csv')).status,403)
@@ -452,13 +455,13 @@ test('upgrading an isolated schema v4 keeps requests, audit and drafts and opens
   } })
   previous.prepare("INSERT INTO drafts VALUES ('user',?,'{}','test')").run(workflowId)
   // Only the fresh test fixture is rolled back to the pre-pins schema.
-  previous.exec('DROP TABLE write_reviews; DROP TABLE submissions; DROP TABLE read_notices; DROP TABLE pins; PRAGMA user_version=4')
+  previous.exec('DROP TABLE mail_deliveries; DROP TABLE write_reviews; DROP TABLE submissions; DROP TABLE read_notices; DROP TABLE pins; PRAGMA user_version=4')
   const before = readWorkspace(previous)
   previous.close()
   for (let round = 0; round < 2; round++) {
     const reopened = openDatabase(path)
     try {
-      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 8)
+      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 9)
       assert.deepEqual(readWorkspace(reopened), before)
       for (const table of ['audit','users','drafts']) {
         assert.equal(reopened.prepare('SELECT count(*) AS n FROM ' + table).get()?.n, 1)
@@ -939,4 +942,64 @@ test('a pinned subprocess keeps its vote threshold and does not grant source fie
   await command('Manager',next)
   assert.equal((await command('Finance Manager',{...next,action:'reject',comment:'Kontrol eksik'})).status,200)
   assert.equal(readWorkspace(db).state.requests.at(-1)?.status,'rejected')
+})
+
+test('scheduled mail batches only fresh authorized notices and holds uncertain deliveries for review',async t=>{
+  const {deliverMail}=await import('./mail.ts')
+  const {db,command,call}=await fixture(t)
+  const workflowId=readWorkspace(db).state.workflows[0].id
+  const submit=async()=>assert.equal((await command('Requester',{action:'submitRequest',workflowId,
+    formData:{product:'Private order',quantity:1,unitPrice:5}})).status,200)
+  await submit()
+  const list=await call('Manager','notifications')
+  const [old]=(await list.json() as {items:Notice[]}).items
+  assert.equal((await call('Manager','notifications/read',{userId:'Manager',ids:[old.id]})).status,200)
+  await submit()
+  await submit()
+  db.prepare("INSERT INTO staff VALUES ('Designer',0,0,?)").run(JSON.stringify({roles:['Manager']}))
+  db.prepare("INSERT INTO staff VALUES ('Admin',1,1,?)").run(JSON.stringify({roles:['Manager']}))
+  const config={since:new Date(0).toISOString(),portal:'https://portal.example.org/',
+    recipients:['Admin','Designer','Requester','Manager'].map(userId=>({userId,email:userId+'@example.org'}))}
+  const sent:{to:string;text:string}[]=[]
+  const send=async (msg:{to:string;text:string})=>{sent.push(msg)}
+  const revision=readWorkspace(db).revision
+  await deliverMail(db,{...config,since:'2099-01-01T00:00:00Z'},send)
+  assert.equal(sent.length,0)
+  await Promise.all([deliverMail(db,config,send),deliverMail(db,config,send)])
+  assert.equal(sent.length,1)
+  assert.equal(sent[0].to,'Manager@example.org')
+  assert.match(sent[0].text,/Yeni görev: 2/)
+  assert.doesNotMatch(sent[0].text,/Private order|Requester/)
+  assert.equal(readWorkspace(db).revision,revision)
+  assert.equal(db.prepare("SELECT count(*) n FROM mail_deliveries WHERE status='accepted'").get()?.n,2)
+  await submit()
+  assert.deepEqual(await deliverMail(db,config,async()=>{throw new Error('timeout')}),{accepted:0,check:1})
+  db.exec("UPDATE staff SET reset=0,profile='{}' WHERE user_id='Admin'")
+  const totals=await (await call('Admin','reports')).json() as {mail:object}
+  assert.deepEqual(totals.mail,{accepted:1,review:1,sending:0})
+  const folder=mkdtempSync(join(tmpdir(),'mail-'))
+  t.after(()=>rmSync(folder,{recursive:true}))
+  const file=join(folder,'reopened.db')
+  db.prepare('VACUUM INTO ?').run(file)
+  const copy=openDatabase(file)
+  t.after(()=>copy.close())
+  assert.deepEqual(await deliverMail(copy,config,send),{accepted:0,check:0})
+  assert.equal(copy.prepare("SELECT count(*) n FROM mail_deliveries WHERE status='check'").get()?.n,1)
+  assert.equal(sent.length,1)
+})
+
+test('schema 8 upgrades preserve read receipts and add an empty mail journal',t=>{
+  const folder=mkdtempSync(join(tmpdir(),'mail-schema-'))
+  t.after(()=>rmSync(folder,{recursive:true}))
+  const file=join(folder,'mail.db')
+  const old=openDatabase(file)
+  old.exec(`DROP TABLE mail_deliveries; PRAGMA user_version=8;
+    INSERT INTO users VALUES ('user','test','Name','Manager','',x'00');
+    INSERT INTO read_notices VALUES ('user','last')`)
+  old.close()
+  const next=openDatabase(file)
+  t.after(()=>next.close())
+  assert.equal(next.prepare('PRAGMA user_version').get()?.user_version,9)
+  assert.equal(next.prepare('SELECT notice FROM read_notices').get()?.notice,'last')
+  assert.equal(next.prepare('SELECT count(*) n FROM mail_deliveries').get()?.n,0)
 })

@@ -29,8 +29,8 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get()?.user_version
-    if (version === 8) return
-    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7) throw new Error('Unsupported database version')
+    if (version === 9) return
+    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8) throw new Error('Unsupported database version')
     if (version === 0) initialize(db)
     if (version < 2) db.exec(`
       CREATE TABLE files (
@@ -90,7 +90,7 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
       ) STRICT;
       PRAGMA user_version=7;
     `)
-    db.exec(`
+    if (version < 8) db.exec(`
       CREATE TABLE write_reviews (
         revision INTEGER PRIMARY KEY REFERENCES audit(revision),
         execution TEXT NOT NULL, node TEXT NOT NULL, request_id TEXT NOT NULL,
@@ -99,6 +99,16 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
       ) STRICT;
       CREATE INDEX reviews_by_step ON write_reviews(execution,node,revision DESC);
       PRAGMA user_version=8;
+    `)
+    db.exec(`
+      CREATE TABLE mail_deliveries (
+        user_id TEXT NOT NULL REFERENCES users(id), notice TEXT NOT NULL,
+        batch TEXT NOT NULL, claimed_at TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('sending','accepted','check')),
+        PRIMARY KEY(user_id,notice)
+      ) STRICT;
+      CREATE INDEX deliveries_by_batch ON mail_deliveries(batch);
+      PRAGMA user_version=9;
     `)
   })
   return db

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PerformanceCharts, type Performance } from '../components/reports/PerformanceCharts'
 import { WriteJournal } from '../components/reports/WriteJournal'
 import { Download } from 'lucide-react'
 import { api } from '../domain/client'
@@ -20,6 +21,8 @@ interface Group {
   averageMinutes: number | null
 }
 interface Report {
+  mail?: { accepted: number; review: number; sending: number }
+  performance: Performance
   groups: Group[]
   openWrites: number
 }
@@ -117,6 +120,17 @@ export function ReportsView() {
                 </div>
               ))}
             </dl>
+            <PerformanceCharts {...data.performance} />
+            {data.mail && data.mail.accepted + data.mail.review + data.mail.sending > 0 && (
+              <section className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-(--border) p-4 text-xs tabular-nums text-(--fg-2)">
+                <h3 className="text-sm font-semibold text-(--fg-1)">E-posta özetleri</h3>
+                <span>Sunucu kabul etti · {data.mail.accepted}</span>
+                <span>Gönderim başladı · {data.mail.sending}</span>
+                <span className={data.mail.review ? 'text-(--pending)' : ''}>
+                  Kontrol gerekli · {data.mail.review}
+                </span>
+              </section>
+            )}
             <div className="overflow-auto rounded-lg border border-(--border)">
               <table className="w-full text-right text-xs whitespace-nowrap tabular-nums">
                 <thead className="bg-(--surface) text-(--fg-2)">

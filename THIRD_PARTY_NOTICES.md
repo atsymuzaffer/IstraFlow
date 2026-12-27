@@ -12,6 +12,7 @@ This file summarizes third-party license metadata relevant to IstraFlow v1.0.0. 
 | `fflate` | 0.8.4 | MIT |
 | `lucide-react` | 1.91.0 | ISC |
 | `motion` | 15.0.2 | MIT |
+| `nodemailer` | 11.4.0 | MIT-0 |
 | `react` | 19.3.1 | MIT |
 | `react-dom` | 19.3.1 | MIT |
 | `express` | 5.3.0 | MIT |
@@ -29,6 +30,7 @@ The Geist Sans font is distributed under the SIL Open Font License 1.1. Four unm
 | `@tailwindcss/vite` | 4.3.5 | MIT |
 | `@types/express` | 5.0.6 | MIT |
 | `@types/node` | 24.19.5 | MIT |
+| `@types/nodemailer` | 8.0.2 | MIT |
 | `@types/react` | 19.3.4 | MIT |
 | `@types/react-dom` | 19.3.0 | MIT |
 | `@vitejs/plugin-react` | 6.3.1 | MIT |

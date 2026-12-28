@@ -1,4 +1,5 @@
 // Exercise the real designer, review buttons and linked requests in an isolated workspace.
+import { checkDesignerTools } from './check-designer-tools.mjs'
 import { checkPortal } from './check-portal.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -143,6 +144,7 @@ try {
     assert.equal(state().requests[0].status, i ? 'approved' : 'in-progress')
   }
   await checkPortal({ designer, owner, manager, draft, button, login, commit, state, capture })
+  await checkDesignerTools({ designer, owner, draft, button, commit, state, capture })
   assert.deepEqual(errors, [])
   console.log(
     'Connected processes passed: design, publish, custom action, two child approvals, navigation and mobile layout.',

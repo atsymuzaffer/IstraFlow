@@ -273,7 +273,7 @@ The designer canvas is the centerpiece — node design carries the brand.
 
 The team studio uses a 12-track canvas with 12px gaps. Field widths snap to
 3–12 tracks. A new row, tab or named section starts at the left guide.
-Below 480px of available **form** width, fields stack in reading order. The
+Below 480px of available **form** width, fields stack in reading order by default. The
 phone (360px), tablet (720px) and desktop (896px) preview frames are maximum
 widths, constrained by the available workspace. The designer uses the same
 tracks and shows a ruler above the cards. A selected card has an accent
@@ -281,3 +281,21 @@ border and a 32px keyboard-operable resize target at the right edge. A drag
 previews width directly, without animation. Selection must also have a text
 or icon cue. The toolbox and object list share one rail. Property controls
 remain in a separate scrollable inspector on desktop.
+
+## 16. Connection and form controls
+
+Keep the handle circle at 8px. Give it a transparent 32px hit target at
+normal zoom. While dragging an output over another card, highlight that
+card's input with the accent focus ring. A labeled connection button opens a native dialog with standard
+inputs and one primary action. Show existing destinations before replacement.
+Below 1024px, place the connection button above the horizontal zoom strip on
+the left. Keep the mini-map on the right, clear of the wrapping node rail.
+
+Use compact, collapsible toolbox sections with 14px icons and 32px minimum
+control heights. Keep the search field above the scrolling list.
+
+Row templates use the same 12 tracks and accent focus rings as the canvas.
+Tablet overrides apply at 480–767px of available form width. Below 480px
+a field stacks unless the designer explicitly requests half width. Editor
+cards represent the base layout when there is room. Use standard secondary
+and selected states for choice buttons, tags and the rating editor.

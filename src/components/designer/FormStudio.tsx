@@ -33,6 +33,7 @@ import { inputClass, textareaClass } from '../ui/controls'
 import { FormLayout } from '../requests/FormLayout'
 import { StudioCanvas } from './StudioCanvas'
 import { StudioPalette } from './StudioPalette'
+import { WidgetOptions } from './WidgetOptions'
 import { WidthControl } from './FieldWidth'
 import { useStudioFields } from './useStudioFields'
 
@@ -62,6 +63,13 @@ const tools: Record<StudioTool, string> = {
   lookup: 'SQL listesi',
   lines: 'Detay tablosu',
   grid: 'Veri tablosu',
+  search: 'Aramalı liste',
+  tags: 'Etiket seçimi',
+  buttons: 'Seçim düğmeleri',
+  switch: 'Açma kapama anahtarı',
+  rating: 'Yıldız puanı',
+  range: 'Yüzde kaydırıcısı',
+  stepper: 'Artırmalı sayı',
 }
 
 export function FormStudio({ fields, update, roles }: { roles:Role[]; fields: Field[]; update: (fields: Field[]) => void }) {
@@ -307,6 +315,7 @@ export function FormStudio({ fields, update, roles }: { roles:Role[]; fields: Fi
                       onChange={(e) => patch({ label: e.target.value })}
                     />
                   </label>
+                  <WidgetOptions field={field} tools={tools} patch={patch} changeType={studio.changeType}/>
                   <label className={label}>
                     Değişken adı
                     <input
@@ -456,7 +465,7 @@ export function FormStudio({ fields, update, roles }: { roles:Role[]; fields: Fi
                   {field.type === 'grid' && (
                     <GridStudio roles={roles} key={field.draftId} field={field} sources={sources} patch={patch} />
                   )}
-                  {field.type === 'number' && (
+                  {field.type === 'number' && !['range','rating'].includes(field.widget??'') && (
                     <>
                       <label>
                         <input

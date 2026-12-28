@@ -1,3 +1,5 @@
+import { validSpan } from './layout.ts'
+import { supportsWidget } from './widgets.ts'
 import { eventIssue } from './formEvents.ts'
 import { structuredFieldIssue, validMask } from './structuredInput.ts'
 import { insertStep } from './placement.ts'
@@ -208,6 +210,7 @@ export interface WorkflowService {
   moveWorkflowNode(input: MoveWorkflowNodeInput): WorkflowNode
   removeWorkflowNode(input: RemoveWorkflowNodeInput): void
   addWorkflowEdge(input: AddWorkflowEdgeInput): Edge
+  retargetWorkflowEdge(input: RemoveWorkflowEdgeInput & { targetNodeId: string }): Edge
   removeWorkflowEdge(input: RemoveWorkflowEdgeInput): void
 
   // --- Workflow node configuration ---
@@ -294,7 +297,11 @@ function isFormField(value: unknown): boolean {
     (value.type !== 'grid' || (Array.isArray(value.grid) && value.grid.every(isRecord))) &&
     (value.type !== 'lookup' || typeof value.lookupId === 'string') &&
     ((value.type !== 'select' && value.type !== 'radio' && value.type !== 'multi') || (Array.isArray(value.choices) && value.choices.every(item => typeof item === 'string'))) &&
-    (value.span === undefined || (typeof value.span === 'number' && Number.isInteger(value.span) && value.span>=3 && value.span<=12)) &&
+    (value.span === undefined || validSpan(value.span)) &&
+    (value.tabletSpan === undefined || validSpan(value.tabletSpan)) &&
+    (value.phoneSpan === undefined || value.phoneSpan === 6 || value.phoneSpan === 12) &&
+    (value.framed === undefined || typeof value.framed === 'boolean') &&
+    (value.widget === undefined || supportsWidget(value.type, value.widget)) &&
     (value.newRow === undefined || typeof value.newRow === 'boolean') &&
     (value.help === undefined || typeof value.help === 'string') &&
     (value.placeholder === undefined || typeof value.placeholder === 'string') &&
@@ -646,6 +653,10 @@ function analyzeFormFields(input: FormConfigurationInput): {
         issues.push({target:'form-field-type',index,message:'Alan genişliği 3 ile 12 sütun arasında olmalı.'})
       normalized.span=field.span
     } else if (field.half) normalized.half=true
+    if (field.tabletSpan !== undefined) normalized.tabletSpan = field.tabletSpan
+    if (field.phoneSpan !== undefined) normalized.phoneSpan = field.phoneSpan
+    if (field.framed) normalized.framed = true
+    if (field.widget) normalized.widget = field.widget
     if (field.newRow) normalized.newRow=true
     if (field.help?.trim()) normalized.help=field.help.trim()
     if (field.placeholder?.trim()) normalized.placeholder=field.placeholder.trim()
@@ -1232,6 +1243,25 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
         edges: [...current.edges, edge],
       }))
       return edge
+    },
+    retargetWorkflowEdge(input) {
+      const workflow = workflowOrThrow(input.workflowId)
+      const edge = workflow.edges.find(e => e.id === input.edgeId)
+      if (!edge) throw new Error('Bağlantı bulunamadı.')
+      const target = workflow.nodes.find(n => n.id === input.targetNodeId)
+      if (!target || target.type === 'start' || target.id === edge.sourceNodeId) {
+        throw new Error('Bağlantı için farklı bir hedef seçin.')
+      }
+      if (workflow.edges.some(e => e.sourceNodeId === edge.sourceNodeId && e.targetNodeId === target.id)) {
+        throw new Error('Bu iki düğüm arasında zaten bir bağlantı var.')
+      }
+      // Decisions and failure routes refer to the edge ID. Update only the destination.
+      const updated = { ...edge, targetNodeId: target.id }
+      commitWorkflow(input.workflowId, current => ({
+        ...current,
+        edges: current.edges.map(e => e.id === edge.id ? updated : e),
+      }))
+      return updated
     },
     removeWorkflowEdge(input) {
       const workflow = workflowOrThrow(input.workflowId)

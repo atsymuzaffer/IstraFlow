@@ -1094,3 +1094,51 @@ test('linked dates and digit masks reject malformed submissions and retain leadi
   assert.equal((await submit({startDate,endDate:startDate})).status,200)
   assert.equal(readWorkspace(db).state.requests[0].formData.code,'0012-0345')
 })
+
+test('responsive editors are typed and enforce rating and range limits before storage', async (t) => {
+  const { command, db } = await fixture(t)
+  const draft = await command('Admin', { action: 'createProcess', name: 'Feedback', template: 'general' })
+  const workflowId = ((await draft.json()) as { result: Workflow }).result.id
+  const save = (fields: object[]) =>
+    command('Admin', {
+      action: 'configureWorkflowNode',
+      config: { type: 'form', label: 'Details', workflowId, nodeId: 'form', fields },
+    })
+  const score = {
+    type: 'number',
+    required: true,
+    label: 'Score',
+    key: 'score',
+    widget: 'rating',
+    tabletSpan: 6,
+    phoneSpan: 12,
+    framed: true,
+  }
+  const progress = { ...score, key: 'progress', label: 'Progress', widget: 'range' }
+  for (const invalid of [{ tabletSpan: 13 }, { phoneSpan: 1 }, { widget: 'unknown' }]) {
+    assert.equal((await save([{ ...score, ...invalid }])).status, 400)
+  }
+  assert.equal((await save([{ ...score, type: 'text' }])).status, 422)
+  assert.equal((await save([score, progress])).status, 200)
+  assert.equal((await command('Admin', { action: 'publish', workflowId })).status, 200)
+  const submit = (score: number, progress: number) =>
+    command('Requester', {
+      action: 'submitRequest',
+      workflowId,
+      formData: { score, progress },
+    })
+  for (const [score, progress] of [
+    [0, 30],
+    [1.5, 100],
+    [6, 0],
+    [1, 101],
+    [2, 53.5],
+  ]) {
+    assert.equal((await submit(score, progress)).status, 422)
+  }
+  assert.equal(readWorkspace(db).state.requests.length, 0)
+  assert.equal((await submit(5, 0)).status, 200)
+  const form = readWorkspace(db).state.executions[0].workflowSnapshot.nodes.find((n) => n.type === 'form')
+  assert.ok(form?.type === 'form')
+  assert.deepEqual(form.config.fields[0], score)
+})

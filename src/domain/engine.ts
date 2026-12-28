@@ -1,3 +1,4 @@
+import { numericWidgetIssue } from './widgets.ts'
 import { reversedRange, structuredFieldIssue } from './structuredInput.ts'
 import { calculate, checkGrid, checkReview, gridIssue, numeric, rowsOf, sumColumn } from './grid.ts'
 import { hasRole } from './access.ts'
@@ -609,6 +610,9 @@ export function validateFormValues(
         errors[field.key] = `${field.label} negatif olamaz.`
       } else if (parsed === 0 && operandKeys.has(field.key)) {
         errors[field.key] = `${field.label} sıfırdan büyük olmalı.`
+      } else {
+        const issue = numericWidgetIssue(field, parsed)
+        if (issue) errors[field.key] = issue
       }
       continue
     }
@@ -669,6 +673,8 @@ export function normalizeFormData(
         problems.push(`${field.key} geçerli bir sayı olmalıdır`)
         continue
       }
+      const issue = numericWidgetIssue(field, num)
+      if (issue) problems.push(issue)
       normalized[field.key] = num
       continue
     }

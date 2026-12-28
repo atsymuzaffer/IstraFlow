@@ -32,6 +32,8 @@ export function formatFormFieldValue(field: FormField, value: unknown, displayLa
   if (field.type === 'number') {
     const numeric = toNumber(value)
     if (numeric === null) return String(value)
+    if (field.widget === 'range') return '%' + formatNumericValue(numeric)
+    if (field.widget === 'rating') return formatNumericValue(numeric) + ' / 5'
     if (field.money || isMonetaryFieldKey(field.key)) {
       return formatTryDetail(numeric)
     }

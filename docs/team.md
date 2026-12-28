@@ -75,13 +75,28 @@ new submissions. Requests retain the original workflow ID and graph snapshot.
 Each family has at most one open draft. Archived versions remain available for
 inspection and as sources for new versions.
 
+### Connect or redirect steps
+
+In **Akış Tasarımı**, open a draft and choose **Düğümleri bağla**. Select
+a source, an output branch when applicable, and a target. Choose **Bağla**.
+Selecting a connection on the canvas first preselects that output. The
+[connection editor](screenshots/team/connect-condition.png) lists destinations
+by name. It excludes the start, the source itself and existing connections
+from that source.
+
+You can also drag from a right output onto the destination card or its left
+input, or click the two ports in sequence. If a single output already has
+a destination, the editor shows it first. **Hedefi değiştir** keeps the connection ID and condition branch.
+Escape cancels the change. **Bağlantıyı kaldır** keeps both nodes. Recheck
+the graph after removing a link, especially if a decision uses that link.
+
 ## Connected processes in the team pilot
 
 An automation step (**Süreç işlemi**) can start separate requests, store a typed
 value, read a saved SQL list or choose a route. Add it to an existing connection
-using **Araya adım ekle**. For multiple exits, drag from the output handle to
-each destination before configuring the step. The standalone demo has no
-server worker for these operations.
+using **Araya adım ekle**. For multiple exits, choose **Yeni bağlantı** in
+**Düğümleri bağla** for each destination or drag from the output handle.
+The standalone demo has no server worker for these operations.
 
 ### Walkthrough with purchasing, warehouse and production
 
@@ -349,6 +364,42 @@ logic, not an access boundary. Detail rows contain a description, positive
 integer quantity and unit price with up to two decimal places. Totals are
 computed in cents. Detail and multi-select values use JSON strings, subject
 to the 4096-character per-field limit. The total is a display value.
+
+### Arrange a responsive row
+
+Open [**Satır şablonları**](screenshots/team/row-templates.png) in **Form tasarla**.
+Pick a pattern such as **4 + 8**. Choose **Yeni satır ekle** to add two text
+fields after the selection, then set **Alan türü** on each. To arrange existing
+fields, select the first and Shift-click the last, or use **Birden fazla seç**.
+Choose **Seçime uygula**. The number of adjacent fields must match the pattern
+and they must share a tab and section. **Geri al** reverses the whole edit.
+
+Use **Alan genişliği** for the base size. **Tablet genişliği** overrides it
+between 480 and 767 pixels of available form width. Below 480 pixels fields
+stack unless **Telefon genişliği** is set to 6 / 12. A narrow side panel can
+therefore use the phone layout even on a desktop. **Kart içinde göster**
+adds a border and padding. Check the three sizes with **Formu dene**.
+
+### Choose an input control
+
+**Araç ara** searches all five toolbox groups, including collapsed groups.
+Add a control by clicking or dragging. For compatible existing fields,
+**Giriş görünümü** changes the editor while keeping the underlying type.
+
+| Control | Stored value |
+| --- | --- |
+| Aramalı liste | Single option or SQL lookup key. Enter selects the only matching result. |
+| Etiket seçimi | Multiple choices, encoded as a JSON array string. |
+| Seçim düğmeleri | One radio choice. |
+| Açma kapama anahtarı | Checkbox value `yes` when on. |
+| Yıldız puanı | Integer from 1 to 5. |
+| Yüzde kaydırıcısı | Integer from 0 to 100. |
+| Artırmalı sayı | Nonnegative number with controls to add or subtract one. |
+
+See the same example in the [desktop portal](screenshots/team/widget-form.png)
+and [phone layout](screenshots/team/widget-phone.png). Search filters the
+options already loaded for that field. It never sends the search phrase
+to the database. SQL lists retain the saved lookup permissions and limits.
 
 ## Reports and recovery
 

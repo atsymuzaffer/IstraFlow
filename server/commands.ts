@@ -11,6 +11,7 @@ import { permitted, hasRole, inAudience, canStartProcess } from '../src/domain/a
 import { checkResubmission, updateRequest } from './requests.ts'
 import type { LookupOption } from '../src/domain/lookup.ts'
 import { fillForms } from '../src/domain/lookup.ts'
+import { widgets } from '../src/domain/widgets.ts'
 import { FIELD_TYPES, fieldVisible } from '../src/domain/fields.ts'
 import { createProcess, findWorkflow, manageWorkflow } from './workflows.ts'
 import { z } from 'zod'
@@ -54,6 +55,8 @@ const field = z.object({
   })).min(1).max(20).optional(),
   tab: z.string().trim().max(60).optional(), fill:z.object({ from:key, column:id }).optional(),
   mask:z.string().min(1).max(48).optional(), dateFrom:key.optional(),
+  tabletSpan:z.int().min(3).max(12).optional(), phoneSpan:z.union([z.literal(6), z.literal(12)]).optional(),
+  framed:z.boolean().optional(), widget:z.enum(widgets).optional(),
   span:z.int().min(3).max(12).optional(), newRow:z.boolean().optional(),
   help:z.string().trim().max(300).optional(), placeholder:label.optional(), requiredIf:fieldCondition.optional(),
   section:label.optional(), half:z.boolean().optional(), money:z.boolean().optional(),
@@ -106,6 +109,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('removeWorkflowNode'), ...node }),
   z.object({ action: z.literal('addWorkflowEdge'), ...graph,
     sourceNodeId: id, targetNodeId: id, label: label.optional() }),
+  z.object({ action: z.literal('retargetWorkflowEdge'), ...graph, edgeId: id, targetNodeId: id }),
   z.object({ action: z.literal('removeWorkflowEdge'), ...graph, edgeId: id }),
   z.object({ action: z.literal('configureWorkflowNode'), config: z.discriminatedUnion('type', [
     z.object({ ...config, type: z.enum(['start', 'end']) }),
@@ -355,6 +359,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       case 'removeWorkflowNode': service.removeWorkflowNode(input); break
       case 'addWorkflowNode': result = service.addWorkflowNode(input); break
       case 'addWorkflowEdge': result = service.addWorkflowEdge(input); break
+      case 'retargetWorkflowEdge': result = service.retargetWorkflowEdge(input); break
       case 'removeWorkflowEdge': service.removeWorkflowEdge(input); break
     }
   }

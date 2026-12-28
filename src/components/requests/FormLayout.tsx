@@ -51,7 +51,8 @@ export function FormLayout<T extends FormField>({
 }) {
   const groups = fieldGroups(fields)
   const showTabs = (editor || detail) && groups.some((g) => g.tab !== 'Genel')
-  const legacy = detail && !fields.some((f) => f.span !== undefined || f.half || f.newRow)
+  const legacy =
+    detail && !fields.some((f) => f.span !== undefined || f.tabletSpan || f.phoneSpan || f.half || f.newRow)
   return (
     <div className="form-layout min-w-0 space-y-4">
       {groups.map(({ tab, section, start, items }, i) => {
@@ -64,12 +65,22 @@ export function FormLayout<T extends FormField>({
                 <div
                   key={identity?.(field) ?? field.key}
                   className={
-                    'form-cell min-w-0 break-words ' + (detail ? 'rounded-md bg-(--surface) px-3 py-3' : '')
+                    'form-cell min-w-0 break-words ' +
+                    (detail ? 'rounded-md bg-(--surface) p-3' : '') +
+                    (field.framed && !editor
+                      ? ' rounded-lg border border-(--border) bg-(--bg-sidebar) p-3'
+                      : '')
                   }
                   data-field={field.key}
                   data-span={span}
                   data-new-row={field.newRow || undefined}
-                  style={{ '--field-tracks': span } as CSSProperties}
+                  style={
+                    {
+                      '--field-tracks': span,
+                      '--tablet-tracks': editor ? span : (field.tabletSpan ?? span),
+                      '--phone-tracks': editor ? 12 : (field.phoneSpan ?? 12),
+                    } as CSSProperties
+                  }
                 >
                   {children(field, start + j)}
                 </div>

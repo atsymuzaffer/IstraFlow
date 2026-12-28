@@ -73,6 +73,46 @@ export function WidthControl({
         />
         Yeni satırda başlat
       </label>
+      <div className="grid grid-cols-2 gap-2">
+        {(['tabletSpan', 'phoneSpan'] as const).map((key) => {
+          const mixed = fields.some((f) => f[key] !== fields[0][key])
+          const phone = key === 'phoneSpan'
+          return (
+            <label key={key} className="grid min-w-0 gap-1">
+              {phone ? 'Telefon genişliği' : 'Tablet genişliği'}
+              <select
+                className={inputClass()}
+                value={mixed ? 'mixed' : (fields[0][key] ?? '')}
+                onChange={(e) => patch({ [key]: Number(e.target.value) || undefined })}
+              >
+                {mixed && (
+                  <option value="mixed" disabled>
+                    Farklı
+                  </option>
+                )}
+                <option value="">{phone ? 'Tam (otomatik)' : 'Alanla aynı'}</option>
+                {(phone ? [6, 12] : widths).map((span) => (
+                  <option key={span} value={span}>
+                    {span} / 12
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        })}
+      </div>
+      <label className="flex min-h-8 items-center gap-2">
+        <input
+          type="checkbox"
+          className="accent-(--accent)"
+          checked={fields.every((f) => f.framed)}
+          ref={(node) => {
+            if (node) node.indeterminate = fields.some((f) => f.framed) && !fields.every((f) => f.framed)
+          }}
+          onChange={(e) => patch({ framed: e.target.checked })}
+        />
+        Kart içinde göster
+      </label>
     </div>
   )
 }
@@ -116,8 +156,7 @@ export function ResizeHandle({
         e.preventDefault()
         e.currentTarget.focus({ preventScroll: true })
         e.currentTarget.setPointerCapture(e.pointerId)
-        const step =
-          (grid.getBoundingClientRect().width + parseFloat(getComputedStyle(grid).columnGap)) / 12
+        const step = (grid.getBoundingClientRect().width + parseFloat(getComputedStyle(grid).columnGap)) / 12
         drag.current = { pointer: e.pointerId, start: e.clientX, initial: width, step }
         preview(width)
       }}

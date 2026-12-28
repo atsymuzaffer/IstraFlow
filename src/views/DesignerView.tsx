@@ -11,10 +11,12 @@ import {
   type EdgeTypes,
   type NodeTypes,
   type OnConnect,
+  type OnConnectEnd,
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react'
-import { Workflow as WorkflowIcon } from 'lucide-react'
+import { ConnectionEditor, type ConnectionSelection } from '../components/designer/ConnectionEditor'
+import { Link2, Workflow as WorkflowIcon } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Toast } from '../components/ui/Toast'
@@ -29,6 +31,7 @@ import { NodePalette } from '../components/designer/NodePalette'
 import { ValidationPanel } from '../components/designer/ValidationPanel'
 import {
   branchKeyForSourceHandle,
+  sourceHandleFor,
   withEdgeMarkerColor,
   workflowToFlowEdges,
   workflowToFlowNodes,
@@ -87,6 +90,7 @@ type ToastState = { kind: 'success' | 'error'; message: string } | null
 function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[] }) {
   const editable = !team || workflow.lifecycle === 'draft'
   const canvasRef = useRef<HTMLDivElement>(null)
+  const [connectionEditor, connect] = useState<ConnectionSelection>()
   const [toast, setToast] = useState<ToastState>(null)
   const validationIssues = useMemo(
     () => workflowService.validateWorkflow(workflow),
@@ -191,7 +195,16 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
 
   const handleConnect: OnConnect = useCallback(
     (connection) => {
-      if (!connection.source || !connection.target) return
+      if (!editable || !connection.source || !connection.target) return
+      const source = workflow.nodes.find(n => n.id === connection.source)
+      if (team && source && (source.type !== 'automation' || source.config.kind === 'set')) {
+        const output = workflow.edges.find(e => e.sourceNodeId === source.id &&
+          sourceHandleFor(source, e.label) === connection.sourceHandle)
+        if (output && output.targetNodeId !== connection.target && source.id !== connection.target) {
+          connect({ source: source.id, edgeId: output.id, target: connection.target })
+          return
+        }
+      }
       runGraphMutation(() =>
         actions.addWorkflowEdge({
           workflowId: workflow.id,
@@ -201,8 +214,28 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
         }),
       )
     },
-    [runGraphMutation, workflow.id],
+    [editable, runGraphMutation, workflow],
   )
+
+  // React Flow handles port drops itself. On a missed port, accept the
+  // destination card as its single input, including on touch screens.
+  const handleCardDrop: OnConnectEnd = (event, state) => {
+    if (!editable || state.isValid || state.fromHandle?.type !== 'source' || !state.fromNode) return
+    const point = 'changedTouches' in event ? event.changedTouches[0] : event
+    if (!point) return
+    const hit = document.elementFromPoint(point.clientX, point.clientY)
+    if (!hit || hit.closest('.react-flow__handle')) return
+    const card = hit.closest<HTMLElement>('.react-flow__node')
+    if (!card || !canvasRef.current?.contains(card)) return
+    const target = workflow.nodes.find((node) => node.id === card.dataset.id)
+    if (!target || target.type === 'start' || target.id === state.fromNode.id) return
+    handleConnect({
+      source: state.fromNode.id,
+      sourceHandle: state.fromHandle.id ?? null,
+      target: target.id,
+      targetHandle: 'target',
+    })
+  }
 
   const handleAddNode = useCallback(
     async (type: NodeType, edgeId?: string) => {
@@ -283,6 +316,7 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
   )
 
   const selectedNode = nodes.find((node) => node.id === selectedDesignerNodeId)?.data.workflowNode
+  const selectedEdge = edges.find(e => e.selected)
   const selectedBranchTopology = selectedNode?.type === 'condition'
     ? workflow.edges
         .filter((edge) => edge.sourceNodeId === selectedNode.id)
@@ -300,6 +334,9 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
         onNodesChange={handleNodesChange}
         onEdgesChange={handleEdgesChange}
         onConnect={handleConnect}
+        onConnectEnd={handleCardDrop}
+        connectionRadius={36}
+        connectOnClick
         onPaneClick={closeInspector}
         fitView
         fitViewOptions={FIT_VIEW_OPTIONS}
@@ -310,7 +347,7 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
         nodesFocusable
         edgesFocusable
         elementsSelectable={editable}
-        deleteKeyCode={editable ? ['Backspace', 'Delete'] : null}
+        deleteKeyCode={editable && !connectionEditor ? ['Backspace', 'Delete'] : null}
         connectionLineStyle={{ stroke: 'var(--accent)', strokeWidth: 1.75 }}
         className="workflow-react-flow"
       >
@@ -368,8 +405,20 @@ function DesignerCanvas({ workflow, roles }: { workflow: Workflow; roles: Role[]
           </div>
         </div>
       )}
-      {editable && <NodePalette onAddNode={handleAddNode} workflow={workflow}
-        selectedEdge={edges.find(e=>e.selected)?.id}/>}
+      {editable && <NodePalette onAddNode={handleAddNode} workflow={workflow} selectedEdge={selectedEdge?.id}/>}
+      {editable && workflow.nodes.length > 1 && (
+        <Button className="absolute top-3 left-20 z-20 shadow-ctrl max-[1023px]:top-auto max-[1023px]:left-3 max-[1023px]:bottom-[calc(var(--workflow-minimap-bottom)+44px)] max-[359px]:px-2"
+          aria-haspopup="dialog"
+          onClick={() => connect({source: selectedEdge?.source ?? selectedNode?.id, edgeId: selectedEdge?.id})}>
+          <Link2 size={14} />Düğümleri bağla
+        </Button>
+      )}
+      {editable && connectionEditor && (
+        <ConnectionEditor workflow={workflow} initial={connectionEditor} close={message => {
+          connect(undefined)
+          if (message) setToast({kind:'success', message})
+        }} />
+      )}
       <ValidationPanel issues={validationIssues} workflow={workflow} onSelectNode={selectNode} />
       {editable && selectedNode && (
         <NodeConfigPanel

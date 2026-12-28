@@ -1,8 +1,11 @@
 import type { FormField } from './types.ts'
 
+export function validSpan(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 3 && value <= 12
+}
+
 export function fieldSpan(field: FormField, legacyDetail = false) {
-  if (field.span !== undefined && Number.isInteger(field.span) && field.span >= 3 && field.span <= 12)
-    return field.span
+  if (validSpan(field.span)) return field.span
   if (field.half) return 6
   return legacyDetail && !['textarea', 'grid', 'lines'].includes(field.type) ? 6 : 12
 }

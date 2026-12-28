@@ -1,6 +1,7 @@
 import { useState, type DragEvent } from 'react'
 import { GripVertical } from 'lucide-react'
-import type { FormFieldType } from '../../domain/types'
+import type { StudioTool } from './studioFields'
+import { RowTemplates } from './RowTemplates'
 import { fieldSpan } from '../../domain/layout'
 import { FormLayout } from '../requests/FormLayout'
 import { ResizeHandle } from './FieldWidth'
@@ -13,7 +14,7 @@ export function StudioCanvas({
   studio,
 }: {
   fields: StudioField[]
-  tools: Record<FormFieldType, string>
+  tools: Record<StudioTool, string>
   studio: ReturnType<typeof useStudioFields>
 }) {
   const { selected, choose, patch, drop, slot, indicate } = studio
@@ -53,6 +54,7 @@ export function StudioCanvas({
           Birden fazla seç
         </label>
       </div>
+      <RowTemplates studio={studio} />
       <div className="grid grid-cols-12 gap-3" aria-hidden="true">
         {Array.from({ length: 12 }, (_, i) => (
           <div
@@ -103,9 +105,10 @@ export function StudioCanvas({
                 </span>
                 <span className="mt-1 flex items-center gap-1 text-xs text-(--fg-2)">
                   <span className="mr-auto truncate">
-                    {f.mask ? 'Maskeli giriş' : tools[f.type]} / @{f.key}
+                    {f.mask ? 'Maskeli giriş' : tools[f.widget ?? f.type]} / @{f.key}
                     {f.dateFrom ? ' / @' + f.dateFrom : ''}
                     {f.fill ? ' / SQL' : ''}
+                    {f.framed ? ' / Kart' : ''}
                     {f.visibleIf || f.requiredIf || f.requiredAbove || f.reviewIf ? ' / Koşullu' : ''}
                   </span>
                   <span className="shrink-0 tabular-nums">{span}/12</span>

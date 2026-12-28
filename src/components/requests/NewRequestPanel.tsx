@@ -1,6 +1,7 @@
 import { useUiStore } from '../../state/uiStore'
 import { visibleFields,canEdit } from '../../domain/formAccess'
 import { formEvents,loadRows } from '../../domain/formEvents'
+import { FieldWidget } from './FieldWidget'
 import { MaskedInput } from './MaskedInput'
 import { FormLayout } from './FormLayout'
 import {DataGrid} from './DataGrid'
@@ -78,7 +79,7 @@ export function FieldControl({
   return (
     <div>
       <label
-        htmlFor={id}
+        htmlFor={field.widget === 'rating' || field.type === 'radio' ? undefined : id}
         className="mb-1.5 block text-xs font-medium text-(--fg-2)"
       >
         {field.label}{field.money?' (₺)':''}
@@ -96,6 +97,9 @@ export function FieldControl({
           value={computedValue != null ? formatFormFieldValue(field,computedValue) : ''}
           className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
         />
+      ) : field.widget ? (
+        <FieldWidget key={field.key} id={id} field={field} options={options} value={value}
+          onChange={onChange} invalid={!!error} describedBy={shared['aria-describedby']} />
       ) : field.type==='grid' ? (
         <DataGrid tools={field.tools} importOptions={importOptions} columns={field.grid??[]} options={options} label={field.label} text={value} onChange={onChange}/>
       ) : field.type==='lines' ? (

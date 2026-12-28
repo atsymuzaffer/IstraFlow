@@ -186,6 +186,7 @@ function configurationFromDraft(
           label: field.label,
           type: field.type,
           required: field.required,
+          widget:field.widget, tabletSpan:field.tabletSpan, phoneSpan:field.phoneSpan, framed:field.framed,
           mask:field.mask, dateFrom:field.dateFrom, span:field.span, newRow:field.newRow, help:field.help, placeholder:field.placeholder, requiredIf:field.requiredIf,
           viewRoles:field.viewRoles, editRoles:field.editRoles, events:field.events, tools:field.tools,
           grid:field.grid, tab:field.tab, fill:field.fill, requiredAbove:field.requiredAbove, section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf, reviewIf:field.reviewIf,
@@ -722,7 +723,7 @@ export function NodeConfigPanel({
                               value={field.type}
                               onChange={(value) =>
                                 updateFormField(field.draftId, {
-                                  type: value as FormFieldType, dateFrom:undefined, mask:undefined, grid:value==='grid'?orderColumns():undefined,lookupId:undefined, choices:undefined, computed:undefined, fill:undefined, reviewIf:undefined, visibleIf:undefined, requiredIf:undefined, requiredAbove:undefined,
+                                  type: value as FormFieldType, widget:undefined, dateFrom:undefined, mask:undefined, grid:value==='grid'?orderColumns():undefined,lookupId:undefined, choices:undefined, computed:undefined, fill:undefined, reviewIf:undefined, visibleIf:undefined, requiredIf:undefined, requiredAbove:undefined,
                                 })
                               }
                               invalid={Boolean(typeIssue)}

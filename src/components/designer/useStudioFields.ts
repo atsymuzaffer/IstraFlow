@@ -2,6 +2,8 @@ import { useRef, useState, type KeyboardEvent, type DragEvent } from 'react'
 import type { FormFieldType } from '../../domain/types'
 import { phoneMask } from '../../domain/structuredInput'
 import { renameDependencies } from '../../domain/fields'
+import { widgetTypes, type Widget } from '../../domain/widgets'
+import { fieldGroups } from '../../domain/layout'
 import { orderColumns } from '../../domain/grid'
 import { duplicateFields, moveFields, type StudioTool, type StudioField as Field } from './studioFields'
 
@@ -72,18 +74,75 @@ export function useStudioFields(
   function patch(p: Partial<Field>) {
     change(
       fields.map((f) => {
-        if (selected.includes(f)) return { ...f, ...p }
+        if (selected.includes(f)) {
+          const next = { ...f, ...p }
+          if (next.computed || next.fill) next.widget = undefined
+          return next
+        }
         if (p.key === undefined || !field.key) return f
         return renameDependencies(f, field.key, p.key)
       }),
     )
   }
-  function add(tool: StudioTool, at = fields.length) {
+  function createFields() {
     let num = fields.length + 1
-    function create(type: FormFieldType, label: string): Field {
+    return (type: FormFieldType, label: string): Field => {
       while (fields.some((f) => f.key.trim().toLowerCase() === 'alan' + num)) num++
       return { type, required: false, label, key: 'alan' + num++, draftId: nextId() }
     }
+  }
+  function canArrange(widths: number[]) {
+    return (
+      selected.length === widths.length &&
+      last - first + 1 === widths.length &&
+      fieldGroups(selected).length === 1
+    )
+  }
+  function arrange(widths: number[], insert: boolean) {
+    if (!insert && !canArrange(widths)) return
+    const create = createFields()
+    const items = widths.map((span, index) => {
+      const item = insert
+        ? { ...create('text', 'Metin ' + (index + 1)), tab: field?.tab, section: field?.section }
+        : selected[index]
+      return { ...item, span, half: undefined, newRow: index === 0 }
+    })
+    const next = [...fields]
+    next.splice(insert ? last + 1 : first, insert ? 0 : widths.length, ...items)
+    change(
+      next,
+      items.map((item) => item.draftId),
+    )
+  }
+  function changeType(type: FormFieldType) {
+    if (!field || field.type === type || selected.length !== 1) return
+    if (
+      (field.computed ||
+        field.fill ||
+        field.mask ||
+        field.choices?.length ||
+        field.grid ||
+        field.lookupId ||
+        field.dateFrom) &&
+      !window.confirm('Alana özgü seçenekler ve veri ayarları kaldırılacak. Devam edilsin mi?')
+    )
+      return
+    patch({
+      type,
+      widget: undefined,
+      grid: type === 'grid' ? orderColumns() : undefined,
+      choices: undefined,
+      lookupId: undefined,
+      dateFrom: undefined,
+      mask: undefined,
+      money: undefined,
+      computed: undefined,
+      fill: undefined,
+      tools: undefined,
+    })
+  }
+  function add(tool: StudioTool, at = fields.length) {
+    const create = createFields()
     let items: Field[]
     if (tool === 'dateRange') {
       const start = { ...create('date', 'Başlangıç tarihi'), span: 6, newRow: true }
@@ -91,8 +150,17 @@ export function useStudioFields(
       items = [start, end]
     } else if (tool === 'masked') {
       items = [{ ...create('text', 'Telefon numarası'), mask: phoneMask }]
+    } else if (Object.hasOwn(widgetTypes, tool)) {
+      const widget = tool as Widget
+      const type = widgetTypes[widget]
+      const choices = ['radio', 'multi', 'select'].includes(type)
+        ? ['Seçenek 1', 'Seçenek 2', 'Seçenek 3']
+        : undefined
+      items = [{ ...create(type, tools[tool]), widget, choices }]
     } else {
-      items = [{ ...create(tool, tools[tool]), grid: tool === 'grid' ? orderColumns() : undefined }]
+      items = [
+        { ...create(tool as FormFieldType, tools[tool]), grid: tool === 'grid' ? orderColumns() : undefined },
+      ]
     }
     const next = [...fields]
     next.splice(at, 0, ...items)
@@ -186,6 +254,9 @@ export function useStudioFields(
     last,
     choose,
     patch,
+    arrange,
+    canArrange,
+    changeType,
     add,
     remove,
     copy,

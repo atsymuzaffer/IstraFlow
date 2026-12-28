@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useRef, type MouseEvent, type PointerEvent } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { AlertTriangle, CircleX, type LucideIcon } from 'lucide-react'
 import { CONDITION_BRANCH_KEYS } from '../../domain/branches'
@@ -12,6 +12,7 @@ function TargetHandle() {
     <Handle
       id="target"
       type="target"
+      title="Giriş noktası"
       position={Position.Left}
       className="workflow-handle"
     />
@@ -23,6 +24,7 @@ function SourceHandle({ id = 'source', top }: { id?: string; top?: string }) {
     <Handle
       id={id}
       type="source"
+      title={id === 'source' ? 'Çıkış noktasını hedef düğüme sürükleyin' : id === 'source-match' ? 'Koşul sağlanırsa' : 'Koşul sağlanmazsa'}
       position={Position.Right}
       className="workflow-handle"
       style={top ? { top } : undefined}
@@ -54,6 +56,21 @@ function NodeHeader({
 }
 
 function IstraNodeComponent({ data, selected }: NodeProps<IstraFlowNode>) {
+  // Dropping on the source card itself can generate a click on the card
+  // instead of its port. Do not let that click open the full-screen inspector.
+  const fromPort = useRef(false)
+  const portEvents = {
+    onPointerDownCapture(event: PointerEvent<HTMLDivElement>) {
+      fromPort.current = event.target instanceof Element && !!event.target.closest('.react-flow__handle')
+    },
+    onClick(event: MouseEvent<HTMLDivElement>) {
+      if ((event.detail && fromPort.current) ||
+        (event.target instanceof Element && event.target.closest('.react-flow__handle'))) {
+        event.stopPropagation()
+      }
+      fromPort.current = false
+    },
+  }
   const node = data.workflowNode
   const Icon = NODE_TYPE_ICONS[node.type]
   const title = nodeDisplayLabel(node)
@@ -71,6 +88,7 @@ function IstraNodeComponent({ data, selected }: NodeProps<IstraFlowNode>) {
   if (node.type === 'start' || node.type === 'end') {
     return (
       <div
+        {...portEvents}
         className={`workflow-node-pill workflow-node-accent-${node.type} ${stateClasses}`}
         title={title}
       >
@@ -101,6 +119,7 @@ function IstraNodeComponent({ data, selected }: NodeProps<IstraFlowNode>) {
   if (node.type === 'condition') {
     return (
       <div
+        {...portEvents}
         className={`workflow-node-condition workflow-node-accent-condition ${stateClasses}`}
         title={title}
       >
@@ -118,6 +137,7 @@ function IstraNodeComponent({ data, selected }: NodeProps<IstraFlowNode>) {
 
   return (
     <div
+      {...portEvents}
       className={`workflow-node-card workflow-node-accent-${node.type} ${stateClasses}`}
       title={title}
     >

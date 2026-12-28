@@ -68,6 +68,10 @@ export interface FormField extends FieldAccess {
   /** Legacy flag for forms created before the responsive grid. */
   half?: boolean
   span?: number
+  tabletSpan?: number
+  phoneSpan?: 6 | 12
+  framed?: boolean
+  widget?: import('./widgets.ts').Widget
   newRow?: boolean
   help?: string
   placeholder?: string

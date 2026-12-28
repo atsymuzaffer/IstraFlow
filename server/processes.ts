@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { hasRole, inAudience } from '../src/domain/access.ts'
+import { hasRole, inAudience, isActive } from '../src/domain/access.ts'
 import {
   convert,
   fieldType,
@@ -34,7 +34,7 @@ import { Problem, readWorkspace, transaction, writeWorkspace } from './database.
 import { prepareValues } from './formAccess.ts'
 import { definitionById, queryLookup } from './lookup.ts'
 import { runWrites } from './mutation.ts'
-import { findWorkflow, isActive } from './workflows.ts'
+import { findWorkflow } from './workflows.ts'
 
 type Read = Extract<Automation, { kind: 'read' }>
 type Fork = Extract<Automation, { kind: 'fork' }>

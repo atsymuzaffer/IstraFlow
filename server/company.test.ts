@@ -263,6 +263,22 @@ test('backup and restore preserve history and revoke sessions without overwritin
   copy.close()
 })
 
+test('review access exposes the assigned process without granting portal start rights', async t => {
+  const { call, command } = await fixture(t)
+  const managerView = async () => {
+    const { state } = await (await call('Manager', 'state')).json() as { state: AppState }
+    return state.workflows.map(w => w.id)
+  }
+  assert.deepEqual(await managerView(), [])
+  const workflowId = 'wf-purchase-approval'
+  const submit = { action: 'submitRequest', workflowId, formData: { product: 'Pen', quantity: 1, unitPrice: 5 } }
+  assert.equal((await command('Requester', submit)).status, 200)
+  assert.deepEqual(await managerView(), [workflowId])
+  assert.equal((await call('Manager', 'catalog')).status, 403)
+  assert.equal((await call('Manager', 'options/' + workflowId)).status, 403)
+  assert.equal((await command('Manager', submit)).status, 403)
+})
+
 test('published audience rules protect the catalog, drafts, lists and submissions', async t => {
   const { db, call, command } = await fixture(t)
   const create = await command('Admin', { action:'createProcess', template:'general', name:'İzmir BT' })

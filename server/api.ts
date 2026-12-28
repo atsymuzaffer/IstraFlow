@@ -8,14 +8,14 @@ import { report, csvReport } from './reports.ts'
 import { z } from 'zod'
 import { driveProcesses } from './processes.ts'
 import { inspectWrite } from './mutation.ts'
-import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
+import { permitted, hasRole, inAudience, isActive, canStartProcess } from '../src/domain/access.ts'
 import { activate, auditLog, directory, updateStaff } from './staff.ts'
 import express from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { currentUser, digest, lifetime, signIn } from './auth.ts'
 import { dispatch, findReplay, visibleState } from './commands.ts'
 import { columns, connections, formOptions, listLookups, parseLookup, queryLookup, saveLookup } from './lookup.ts'
-import { findWorkflow, isActive } from './workflows.ts'
+import { findWorkflow } from './workflows.ts'
 import { Problem, readWorkspace } from './database.ts'
 
 export function createApp(db: DatabaseSync) {
@@ -191,7 +191,7 @@ export function createApp(db: DatabaseSync) {
   app.get('/api/catalog', (req, res) => {
     const actor = currentUser(db, token(req))
     if (!hasRole(actor, 'Requester')) throw new Problem(403, 'Yetkiniz yok.')
-    const available = readWorkspace(db).state.workflows.filter(w => isActive(w) && inAudience(actor, w))
+    const available = readWorkspace(db).state.workflows.filter(w => canStartProcess(actor, w))
     const families = new Set(db.prepare('SELECT family FROM pins WHERE user_id=?').all(actor.id).map(r => r.family))
     const draftTimes = new Map(db.prepare('SELECT workflow,updated FROM drafts WHERE user_id=?').all(actor.id)
       .map(r => [r.workflow, r.updated]))
@@ -203,7 +203,7 @@ export function createApp(db: DatabaseSync) {
   app.post('/api/catalog/:id', (req, res) => {
     const actor = currentUser(db, token(req))
     const workflow = findWorkflow(readWorkspace(db).state, req.params.id)
-    if (!hasRole(actor, 'Requester') || !isActive(workflow) || !inAudience(actor, workflow)) {
+    if (!canStartProcess(actor, workflow)) {
       throw new Problem(403, 'Yetkiniz yok.')
     }
     if (typeof req.body?.pinned !== 'boolean') throw new Problem(400, 'Geçersiz seçim.')
@@ -221,7 +221,7 @@ export function createApp(db: DatabaseSync) {
   }).post((req,res)=>{
     const actor=currentUser(db,token(req))
     const workflow=findWorkflow(readWorkspace(db).state,req.params.id)
-    if (!hasRole(actor,'Requester') || !isActive(workflow) || !inAudience(actor,workflow)) throw new Problem(403,'Yetkiniz yok.')
+    if (!canStartProcess(actor, workflow)) throw new Problem(403,'Yetkiniz yok.')
     const values=req.body?.values
     if (!values || Array.isArray(values) || typeof values!=='object' || !Object.values(values).every(v=>typeof v==='string')) throw new Problem(400,'Formu kontrol edin.')
     db.prepare('INSERT OR REPLACE INTO drafts VALUES (?,?,?,?)').run(actor.id,req.params.id,JSON.stringify(projectValues(visibleFields(formFieldsOf(workflow),actor),values)),new Date().toISOString())

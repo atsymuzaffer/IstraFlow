@@ -7,12 +7,12 @@ import { checkGrid, columnTypes, gridLimit, rowsOf } from '../src/domain/grid.ts
 import { linkAutomation } from './processes.ts'
 import { linkLookups } from './lookup.ts'
 import { plan } from './mutation.ts'
-import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
+import { permitted, hasRole, inAudience, canStartProcess } from '../src/domain/access.ts'
 import { checkResubmission, updateRequest } from './requests.ts'
 import type { LookupOption } from '../src/domain/lookup.ts'
 import { fillForms } from '../src/domain/lookup.ts'
 import { FIELD_TYPES, fieldVisible } from '../src/domain/fields.ts'
-import { createProcess, findWorkflow, isActive, manageWorkflow } from './workflows.ts'
+import { createProcess, findWorkflow, manageWorkflow } from './workflows.ts'
 import { z } from 'zod'
 import type { DatabaseSync } from 'node:sqlite'
 import { createWorkflowService } from '../src/domain/service.ts'
@@ -185,7 +185,7 @@ export function visibleState(state: AppState, actor: Persona): AppState {
   return {
     ...state,
     workflows: permitted(actor, 'design') ? state.workflows.map(redact)
-      : state.workflows.filter(w => (isActive(w) && inAudience(actor,w)) || included.has(w.id)).map(redact),
+      : state.workflows.filter(w => canStartProcess(actor, w) || included.has(w.id)).map(redact),
     roles: state.roles.filter(r => r.name !== 'Requester'),
     personas: [actor], executions,
     requests: state.requests.flatMap(r => requests.get(r.id)??[]),
@@ -213,11 +213,15 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     requireAccess(hasRole(actor, 'Requester'))
     const correction=state.requests.find(r=>r.id===input.correctionId && r.workflowId===input.workflowId && r.ownerId===actor.id)
     const execution=state.executions.find(e=>e.requestId===correction?.id && e.returned && e.status==='running')
-    if (input.correctionId) requireAccess(!!execution && !input.sourceId)
-    else requireAccess(state.workflows.some(w => w.id === input.workflowId && isActive(w)))
-    if (input.sourceId) checkResubmission(state, actor, input.sourceId, findWorkflow(state, input.workflowId))
-    const workflow = findWorkflow(state, input.workflowId)
-    requireAccess(inAudience(actor,workflow))
+    const workflow = state.workflows.find(w => w.id === input.workflowId)
+    if (!workflow) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
+    if (input.correctionId) {
+      // Corrections use their original version even after a new one is published.
+      requireAccess(!!execution && !input.sourceId && inAudience(actor, workflow))
+    } else {
+      requireAccess(canStartProcess(actor, workflow))
+    }
+    if (input.sourceId) checkResubmission(state, actor, input.sourceId, workflow)
     const fields = formFieldsOf(workflow)
     prepareValues(workflow,actor,input.formData,correction?.formData)
     const derived = fillForms(fields, input.formData, Object.fromEntries(options))

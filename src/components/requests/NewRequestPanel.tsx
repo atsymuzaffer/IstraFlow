@@ -1,3 +1,4 @@
+import { useUiStore } from '../../state/uiStore'
 import { visibleFields,canEdit } from '../../domain/formAccess'
 import { formEvents,loadRows } from '../../domain/formEvents'
 import { MaskedInput } from './MaskedInput'
@@ -10,7 +11,7 @@ import { fillForms } from '../../domain/lookup'
 import { formPages, selections } from '../../domain/fields'
 import { countLabel, t } from '../../lib/i18n'
 import type { LookupOption } from '../../domain/lookup'
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { AlertTriangle, Check, ClipboardList, Plus } from 'lucide-react'
 import type { FormField, FormValues, Persona, Request, Workflow } from '../../domain/types'
@@ -222,6 +223,17 @@ export function NewRequestPanel({
     () => workflows.find((w) => w.id === workflowId),
     [workflows, workflowId],
   )
+  const formTitle = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (initialId) formTitle.current?.focus({ preventScroll: true })
+  }, [initialId])
+  const [savedInputs, setSavedInputs] = useState(inputs)
+  const dirty = team && !!workflow && step === 'form' && inputs !== savedInputs
+  useEffect(() => {
+    if (!dirty) return
+    useUiStore.setState({ formDirty: true })
+    return () => { useUiStore.setState({ formDirty: false }) }
+  }, [dirty])
   const fields = useMemo(
     () => {
       if(!workflow)return []
@@ -319,7 +331,11 @@ export function NewRequestPanel({
   async function draft(save:boolean) {
     try {
       const data = await api('drafts/'+encodeURIComponent(workflowId??''), save ? {values}:undefined)
-      if (!save && data.values) setValues(data.values)
+      if (save) setSavedInputs(inputs)
+      else if (data.values) {
+        setValues(data.values)
+        setSavedInputs(data.values)
+      }
       notify(save ? 'Taslak kaydedildi.' : data.values ? 'Taslak açıldı.' : 'Kayıtlı taslak yok.')
     } catch(e) {notify((e as Error).message)}
   }
@@ -501,7 +517,7 @@ export function NewRequestPanel({
   return (
     <div className="flex flex-col gap-4 px-6 py-6">
       <div>
-        <h2 className="text-base font-semibold text-(--fg-1)">
+        <h2 ref={formTitle} tabIndex={-1} className="text-base font-semibold text-(--fg-1)">
           {workflow?.name ?? t('Yeni talep')}
         </h2>
         <p className="mt-1 text-[13px] text-(--fg-2)">

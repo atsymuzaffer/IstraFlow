@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import {
@@ -8,9 +9,9 @@ import {
 export type ViewId = NavigationView
 
 interface UiState {
-  launchId: string | null
-  draftValues: Record<string,string> | undefined
-  startProcess: (id?:string, draftValues?:Record<string,string>) => void
+  launch: { id?: string; draftValues?: Record<string, string>; sequence: number } | null
+  formDirty: boolean
+  startProcess: (id?: string, draftValues?: Record<string, string>) => boolean
   view: ViewId
   personaId: string | null
   /** UI-only request selection shared by Requests and cross-view navigation. */
@@ -54,12 +55,18 @@ export const useUiStore = create<UiState>()(
         })
       }
 
+      const leaveForm = () =>
+        !get().formDirty || window.confirm(t('Formdaki kaydedilmemiş değişiklikler silinecek. Devam edilsin mi?'))
+
       return {
-        launchId: null,
-        draftValues: undefined,
-        startProcess: (id = '', draftValues) => {
-          set({view:'requests', launchId:id, draftValues, selectedDesignerNodeId:null})
+        launch: null,
+        formDirty: false,
+        startProcess: (id, draftValues) => {
+          if (!leaveForm()) return false
+          const sequence = (get().launch?.sequence ?? 0) + 1
+          set({ view: 'requests', launch: { id, draftValues, sequence }, selectedDesignerNodeId: null })
           recordNavigation()
+          return true
         },
         view: 'designer',
         personaId: null,
@@ -67,8 +74,8 @@ export const useUiStore = create<UiState>()(
         selectedApprovalExecutionId: null,
         selectedDesignerNodeId: null,
         setView: (view) => {
-          if (get().view === view) return
-          set({ view, launchId:null, draftValues:undefined, selectedDesignerNodeId: null })
+          if ((get().view === view && !get().launch) || !leaveForm()) return
+          set({ view, launch: null, selectedDesignerNodeId: null })
           recordNavigation()
         },
         setPersonaId: (personaId) => set({ personaId }),
@@ -96,13 +103,13 @@ export const useUiStore = create<UiState>()(
         },
         openRequest: (requestId) => {
           const current = get()
-          if (current.view === 'requests' && current.selectedRequestId === requestId) return
-          set({ view: 'requests', launchId:null, draftValues:undefined, selectedRequestId: requestId, selectedDesignerNodeId: null })
+          if (!current.launch && current.view === 'requests' && current.selectedRequestId === requestId) return
+          set({ view: 'requests', launch: null, selectedRequestId: requestId, selectedDesignerNodeId: null })
           recordNavigation()
         },
         restoreNavigation: (view, selectedRequestId, selectedApprovalExecutionId) => {
           set({
-            launchId:null, draftValues:undefined, view,
+            launch: null, view,
             selectedRequestId,
             selectedApprovalExecutionId,
             selectedDesignerNodeId: null,

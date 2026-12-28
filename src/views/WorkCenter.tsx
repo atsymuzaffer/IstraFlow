@@ -10,7 +10,8 @@ import { inputClass } from '../components/ui/controls'
 import { useUiStore } from '../state/uiStore'
 import { useDomainState } from '../state/useDomainState'
 import { useSelectedPersona } from '../state/useSelectedPersona'
-import { hasRole, inAudience } from '../domain/access'
+import { canStartProcess } from '../domain/access'
+import { catalogFolder, processCatalog } from '../lib/processCatalog'
 import { listPendingApprovals, overdue } from '../domain/engine'
 import { requestTitle } from '../lib/requests'
 import { buildInboxItems } from '../lib/inbox'
@@ -55,7 +56,7 @@ export function WorkCenter() {
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   const [favorites, update] = useState<Favorites>({ pinned: [], drafts: {} })
-  const canStart = hasRole(persona, 'Requester')
+  const canStart = state.workflows.some(w => canStartProcess(persona, w))
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 60000)
     return () => clearInterval(timer)
@@ -120,20 +121,11 @@ export function WorkCenter() {
     if (!('approval' in item)) return queue === 'mine'
     return queue === 'mine' ? item.personal : queue === 'shared' ? !item.personal : item[queue]
   }), taskFilter)
-  const catalog = state.workflows
-    .filter(
-      (w) =>
-        inAudience(persona, w) &&
-        (!w.lifecycle || w.lifecycle === 'active') &&
-        [w.name, w.description, w.folder, w.audience?.department]
-          .join(' ')
-          .toLocaleLowerCase('tr')
-          .includes(query.trim().toLocaleLowerCase('tr')),
-    )
+  const catalog = processCatalog(state.workflows, persona, query)
     .sort((a, b) => Number(favorites.pinned.includes(b.id)) - Number(favorites.pinned.includes(a.id)))
   const folders = new Map<string, typeof catalog>()
   for(const w of catalog) {
-    const name=favorites.pinned.includes(w.id)?'Sabitlenenler':w.folder||w.audience?.department||'Genel'
+    const name=favorites.pinned.includes(w.id)?'Sabitlenenler':catalogFolder(w)
     if(!folders.has(name))folders.set(name,[])
     folders.get(name)!.push(w)
   }

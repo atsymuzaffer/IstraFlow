@@ -3,10 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { validateWorkflow } from '../src/domain/engine.ts'
 import type { AppState, Workflow } from '../src/domain/types.ts'
 import { Problem } from './database.ts'
-
-export function isActive(workflow: Workflow) {
-  return !workflow.lifecycle || workflow.lifecycle === 'active'
-}
+import { isActive } from '../src/domain/access.ts'
 
 export function findWorkflow(state: AppState, id: string) {
   const workflow = state.workflows.find(w => w.id === id)

@@ -3,6 +3,11 @@ export const english = import.meta.env.MODE === 'team' && typeof window !== 'und
   && new URLSearchParams(window.location.search).get('lang') === 'en'
 
 const en = {
+  'Yönetim alanı': 'Management', 'Süreçler': 'Processes', 'Süreç başlat': 'Start process',
+  'Genel': 'General', 'Menüde süreç ara': 'Search the process menu', 'Menüyü kapat': 'Close menu',
+  'Başlatabileceğiniz süreç yok.': 'No processes are available to start.',
+  'Eşleşen süreç yok.': 'No matching processes.',
+  'Formdaki kaydedilmemiş değişiklikler silinecek. Devam edilsin mi?': 'Discard unsaved form changes and continue?',
   'Başlık, talep numarası, süreç, gönderen, adım veya rol': 'Title, request number, process, sender, step or role',
   'İş ara': 'Search tasks', 'Tüm süreçler': 'All processes', 'Sürece göre filtrele': 'Filter by process',
   'Süreçte iş kalmadı': 'No remaining tasks for this process', 'Bu filtrede iş yok.': 'No matching tasks.',

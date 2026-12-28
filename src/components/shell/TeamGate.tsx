@@ -1,6 +1,7 @@
 import { english, t } from '../../lib/i18n'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, refresh, workflowService } from '../../domain/client'
+import { managementHome } from '../../lib/navigation'
 import { useUiStore } from '../../state/uiStore'
 import { LogoLockup } from '../brand/Logo'
 import { Button } from '../ui/Button'
@@ -18,10 +19,8 @@ export function TeamGate({ children }: { children: ReactNode }) {
     refresh().then(ok => {
       if (!active) return
       if (!ok) return setStatus('login')
-      const role = workflowService.getState().personas[0].role
-      useUiStore.getState().restoreNavigation(
-        role === 'Admin' ? 'designer' : 'home', null, null,
-      )
+      const actor = workflowService.getState().personas[0]
+      useUiStore.getState().restoreNavigation(managementHome(actor) ?? 'home', null, null)
       setStatus('ready')
     }).catch(cause => {
       if (active && cause.message === 'activation') return setStatus('activate')

@@ -25,6 +25,31 @@ TLS at a trusted reverse proxy and set ISTRA_SECURE=1 to require HTTPS cookies.
 Sessions expire after eight hours. The in-process login limit applies to the
 connecting address, shared by all clients behind a proxy.
 
+## User portal and management
+
+Staff sign in to **İş merkezim**. Open **Süreçler** in the sidebar, expand a
+folder and select the process name. On phones use the bottom **Süreçler**
+button. On tablets use the folder tree icon. Searching opens matching branches
+temporarily. Clearing search restores the previous folder selection.
+
+The selected form opens in the workspace. Use **Taslağı kaydet** to save work
+and **Taslağa dön** in the work center to resume it. Opening a form creates no
+request. Select **Talebi Oluştur** to submit, then track progress in **Talepler**.
+The work center also offers pins, pending reviews and personal history.
+
+Accounts with management permissions land on their first authorized tool.
+**Kullanıcı portalı** switches to everyday work. **Yönetim alanı** returns to
+the management tools. Admins also need the Requester role to start a process.
+
+In **Akış Tasarımı**, open **Başlatma yetkisi** on a draft. Set **Katalog klasörü**
+to a path such as `Bilgi Teknolojileri / Servisler`. Empty paths use the
+department or the general folder. Choose the branch, department and additional
+roles, save and publish. Folder names only group entries. Start rights apply
+to each published process separately. Review access and personal history do
+not confer start rights. Refresh an open portal after a publication.
+
+[Desktop portal](screenshots/team/portal.png) · [Start form](screenshots/team/portal-form.png) · [Phone menu](screenshots/team/portal-mobile.png) · [Management](screenshots/team/portal-management.png)
+
 ## API
 
 POST JSON with X-Istra set to 1 to /api/login (login, password) or /api/logout

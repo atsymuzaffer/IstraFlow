@@ -1,4 +1,5 @@
 // Exercise the real designer, review buttons and linked requests in an isolated workspace.
+import { checkPortal } from './check-portal.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
@@ -19,9 +20,12 @@ const state = () => readWorkspace(db).state
 async function capture(page, name) {
   if (process.env.ISTRA_SHOTS) await page.screenshot({ path: process.env.ISTRA_SHOTS + '/' + name + '.png' })
 }
-async function login(login, role) {
+async function login(login, role, profile) {
   const password = randomUUID()
   await createUser(db, { login, name: login, role, password })
+  if (profile) {
+    db.prepare('INSERT INTO staff SELECT id,1,0,? FROM users WHERE login=?').run(JSON.stringify(profile), login)
+  }
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   page.setDefaultTimeout(10000)
   page.on('pageerror', (error) => errors.push(error.message))
@@ -53,6 +57,9 @@ try {
   const targets = []
   for (const name of ['Depo kontrolü', 'Fabrika planlama']) {
     targets.push(await draft(name))
+    await button(designer, 'Başlatma yetkisi').click()
+    await designer.getByLabel('Katalog klasörü').fill('Üretim / Lojistik')
+    await commit(designer, 'Yetkiyi kaydet', 'audience')
     await commit(designer, 'Yayımla', 'publish')
     await button(designer, 'Yeni sürüm').waitFor()
   }
@@ -135,6 +142,7 @@ try {
     await commit(manager, 'Onayla', 'approve')
     assert.equal(state().requests[0].status, i ? 'approved' : 'in-progress')
   }
+  await checkPortal({ designer, owner, manager, draft, button, login, commit, state, capture })
   assert.deepEqual(errors, [])
   console.log(
     'Connected processes passed: design, publish, custom action, two child approvals, navigation and mobile layout.',

@@ -1,11 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { parseMutation } from '../src/domain/mutation.ts'
-import { permitted } from '../src/domain/access.ts'
+import { permitted, isActive } from '../src/domain/access.ts'
 import type { Persona } from '../src/domain/types.ts'
 import type { TableUse } from '../src/domain/lookup.ts'
 import { readWorkspace } from './database.ts'
 import { listLookups } from './lookup.ts'
-import { isActive } from './workflows.ts'
 
 // Check references to one table against its metadata. Do not materialize
 // business values or disclose write steps to read-only source designers.

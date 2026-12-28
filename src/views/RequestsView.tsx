@@ -1,4 +1,5 @@
-import { hasRole, inAudience } from '../domain/access'
+import { processCatalog } from '../lib/processCatalog'
+import { hasRole, isActive } from '../domain/access'
 import { countLabel, t } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ClipboardList, Plus } from 'lucide-react'
@@ -27,21 +28,48 @@ const FILTERS: { id: StatusFilter; label: string }[] = [
   ...STATUS_FILTERS.map((id) => ({ id: id as StatusFilter, label: requestStatusLabel(id) })),
 ]
 
+// A direct launch gets the full workspace. Keep all fields and submission
+// identifiers local to this launch, even if the same process is reopened.
+export function RequestsView() {
+  const { workflows } = useDomainState()
+  const { persona } = useSelectedPersona()
+  const launch = useUiStore(s => s.launch)
+  const setView = useUiStore(s => s.setView)
+  const openRequest = useUiStore(s => s.openRequest)
+  if (!team || !launch || !hasRole(persona, 'Requester')) return <RequestBrowser />
+  return (
+    <>
+      <ViewHeader title={t('Süreç başlat')} />
+      <div key={launch.sequence} className="min-h-0 flex-1 overflow-auto">
+        <div className="mx-auto max-w-6xl">
+          <NewRequestPanel
+            initialId={launch.id}
+            initialDraft={launch.draftValues}
+            workflows={processCatalog(workflows, persona)}
+            actor={persona}
+            onCancel={() => setView('requests')}
+            onCreated={openRequest}
+          />
+        </div>
+      </div>
+    </>
+  )
+}
+
 /**
  * Requests view — master–detail per DESIGN.md §9: 320px list column
  * (--bg-sidebar) + detail pane. "Yeni Talep" opens the creation flow as a
  * dedicated panel state (not a modal). The detail pane renders the service
  * read model exposed by the service; no workflow rules live in this view.
  */
-export function RequestsView() {
+function RequestBrowser() {
   const state = useDomainState()
   const { requests, workflows } = state
   const { persona } = useSelectedPersona()
-  const canSubmit = !team || hasRole(persona, 'Requester')
+  const active = team ? processCatalog(workflows, persona) : workflows.filter(isActive)
+  const canSubmit = !team || active.length > 0
   const [query, search] = useState('')
-  const initialDraft = useUiStore(s => s.draftValues)
-  const launch = useUiStore(s=>s.launchId)
-  const [mode, setMode] = useState<'browse' | 'new' | Request>(launch!==null && canSubmit ? 'new' : 'browse')
+  const [mode, setMode] = useState<'browse' | 'new' | Request>('browse')
   const [filter, setFilter] = useState<StatusFilter>('all')
   const selectedRequestId = useUiStore((s) => s.selectedRequestId)
   const setSelectedRequestId = useUiStore((s) => s.setSelectedRequestId)
@@ -80,7 +108,6 @@ export function RequestsView() {
   const source = typeof mode === 'object' ? mode : undefined
   const workflowId = source?.workflowId ?? selected?.workflowId
   const family = workflows.find(w => w.id === workflowId)?.familyId ?? workflowId
-  const active = workflows.filter(w => (!team || inAudience(persona,w)) && (!w.lifecycle || w.lifecycle === 'active'))
   const related = active.filter(w => (w.familyId ?? w.id) === family)
   const correcting = source && state.executions.some(e=>e.requestId===source.id && e.returned && e.status==='running')
   const returned = selectedDetail?.execution?.returned && selectedDetail.execution.status==='running'
@@ -174,7 +201,6 @@ export function RequestsView() {
                   workflowName={workflowName(request.workflowId)}
                   selected={mode === 'browse' && selected?.id === request.id}
                   onSelect={() => {
-                    useUiStore.setState({launchId:null,draftValues:undefined})
                     setSelectedRequestId(request.id)
                     setMode('browse')
                     setMobileDetailOpen(true)
@@ -203,17 +229,15 @@ export function RequestsView() {
           )}
           <div className="min-h-0 flex-1 overflow-auto">
             {mode !== 'browse' ? (
-              <NewRequestPanel initialId={launch || undefined} initialDraft={initialDraft}
+              <NewRequestPanel
                 source={source} correcting={correcting}
                 workflows={available}
                 actor={persona}
                 onCancel={() => {
-                  useUiStore.setState({launchId:null,draftValues:undefined})
                   setMode('browse')
                   setMobileDetailOpen(false)
                 }}
                 onCreated={(id) => {
-                  useUiStore.setState({launchId:null,draftValues:undefined})
                   search('')
                   setFilter('all')
                   setSelectedRequestId(id)

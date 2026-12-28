@@ -100,7 +100,10 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
       {preview && <PathPreview workflow={workflow} roles={roles} close={()=>simulate(false)}/>}
       {open && workflow.lifecycle==='draft' && <div className="flex basis-full flex-wrap items-center gap-3 border-t border-(--border) pt-3 text-xs">
         <p className="basis-full text-(--fg-2)">Talep sahibi rolü gerekir. Boş bırakılan ölçütler sınırlama getirmez. Seçilen rollerden biri yeterlidir.</p>
-        <input className={inputClass()+' max-w-48'} aria-label="Katalog klasörü" placeholder="Katalog klasörü" maxLength={80} value={folder} onChange={e=>setFolder(e.target.value)}/>
+        <p className="basis-full text-(--fg-2)" id="folder-hint">
+          Sol menüde alt klasör oluşturmak için klasör adlarını / ile ayırın. Örneğin Bilgi Teknolojileri / Servisler.
+        </p>
+        <input className={inputClass()+' max-w-48'} aria-label="Katalog klasörü" aria-describedby="folder-hint" placeholder="Katalog klasörü" maxLength={80} value={folder} onChange={e=>setFolder(e.target.value)}/>
         <input className={inputClass()+' max-w-48'} aria-label="Şube" placeholder="Şube" maxLength={80} value={access.branch} onChange={e=>update({...access,branch:e.target.value})}/>
         <input className={inputClass()+' max-w-48'} aria-label="Departman" placeholder="Departman" maxLength={80} value={access.department} onChange={e=>update({...access,department:e.target.value})}/>
         {roles.map(r=><label key={r.id}><input type="checkbox" checked={access.roles.includes(r.name)} onChange={e=>update({...access,roles:e.target.checked?[...access.roles,r.name]:access.roles.filter(v=>v!==r.name)})}/> {roleLabel(r.name)}</label>)}

@@ -27,7 +27,7 @@ export default function App() {
 
   return (
     <div className="flex h-dvh bg-(--bg) text-(--fg-1) max-[1023px]:flex-col">
-      <Sidebar />
+      <Sidebar view={view} />
       <main className="flex min-w-0 flex-1 flex-col max-[1023px]:order-1">
         {team && <Updates />}
         {view === 'reports' && <ReportsView />}

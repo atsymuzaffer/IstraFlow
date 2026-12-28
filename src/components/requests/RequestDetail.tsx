@@ -13,6 +13,7 @@ import { requestStatusLabel, roleLabel } from '../../lib/trLabels'
 import { EmptyState } from '../ui/EmptyState'
 import { StatusBadge } from './StatusBadge'
 import { approvalRoleOf, nodeDisplayLabel, nodeTypeLabel } from '../../lib/workflowNodes'
+import { ProcessPath } from './ProcessPath'
 import { ExecutionTimeline } from './ExecutionTimeline'
 
 function statusSummary(
@@ -40,6 +41,7 @@ function failureMessage(history: RequestDetailReadModel['history']): string | nu
 
 interface RequestDetailProps {
   detail: RequestDetailReadModel
+  openLinked?: (id:string)=>void
   personas: Persona[]
 }
 
@@ -48,7 +50,7 @@ interface RequestDetailProps {
  * execution position, snapshot context, and append-only execution history.
  * It is presentational; all execution facts come from the service read seam.
  */
-export function RequestDetail({ detail, personas }: RequestDetailProps) {
+export function RequestDetail({ detail, personas, openLinked }: RequestDetailProps) {
   const { request, execution, workflow, currentNode, submitter, history } = detail
   const total = requestTotal(request)
   const fields = execution ? formFieldsOf(execution.workflowSnapshot).filter(f=>fieldVisible(f,request.formData)) : []
@@ -58,6 +60,10 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
   const role = correcting ? null : pending.length ? pending.join(' / ') : approvalRoleOf(currentNode)
   const currentLabel = correcting ? 'Başvuranda' : currentNode ? nodeDisplayLabel(currentNode) : null
   const error = failureMessage(history)
+  const waiting = execution?.status==='running' && currentNode?.type==='automation' && currentNode.config.kind==='fork'
+    ? currentNode.config : undefined
+  const deadline = waiting?.timeout && execution
+    ? formatDateTime(new Date(Date.parse(execution.updatedAt)+waiting.timeout*3600000).toISOString()) : null
 
   return (
     <div className="mx-auto max-w-[880px] px-7 py-6 max-[720px]:px-4">
@@ -126,7 +132,7 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
             {role && <span>{roleLabel(role)}</span>}
           </div>
         </div>
-        <div className="bg-(--surface) px-4 py-3">
+        <div className={`bg-(--surface) px-4 py-3 ${total===null && !waiting?'min-[721px]:col-span-2':''}`}>
           <div className="mb-0.5 flex items-center gap-1.5 text-xs text-(--fg-2)">
             <GitFork size={14} strokeWidth={2} aria-hidden="true" />
             {t('Akış kopyası')}
@@ -145,6 +151,13 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
             </div>
           )}
         </div>
+        {waiting && <div className={`bg-(--surface) px-4 py-3 ${total!==null?'min-[721px]:col-span-2':''}`}>
+          <div className="mb-0.5 flex items-center gap-1.5 text-xs text-(--fg-2)">
+            <Clock3 size={14} aria-hidden/> Bekleme bitişi
+          </div>
+          <div className="text-[13px] font-medium text-(--fg-1)">{deadline ?? 'Süre sınırı yok'}</div>
+          <p className="mt-0.5 text-xs text-(--fg-2)">Zorunlu kolların tamamlanması bekleniyor.</p>
+        </div>}
       </div>
 
       <div className="mb-6 rounded-lg border border-(--border) bg-(--surface) px-4 py-3">
@@ -192,6 +205,8 @@ export function RequestDetail({ detail, personas }: RequestDetailProps) {
           </FormLayout>
         )}
       </section>
+
+      {execution && <ProcessPath execution={execution} openLinked={openLinked}/>}
 
       <section aria-labelledby="request-history">
         <div className="mb-2.5 flex items-baseline justify-between gap-3">

@@ -337,7 +337,7 @@ export function saveLookup(db: DatabaseSync, actor: Persona, lookup: Lookup) {
   return { ...lookup, id }
 }
 
-function definitionById(db: DatabaseSync, id: string) {
+export function definitionById(db: DatabaseSync, id: string) {
   const row = db.prepare('SELECT definition FROM lookups WHERE id=?').get(id)
   if (!row) throw new Problem(422, 'Form veri kaynağı bulunamadı.')
   return parseLookup(JSON.parse(String(row.definition)))

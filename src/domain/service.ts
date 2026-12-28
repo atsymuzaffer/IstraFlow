@@ -110,6 +110,7 @@ export interface SubmitRequestInput {
 }
 
 export interface DecisionInput {
+  code?:string
   executionId: string
   actor: Persona
   comment?: string
@@ -169,6 +170,7 @@ export type ConfigureWorkflowNodeInput =
       rule: ConditionRule
       branches: ConditionBranchConfiguration[]
     })
+  | (ConfigureWorkflowNodeBase & { type:'automation';config:import('./automation.ts').Automation })
   | (ConfigureWorkflowNodeBase & { type:'timer'; minutes:number })
   | (ConfigureWorkflowNodeBase & { type:'notify'; message:string })
   | (ConfigureWorkflowNodeBase & { type: 'sql' } & import('./mutation.ts').Mutation)
@@ -246,7 +248,7 @@ const FORM_FIELD_TYPES = new Set<string>(FIELD_TYPES)
 const REQUEST_STATUSES = new Set(['in-progress', 'approved', 'rejected', 'failed', 'cancelled'])
 const EXECUTION_STATUSES = new Set(['running', 'approved', 'rejected', 'failed', 'cancelled'])
 const HISTORY_EVENT_TYPES = new Set([
-  'returned','corrected',
+  'automated','returned','corrected',
   'timer-fired',
   'sql-written',
   'attached',
@@ -341,6 +343,8 @@ function isWorkflowNode(value: unknown): boolean {
           value.config.group.rules.length <= 9 && value.config.group.rules.every(isRule)
         ))
       )
+    case 'automation':
+      return isRecord(value.config) && ['fork','read','route','set'].includes(String(value.config.kind))
     case 'timer':
       return isRecord(value.config) && typeof value.config.minutes==='number' &&
         Number.isInteger(value.config.minutes) && value.config.minutes>=1 && value.config.minutes<=525600
@@ -508,6 +512,8 @@ function createGraphNode(type: NodeType, position: Position): WorkflowNode {
         position,
         config: { rule: { field: 'total', operator: 'gte', value: 0 } },
       }
+    case 'automation':
+      return {id,type,label:'Süreç işlemi',position,config:{kind:'fork',branches:[]}}
     case 'timer':
       return { id, type, label: 'Zamanlayıcı', position, config: { minutes: 60 } }
     case 'notify':
@@ -965,7 +971,7 @@ function analyzeNodeConfiguration(
       issues.push({target:'node',message:'En fazla 500 karakterlik bir bildirim girin.'})
     }
     configuration = { ...input, label, message:input.message.trim() }
-  } else if (input.type === 'sql') {
+  } else if (input.type === 'sql' || input.type==='automation') {
     configuration = { ...input, label }
   } else if (input.type === 'approval') {
     configuration = {
@@ -973,7 +979,7 @@ function analyzeNodeConfiguration(
       nodeId: input.nodeId,
       type: 'approval',
       label,
-      role: input.role,
+      role: input.role, actions:input.actions,
       returnLabel: input.returnLabel?.trim() || undefined, firstResponse:input.firstResponse,
       routing:input.routing, quorum:input.quorum,
       approveLabel: input.approveLabel?.trim() || undefined,
@@ -1272,6 +1278,10 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
             }
             return configured
           }
+          if(configuration.type==='automation' && candidate.type==='automation'){
+            configured={...candidate,label:configuration.label,config:structuredClone(configuration.config)}
+            return configured
+          }
           if (configuration.type === 'timer' && candidate.type === 'timer') {
             configured = { ...candidate, label: configuration.label, config: { minutes: configuration.minutes } }
             return configured
@@ -1289,7 +1299,7 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
             configured = {
               ...candidate,
               label: configuration.label,
-              config: { role: configuration.role, returnLabel:configuration.returnLabel, firstResponse:configuration.firstResponse,
+              config: { role: configuration.role,actions:configuration.actions, returnLabel:configuration.returnLabel, firstResponse:configuration.firstResponse,
                 routing:configuration.routing, quorum:configuration.quorum, approveLabel: configuration.approveLabel, rejectLabel: configuration.rejectLabel,
                 editable: configuration.editable, supervisor: configuration.supervisor, parallel: configuration.parallel, deadline: configuration.deadline, reminder: configuration.reminder },
             }

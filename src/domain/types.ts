@@ -5,7 +5,7 @@
  * consume these types; a real backend can replace the service later (ADR-0001).
  */
 
-export type NodeType = 'start' | 'form' | 'condition' | 'approval' | 'end' | 'sql' | 'timer' | 'notify'
+export type NodeType = 'start' | 'form' | 'condition' | 'approval' | 'end' | 'sql' | 'timer' | 'notify' | 'automation'
 
 export interface Position {
   x: number
@@ -121,6 +121,7 @@ export interface ConditionNode extends NodeBase {
 }
 
 export interface ApprovalConfig {
+  actions?:import('./automation.ts').ReviewAction[]
   role: string
   returnLabel?: string
   approveLabel?: string
@@ -156,7 +157,13 @@ export interface NotificationNode extends NodeBase {
   config: { message: string }
 }
 
+export interface AutomationNode extends NodeBase {
+  type:'automation'
+  config:import('./automation.ts').Automation
+}
+
 export type WorkflowNode =
+  | AutomationNode
   | TimerNode
   | NotificationNode
   | SqlNode
@@ -222,6 +229,8 @@ export interface WorkflowSnapshot {
 }
 
 export interface Execution {
+  parent?: {executionId:string;nodeId:string;name:string;wait:boolean}
+  variables?:Record<string,import('./automation.ts').Variable>
   delegateId?: string
   returned?: boolean
   votes?: {role:string;actor:string}[]
@@ -254,6 +263,7 @@ export interface Persona {
 }
 
 export type HistoryEventType =
+  | 'automated'
   | 'returned'
   | 'corrected'
   | 'timer-fired'

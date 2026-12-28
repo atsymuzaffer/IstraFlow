@@ -24,7 +24,7 @@ export function insertStep(
   const source = workflow.nodes.find((n) => n.id === edge?.sourceNodeId)
   const target = workflow.nodes.find((n) => n.id === edge?.targetNodeId)
   if (!edge || !target || !source) throw new Error('Seçilen bağlantı bulunamadı.')
-  if (!['approval', 'sql', 'timer', 'notify'].includes(node.type))
+  if (!['approval', 'sql', 'timer', 'notify','automation'].includes(node.type))
     throw new Error('Bu düğüm araya eklenemez.')
   const x = target.position.x
   const y = target.position.y - (target.type === 'end' ? 22 : 0)

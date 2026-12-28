@@ -1,5 +1,7 @@
 import { reversedRange, structuredFieldIssue } from './structuredInput.ts'
 import { calculate, checkGrid, checkReview, gridIssue, numeric, rowsOf, sumColumn } from './grid.ts'
+import { hasRole } from './access.ts'
+import { actionIssue, automationIssue, type Variable } from './automation.ts'
 import { eventIssue, submitGuards } from './formEvents.ts'
 import { formulaIssue, formulaSources, matchesRule, fieldVisible, reviewable, validFieldRule, inputIssue, lineTotal } from './fields.ts'
 import type {
@@ -298,6 +300,10 @@ export function validateWorkflow(
       }
     }
 
+    if (node.type==='automation'){
+      const issue=automationIssue(node,workflow,outs)
+      if(issue) error(issue,node.id)
+    }
     if ((node.type==='timer' || node.type==='notify') && outs.length!==1) {
       error('Zamanlayıcı ve bildirim adımlarının birer çıkışı olmalı.',node.id)
     }
@@ -321,7 +327,11 @@ export function validateWorkflow(
       if (node.config.editable?.some(key=>!formFieldsByKey.has(key) || formFieldsByKey.get(key)?.computed || formFieldsByKey.get(key)?.fill || formFieldsByKey.get(key)?.type==='lookup')) {
         error('Düzenleme izni verilen alanları kontrol edin.',node.id)
       }
-      const captions = [node.config.approveLabel || 'Onayla',node.config.rejectLabel || 'Reddet',node.config.returnLabel].filter(Boolean)
+      if(node.config.actions?.some(a=>a.requiredRole && !roleNames.has(a.requiredRole)))
+        error('Özel işlem için geçerli bir ek rol seçin.',node.id)
+      const issue=actionIssue(node.config.actions??[],Array.from(formFieldsByKey.values()),group.length>1)
+      if(issue)error(issue,node.id)
+      const captions = [...(node.config.actions??[]).map(a=>a.label),node.config.approveLabel || 'Onayla',node.config.rejectLabel || 'Reddet',node.config.returnLabel].filter(Boolean)
       if (new Set(captions).size!==captions.length) error('Karar düğmelerine farklı adlar verin.',node.id)
       const role = node.config.role
       if (!role || !roleNames.has(role)) {
@@ -875,6 +885,7 @@ function advanceExecution(
         nextIdToEnter = conditionBranch.targetNodeId
         break
       }
+      case 'automation':
       case 'timer':
       case 'sql':
       case 'approval': {
@@ -907,6 +918,7 @@ export function restartAfterCorrection(state:AppState,execution:Execution,reques
   const changed=Array.from(new Set([...Object.keys(previous),...Object.keys(request.formData)]))
     .filter(key=>previous[key]!==request.formData[key])
   execution.returned=false
+  delete execution.variables
   delete execution.delegateId
   delete execution.votes
   const event=makeEvent(execution.id,eventSequencer(state.historyEvents,execution.id)(),'corrected',actor.name,
@@ -914,6 +926,33 @@ export function restartAfterCorrection(state:AppState,execution:Execution,reques
   event.actorId=actor.id
   state.historyEvents.push(event)
   advanceExecution(execution,request,state.historyEvents,start.id)
+}
+
+export function finishAutomation(state:AppState, execution:Execution, result:{
+  outcome:string
+  edgeId?:string
+  value?:Variable
+  stop?:'failed'|'rejected'|'cancelled'
+}) {
+  const request=state.requests.find(r=>r.id===execution.requestId)
+  const node=nodeById(execution.workflowSnapshot,execution.currentNodeId)
+  if (!request || execution.status!=='running' || node?.type!=='automation')throw new Error('Geçersiz işlem konumu.')
+  const seq=eventSequencer(state.historyEvents,execution.id)
+  execution.updatedAt=new Date().toISOString()
+  if(result.stop){
+    execution.status=request.status=result.stop
+    state.historyEvents.push(makeEvent(execution.id,seq(),result.stop,'system',node.id,
+      {error:result.outcome},execution.updatedAt))
+    return
+  }
+  const edges=outgoingEdges(execution.workflowSnapshot.edges,node.id)
+  const edge=result.edgeId ? edges.find(e=>e.id===result.edgeId) : edges.length===1 ? edges[0] : undefined
+  if(!edge)throw new Error('İşlem çıkışı bulunamadı.')
+  if(result.value!==undefined)execution.variables={...execution.variables,['var:'+node.id]:result.value}
+  state.historyEvents.push(makeEvent(execution.id,seq(),'automated','system',node.id,
+    {outcome:result.outcome},execution.updatedAt))
+  execution.steps.push(node.id)
+  advanceExecution(execution,request,state.historyEvents,edge.targetNodeId)
 }
 
 export function resumeTimer(state: AppState, execution: Execution, now: number): boolean {
@@ -1126,8 +1165,14 @@ export function approveExecution(
     }
     nextRequest.formData = normalizeFormData({ ...nextExecution.workflowSnapshot, id: nextRequest.workflowId, name: '', createdAt: nextRequest.createdAt }, values)
     const title = fields.find(f=>f.type==='text' && nextRequest.formData[f.key])
-    if (title) nextRequest.title = String(nextRequest.formData[title.key])
+    nextRequest.title = title ? String(nextRequest.formData[title.key]) : undefined
   }
+  const custom = node.config.actions?.find(a=>a.code===input.code)
+  if(input.code!==undefined && (!custom || node.config.parallel?.length))throw new Error('Bu adımda geçersiz işlem.')
+  if(custom?.requiredRole && !hasRole(input.actor,custom.requiredRole))throw new Error('Bu işlem için ek rol gerekiyor.')
+  if(custom?.reason && !input.comment?.trim())throw new Error('Bu işlem için gerekçe zorunludur.')
+  if(custom?.required.some(k=>!String(nextRequest.formData[k]??'').trim()))throw new Error('İşlem için zorunlu alanları doldurun.')
+  if(node.config.actions?.length)nextExecution.variables={...nextExecution.variables,['action:'+node.id]:custom?.code??'approve'}
   ctx.historyEvents.push(
     makeEvent(
       nextExecution.id,
@@ -1135,7 +1180,7 @@ export function approveExecution(
       'approved',
       input.actor.name,
       node.id,
-      { ...decisionData('approved', input.comment), ...(node.config.parallel?.length ? {role:node.config.role} : {}), ...(keys.length ? { changed: keys } : {}) },
+      { ...decisionData('approved', input.comment), ...(custom ? {code:custom.code,actionLabel:custom.label} : {}), ...(node.config.parallel?.length ? {role:node.config.role} : {}), ...(keys.length ? { changed: keys } : {}) },
       new Date().toISOString(),
     ),
   )

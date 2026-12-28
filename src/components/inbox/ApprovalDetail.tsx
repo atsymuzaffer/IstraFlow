@@ -1,3 +1,4 @@
+import { hasRole } from '../../domain/access'
 import { FormLayout } from '../requests/FormLayout'
 import { english, t } from '../../lib/i18n'
 import { useState } from 'react'
@@ -27,7 +28,7 @@ function commentOf(event: HistoryEvent): string | null {
 interface ApprovalDetailProps {
   item: InboxItem
   decisions: HistoryEvent[]
-  onDecide: (decision: 'approve' | 'reject' | 'return', comment?: string, edits?: Record<string,string>) => Promise<void>
+  onDecide: (decision: 'approve' | 'reject' | 'return', comment?: string, edits?: Record<string,string>,code?:string) => Promise<void>
   onOpenRequest: (requestId: string) => void
 }
 
@@ -44,6 +45,7 @@ export function ApprovalDetail({
 }: ApprovalDetailProps) {
   const [edits,setEdits] = useState<Record<string,string>>({})
   const {historyEvents,personas}=useDomainState()
+  const availableActions=item.node.config.actions?.filter(a=>!a.requiredRole || hasRole(personas[0],a.requiredRole))
   const history=historyEvents.filter(h=>h.executionId===item.execution.id)
   const [sending, setSending] = useState(false)
   const [comment, setComment] = useState('')
@@ -52,9 +54,15 @@ export function ApprovalDetail({
   const fields = formFieldsOf(item.execution.workflowSnapshot).filter(f=>fieldVisible(f,current))
   const waitingLabel = english ? 'Awaiting approval' : `${item.node.label ?? 'Onay'} bekliyor`
 
-  async function submitDecision(decision: 'approve' | 'reject' | 'return') {
+  async function submitDecision(decision: 'approve' | 'reject' | 'return',code?:string) {
     if (sending) return
     const trimmed = comment.trim()
+    const custom=item.node.config.actions?.find(a=>a.code===code)
+    if(custom?.reason && !trimmed){setCommentError('Bu işlem için gerekçe zorunludur.');return}
+    if(custom?.required.some(k=>!String(current[k]??'').trim())){
+      setCommentError('Zorunlu alanlar — '+custom.required.map(k=>fields.find(f=>f.key===k)?.label??k).join(', '))
+      return
+    }
     if (decision !== 'approve' && trimmed === '') {
       setCommentError(decision==='return'?'İade gerekçesi zorunludur.':t('Reddetme açıklaması zorunludur.'))
       return
@@ -62,7 +70,7 @@ export function ApprovalDetail({
     setCommentError(null)
     setSending(true)
     try {
-      await onDecide(decision, trimmed || undefined, decision === 'approve' ? edits : undefined)
+      await onDecide(decision, trimmed || undefined, decision === 'approve' ? edits : undefined,code)
     } finally {
       setSending(false)
     }
@@ -148,7 +156,7 @@ export function ApprovalDetail({
               const nodeLabel =
                 nodeById(item.execution.workflowSnapshot, event.nodeId ?? null)?.label ??
                 'Onay'
-              const verb = english ? (event.type === 'approved' ? 'approved' : 'rejected') : event.type === 'approved' ? 'onayladı' : 'reddetti'
+              const verb = typeof event.data?.actionLabel==='string' ? event.data.actionLabel : english ? (event.type === 'approved' ? 'approved' : 'rejected') : event.type === 'approved' ? 'onayladı' : 'reddetti'
               const decisionComment = commentOf(event)
               return (
                 <div
@@ -207,13 +215,17 @@ export function ApprovalDetail({
         <p id="decision-comment-help" className="mt-1.5 text-xs leading-5 text-(--fg-2)">
           {t('Reddetme kararlarında açıklama zorunludur; talep sahibi reddin nedenini burada görür.')}
         </p>
+        {availableActions?.some(a=>a.reason) && <p className="mt-1 text-xs text-(--fg-2)">
+          Gerekçe isteyen işlemler — {availableActions.filter(a=>a.reason).map(a=>a.label).join(', ')}
+        </p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button variant="danger" onClick={() => submitDecision('reject')}>
             <X size={14} aria-hidden="true" />
             {item.node.config.rejectLabel || t('Reddet')}
           </Button>
-          {team && item.node.config.returnLabel && !history.some(h=>h.type==='sql-written') &&
+          {team && item.node.config.returnLabel && !history.some(h=>h.type==='sql-written' || (h.type==='automated' && item.execution.workflowSnapshot.nodes.some(n=>n.id===h.nodeId && n.type==='automation' && n.config.kind==='fork'))) &&
             <Button onClick={()=>submitDecision('return')}>{item.node.config.returnLabel}</Button>}
+          {team && availableActions?.map(action=><Button key={action.code} onClick={()=>submitDecision('approve',action.code)}>{action.label}</Button>)}
           <Button variant="primary" className="ml-auto"  onClick={() => submitDecision('approve')}>
             <Check size={14} aria-hidden="true" />
             {item.node.config.approveLabel || t('Onayla')}

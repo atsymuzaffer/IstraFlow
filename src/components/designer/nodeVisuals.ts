@@ -1,5 +1,5 @@
 import {
-  Database, CircleDot, Bell, Timer,
+  Workflow, Database, CircleDot, Bell, Timer,
   ClipboardList,
   Flag,
   GitFork,
@@ -9,7 +9,7 @@ import {
 import type { NodeType } from '../../domain/types'
 
 export const NODE_TYPE_ICONS: Record<NodeType, LucideIcon> = {
-  timer: Timer, notify: Bell,
+  automation:Workflow, timer: Timer, notify: Bell,
   sql: Database, start: CircleDot,
   form: ClipboardList,
   condition: GitFork,

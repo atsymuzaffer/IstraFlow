@@ -46,7 +46,7 @@ const nodeTypes: NodeTypes = {
   start: IstraNode,
   form: IstraNode,
   condition: IstraNode,
-  timer: IstraNode, notify: IstraNode,
+  automation: IstraNode, timer: IstraNode, notify: IstraNode,
   sql: IstraNode, approval: IstraNode,
   end: IstraNode,
 }
@@ -68,6 +68,7 @@ const MINIMAP_NODE_COLORS: Record<NodeType, { fill: string; stroke: string }> = 
     fill: 'color-mix(in srgb, var(--node-condition) 34%, var(--surface))',
     stroke: 'var(--node-condition)',
   },
+  automation: { fill:'var(--surface)', stroke:'var(--node-approval)' },
   timer: { fill:'var(--surface)', stroke:'var(--node-condition)' },
   notify: { fill:'var(--surface)', stroke:'var(--node-form)' },
   sql: { fill:'var(--surface)', stroke:'var(--node-form)' },

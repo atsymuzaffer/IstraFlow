@@ -8,6 +8,7 @@ import type { Workflow, Role } from '../../domain/types'
 import { conditionRuleSummary, nodeDisplayLabel } from '../../lib/workflowNodes'
 import { roleLabel } from '../../lib/trLabels'
 import { FieldControl } from '../requests/NewRequestPanel'
+import { inputClass } from '../ui/controls'
 import { Button } from '../ui/Button'
 import { NODE_TYPE_ICONS } from './nodeVisuals'
 
@@ -45,6 +46,12 @@ function Step({ step, workflow }: { step: SimulatedStep; workflow: Workflow }) {
             {node.config.deadline ?? 24} saat
           </p>
         )}
+        {step.actionLabel && <p>Seçilen işlem — {step.actionLabel}</p>}
+        {node.type==='automation' && node.config.kind==='read' && <p>Deneme SQL okumasından önce durdu. Veri kaynağına bağlanılmadı.</p>}
+        {node.type==='automation' && node.config.kind==='fork' && <>
+          <p>Denemede bağlı talep açılmaz. Zorunlu kollar onaylanmış sayılır.</p>
+          {node.config.branches.map(b=><p key={b.name}>{b.name} / {b.wait?'Zorunlu':'Bağımsız'}</p>)}
+        </>}
         {node.type === 'timer' && <p>Bekleme süresi — {node.config.minutes} dakika (denemede atlandı)</p>}
         {node.type === 'notify' && <p>Başvurana bildirim — {node.config.message}</p>}
         {node.type === 'sql' && <p>SQL adımı atlandı. Veri yazılmadı.</p>}
@@ -63,6 +70,7 @@ export function PathPreview({
   close: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const [decisions,selectDecision]=useState<Record<string,string>>({})
   const [values, setValues] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [failure, fail] = useState('')
@@ -78,7 +86,7 @@ export function PathPreview({
     setErrors(issues)
     if (Object.keys(issues).length) return
     try {
-      setPath(simulatePath(workflow, roles, values))
+      setPath(simulatePath(workflow, roles, values, decisions))
     } catch (e) {
       fail((e as Error).message)
     }
@@ -137,6 +145,17 @@ export function PathPreview({
                 )}
             </>}
           </FormLayout>
+          {workflow.nodes.map(n=>n.type==='approval' && !!n.config.actions?.length && <label key={n.id} className="grid gap-1 text-xs text-(--fg-2)">
+            Örnek karar / {n.label}
+            <select className={inputClass()} value={decisions[n.id]??'approve'} onChange={e=>{
+              selectDecision({...decisions,[n.id]:e.target.value})
+              setPath(undefined)
+              fail('')
+            }}>
+              <option value="approve">{n.config.approveLabel||'Onayla'}</option>
+              {n.config.actions.map(a=><option value={a.code} key={a.code}>{a.label}</option>)}
+            </select>
+          </label>)}
           <Button type="submit" variant="primary">
             <Play size={14} />
             Rotayı göster
@@ -153,8 +172,7 @@ export function PathPreview({
         >
           <h3 className="font-semibold">İzlenecek adımlar{path && ' · ' + path.length}</h3>
           <p className="text-xs leading-5 text-(--fg-2)">
-            Deneme, onaycıların formu değiştirmeden kabul ettiğini ve SQL adımlarının başarıyla geçildiğini
-            varsayar.
+            Form değerleri değişmez. Yetki ve gerekçe denetlenmez. SQL yazımı atlanır, okuma adımında deneme durur.
           </p>
           {path && (
             <ol className="space-y-2">

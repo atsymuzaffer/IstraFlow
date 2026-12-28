@@ -6,7 +6,8 @@ import { workspaceView, currentView } from './workspaceView.ts'
 import { notifications } from './notifications.ts'
 import { report, csvReport } from './reports.ts'
 import { z } from 'zod'
-import { inspectWrite, runWrites } from './mutation.ts'
+import { driveProcesses } from './processes.ts'
+import { inspectWrite } from './mutation.ts'
 import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
 import { activate, auditLog, directory, updateStaff } from './staff.ts'
 import express from 'express'
@@ -253,16 +254,14 @@ export function createApp(db: DatabaseSync) {
       ? await loadOptions(req, command.workflowId, command.formData, false) : undefined
     // Recheck session and workspace revision after all external I/O.
     const actor=currentUser(db,token(req))
-    const outcome=dispatch(db, actor, req.body, values)
-    if(outcome.replayed)return res.json(outcome)
-    const submitted=command.action==='submitRequest'
-    const exec=outcome.state.executions.find(e=>submitted ? e.requestId===outcome.result?.id : command.action==='approve' && e.id===command.executionId)
-    if (exec?.status==='running' && exec.workflowSnapshot.nodes.some(n=>n.id===exec.currentNodeId && n.type==='sql')) {
-      await runWrites(db,actor,exec.id)
+    const {drive,...outcome}=dispatch(db, actor, req.body, values)
+    if (drive) {
+      await driveProcesses(db,actor,drive.id)
       const updated=readWorkspace(db)
       const view=visibleState(updated.state,currentUser(db,token(req)))
-      return res.json({revision:updated.revision,state:view,result:submitted
-        ? view.requests.find(r=>r.id===exec.requestId) : view.executions.find(e=>e.id===exec.id)})
+      const requestCommand=command.action==='submitRequest' || command.action==='cancel'
+      return res.json({revision:updated.revision,state:view,result:requestCommand
+        ? view.requests.find(r=>r.id===drive.requestId) : view.executions.find(e=>e.id===drive.id)})
     }
     res.json(outcome)
   })

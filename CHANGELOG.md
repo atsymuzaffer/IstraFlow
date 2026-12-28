@@ -2,6 +2,14 @@
 
 All notable changes to IstraFlow are documented in this file. The project uses conventional commits during development and semantic versioning for public releases.
 
+## Unreleased
+
+- Configure role-based form and table access, form events, row checks and personal activity history.
+- Add custom approval actions, typed variables, saved SQL reads and multi-way decisions.
+- Launch connected requests in parallel, track their progress and wait for required branches before writing to an external system.
+
+See the [connected processes walkthrough](docs/team.md#connected-processes-in-the-team-pilot) for the team pilot.
+
 ## [1.1.0] - 2026-12-27
 
 IstraFlow now includes a self-hosted team pilot alongside the standalone browser demo.

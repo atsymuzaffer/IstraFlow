@@ -50,10 +50,106 @@ new submissions. Requests retain the original workflow ID and graph snapshot.
 Each family has at most one open draft. Archived versions remain available for
 inspection and as sources for new versions.
 
+## Connected processes in the team pilot
+
+An automation step (**Süreç işlemi**) can start separate requests, store a typed
+value, read a saved SQL list or choose a route. Add it to an existing connection
+using **Araya adım ekle**. For multiple exits, drag from the output handle to
+each destination before configuring the step. The standalone demo has no
+server worker for these operations.
+
+### Walkthrough with purchasing, warehouse and production
+
+1. Publish two processes called **Depo kontrolü** and **Fabrika planlama**.
+   The general template gives both a required subject field. Choose the
+   appropriate approval role for each. The original applicant must have
+   permission to start both processes.
+2. Create a purchasing draft. Select **İnceleme** and add a custom action
+   (**Özel işlem ekle**) called **Üretime aktar**. Choose a stable code such as
+   `release`, require a reason and save. Standard approval remains available.
+3. To send only this action to production, insert **Süreç işlemi** after the
+   review and select **Çoklu karar**. Connect one exit to the process group
+   described below and a separate exit to a normal review or end step.
+   Choose the prior decision as the source, select **Üretime aktar** on the
+   group exit and leave the other exit blank as the default. Without a
+   decision step, all accepting buttons follow the same outgoing connection.
+4. On the group step choose **Bağlı süreç başlat** and add two branches
+   with **Kol ekle**. Choose each published version, give it a distinct name
+   and check the mappings. Required fields with matching keys and types are
+   suggested automatically. The values come from the latest validated form.
+   Leave **Tamamlanmasını bekle** checked for both. Set a 24-hour timeout.
+   Connect the success exit to the next step.
+5. Use **Akışı dene** to try a decision. The preview leaves the workspace
+   untouched. It models successful required branches, skips writes and stops
+   before an external read. It does not authorize actions or verify reasons.
+6. Publish and submit as a requester. Complete the purchasing review with
+   **Üretime aktar** and a reason. In **Talepler**, open the parent request
+   and inspect **Akış yolu** and **Bağlı talepler**. Follow each link to see
+   the corresponding decisions. Refresh when updates are announced. The
+   parent advances once both required branches approve, in either order.
+
+![Two open branches awaiting approval in a purchasing request](screenshots/team/linked-requests.png)
+
+[Designer](screenshots/team/linked-designer.png) /
+[Preview](screenshots/team/linked-preview.png) /
+[Mobile history](screenshots/team/linked-mobile.png)
+
+### Rules for operators and designers
+
+- A single-role approval accepts up to ten extra actions. A required extra
+  role is checked in addition to the active assignment. The server validates
+  reasons and required fields after applying permitted edits. Changing a
+  caption preserves routing. Changing a code requires updating its routes.
+- **Değişken ata** snapshots a normalized form value as text, number, date,
+  Boolean or table. Values are scoped to one execution and cleared on
+  correction. A child receives only explicitly mapped inputs. Its status
+  controls the join. Child edits never overwrite the parent form.
+- **SQL verisi oku** requires source permission in the designer. It runs an
+  immutable saved list with the original applicant's current user, branch,
+  department and form selection filters. A scalar must have one row within
+  the saved limit. The count is the number of rows returned within that
+  limit. A table has `value`, `label` and the configured extra columns,
+  subject to the usual 100-row and 48,000-character grid limits. An empty
+  result and a failed read have separate optional exits. Either stops the
+  process by default. Raw SQL results stay on the server unless deliberately
+  mapped into a child form. Review the receiving audience before mapping.
+- **Çoklu karar** compares a scalar field, variable or decision code to
+  distinct exact values. Leave one exit blank for unmatched values. Dates
+  use YYYY-MM-DD, numbers use a decimal point and Booleans use `true` or
+  `false`. Every incoming path must first assign the selected variable.
+- A group can have up to 12 branches. A request tree can have 32 descendants
+  and six levels below the root. Versions are pinned. If a target is retired
+  before launch, republish the parent with a valid target. The whole group
+  fails to start if a target is unavailable or unauthorized, a mapping is
+  invalid or a required value is missing. Private fields and partially
+  visible tables cannot be forwarded. Child entry forms with SQL lookups
+  or autofill are currently unsupported. Use a separate read step to supply those values.
+- An unchecked branch runs independently. A required branch rejection,
+  cancellation, failure or timeout stops the normal path. Under **Sorun
+  yaşanırsa**, each outcome can instead open a separate human approval.
+  Other children keep their own lifecycles. Late completions never reopen a
+  resolved join. The timeout runs from group entry and is checked on
+  transitions and by the 15-second worker.
+- Linked requests retain separate IDs, snapshots and timelines. A link
+  never grants access. After launch the parent cannot be withdrawn or
+  returned for correction. Linked requests cannot use one-click
+  resubmission. To review a failure, inspect the affected child's history
+  with an authorized account.
+- For an ERP write after the join, put **SQL değiştirici** on the success
+  exit, bind `@_requestId` and enforce uniqueness at the target. The journal
+  claims each execution and step once. Recovery checks resume waiting
+  groups but never replay parked SQL writes. Inspect uncertain outcomes
+  using the [write journal](#sql-write-journal-and-operator-reviews).
+
+Run `node --test server/processes.test.ts` for the integration cases.
+After `npm run team:build`, run `node scripts/verify-processes.mjs` for
+the two-child browser example. It uses temporary accounts and a disposable
+workspace. This check also runs under `npm run verify:team`.
+
 ## Request operations
 
 Owners and current approvers can add comments from the request detail while a
-request runs. Owners can withdraw a running request. A rejected, withdrawn or
+request runs. Owners can withdraw a running request before SQL writes or child launches. A rejected, withdrawn or
 failed request can be edited and submitted once more as a new request linked
 to the original. The new form uses the current published version in the same
 family. The original history is immutable. A withdrawn request cannot be approved.

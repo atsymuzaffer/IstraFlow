@@ -132,6 +132,7 @@
 .workflow-node-accent-condition {
   --node-accent: var(--node-condition);
 }
+.workflow-node-accent-automation { --node-accent: var(--node-approval); }
 .workflow-node-accent-timer { --node-accent: var(--node-condition); }
 .workflow-node-accent-notify,
 .workflow-node-accent-sql { --node-accent: var(--node-form); }

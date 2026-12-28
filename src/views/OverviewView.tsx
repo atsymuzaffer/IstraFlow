@@ -13,7 +13,7 @@ import { roleLabel } from '../lib/trLabels'
 import type { HistoryEventType } from '../domain/types'
 
 const labels: Record<HistoryEventType, string> = {
-  'timer-fired':'Bekleme süresi doldu',
+  automated:'Süreç işlemi tamamlandı', 'timer-fired':'Bekleme süresi doldu',
   returned:'Düzeltmeye gönderildi', corrected:'Düzeltildi', 'sql-written':'SQL işlemi tamamlandı', submitted: t('Talep oluşturuldu'), approved: t('Onay verildi'), rejected: t('Reddedildi'),
   cancelled: t('Geri çekildi'), failed: t('Süreç hatası'), commented: t('Yorum eklendi'),
   claimed: 'Görev üstlenildi', delegated: t('Devredildi'), attached: t('Dosya eklendi'), completed: t('Tamamlandı'),
@@ -76,7 +76,7 @@ export function OverviewView() {
               <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-(--border) px-2 py-3 text-left hover:bg-(--surface)"
                 key={event.id} onClick={() => openRequest(request.id)}>
                 <span className="max-w-full truncate font-medium">{title}</span>
-                <span className="wrap-anywhere text-xs text-(--fg-2)">{event.actor} / {labels[event.type]}</span>
+                <span className="wrap-anywhere text-xs text-(--fg-2)">{event.actor} / {String(event.data?.actionLabel ?? event.data?.outcome ?? labels[event.type])}</span>
                 <time dateTime={event.at} className="ml-auto text-xs text-(--fg-2)">{formatDateTime(event.at)}</time>
                 {!!event.data?.comment && <span className="basis-full truncate text-xs text-(--fg-2)">{String(event.data.comment)}</span>}
               </button>

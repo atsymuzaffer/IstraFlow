@@ -19,7 +19,7 @@
     "verify:mssql": "node server/verifyMssql.ts",
     "verify:load": "node scripts/verify-load.mjs",
     "verify:concurrency": "node scripts/verify-concurrency.mjs",
-    "verify:team": "node scripts/verify-team.mjs"
+    "verify:team": "node scripts/verify-team.mjs && node scripts/verify-processes.mjs"
   },
   "dependencies": {
     "@fontsource/geist-sans": "5.3.1",

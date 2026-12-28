@@ -85,7 +85,10 @@ export function RequestsView() {
   const correcting = source && state.executions.some(e=>e.requestId===source.id && e.returned && e.status==='running')
   const returned = selectedDetail?.execution?.returned && selectedDetail.execution.status==='running'
   const available = correcting ? workflows.filter(w=>w.id===source.workflowId) : source ? related : active
-  const retryable = selected && !selectedDetail?.history.some(h=>h.type==='sql-written' || (h.type==='failed' && selectedDetail.currentNode?.type==='sql')) && ['cancelled','rejected','failed'].includes(selected.status)
+  const execution=selectedDetail?.execution
+  const canCancel=!!execution && !state.executions.some(e=>e.parent?.executionId===execution.id)
+    && !selectedDetail?.history.some(h=>execution.workflowSnapshot.nodes.some(n=>n.type==='sql' && n.id===h.nodeId))
+  const retryable = selected && canCancel && !execution?.parent && ['cancelled','rejected','failed'].includes(selected.status)
     && related.length === 1 && !requests.some(r => r.sourceId === selected.id)
   const workflow = available.length === 1 ? available[0] : undefined
 
@@ -221,7 +224,7 @@ export function RequestsView() {
             ) : selectedDetail ? (
               <>
                 {team && persona && (
-                  <RequestActions key={selected.id} request={selected}
+                  <RequestActions canCancel={canCancel} key={selected.id} request={selected}
                     owner={selected.ownerId === persona.id}
                     assigned={workflowService.listPendingApprovals(persona.role, persona.id).some(p => p.requestId === selected.id)}
                     returned={returned}
@@ -231,7 +234,11 @@ export function RequestsView() {
                     } : undefined}
                   />
                 )}
-                <RequestDetail detail={selectedDetail} personas={state.personas} />
+                <RequestDetail detail={selectedDetail} personas={state.personas} openLinked={id=>{
+                  search('')
+                  setFilter('all')
+                  setSelectedRequestId(id)
+                }} />
               </>
             ) : filterEmpty ? (
               <EmptyState

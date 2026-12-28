@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { FormStudio } from './FormStudio'
+import { AutomationEditor, ActionEditor } from './AutomationEditor'
+import type { Automation } from '../../domain/automation'
 import { SqlEditor } from './SqlEditor'
 import {orderColumns} from '../../domain/grid'
 import { renameDependencies } from '../../domain/fields'
@@ -56,6 +58,7 @@ type ComputedRule = NonNullable<FormField['computed']>
 
 type PanelDraft =
   | { type: 'start' | 'end'; label: string }
+  | { type:'automation'; label:string; config:Automation }
   | { type:'timer'; label:string; minutes:number }
   | { type:'notify'; label:string; message:string }
   | { type:'sql'; label:string; connection:string; statement:string; each?:string }
@@ -148,6 +151,7 @@ function createDraft(node: WorkflowNode, workflow: Workflow): PanelDraft {
         extra: node.config.group?.rules ?? [],
         branches: conditionBranchDrafts(workflow, node.id),
       }
+    case 'automation': return { type:'automation', label, config:node.config }
     case 'timer': return { type:'timer', label, ...node.config }
     case 'notify': return { type:'notify', label, ...node.config }
     case 'sql': return { type:'sql', label, ...node.config }
@@ -201,6 +205,7 @@ function configurationFromDraft(
           label: branch.label,
         })),
       }
+    case 'automation':
     case 'timer':
     case 'notify':
     case 'sql':
@@ -967,6 +972,8 @@ export function NodeConfigPanel({
               </>
             )}
 
+            {draft.type==='automation' && <AutomationEditor workflow={workflow} nodeId={node.id}
+              config={draft.config} change={config=>setDraft({...draft,config})}/>}
             {draft.type==='timer' && <>
               <label className="grid gap-2 text-xs text-(--fg-2)">Bekleme süresi (dakika)
                 <input className={inputClass()} type="number" min={1} max={525600}
@@ -1011,6 +1018,8 @@ export function NodeConfigPanel({
                 <label>Ret düğmesi<input maxLength={48} className={inputClass()} placeholder="Reddet" value={draft.rejectLabel??''} onChange={e=>setDraft({...draft,rejectLabel:e.target.value})}/></label>
                 <label>İade düğmesi (isteğe bağlı)<input maxLength={48} className={inputClass()} placeholder="Düzeltmeye gönder" value={draft.returnLabel??''} onChange={e=>setDraft({...draft,returnLabel:e.target.value})}/></label>
                 <p>Ret ve iade gerekçesi zorunludur.</p>
+                {!draft.parallel?.length && <ActionEditor fields={formFieldsOf(workflow)}
+                  actions={draft.actions??[]} change={actions=>setDraft({...draft,actions})}/>}
                 <label>İşlem süresi (saat)<input type="number" min={1} max={8760} className={inputClass()} placeholder="24" value={draft.deadline??''} onChange={e=>setDraft({...draft,deadline:e.target.value ? Number(e.target.value):undefined})}/></label>
                 <label>Kaç dakika önce hatırlatılsın?
                   <input type="number" className={inputClass()} min={0} max={(draft.deadline??24)*60-1}
@@ -1031,7 +1040,7 @@ export function NodeConfigPanel({
                 {draft.routing && <p>En az kişisel işi olan uygun kullanıcıya atanır. Eşleşme yoksa rol havuzuna düşer.</p>}
                 <fieldset className="grid gap-2"><legend>Paralel onay rolleri</legend>
                   {approvalRoles.filter(r=>r.name!==draft.role).map(r=><label key={r.id}>
-                    <input type="checkbox" disabled={draft.supervisor || !!draft.routing || !!draft.editable?.length} checked={!!draft.parallel?.includes(r.name)} onChange={e=>setDraft({...draft,quorum:undefined,parallel:e.target.checked?[...draft.parallel??[],r.name]:draft.parallel?.filter(v=>v!==r.name)})}/> {roleLabel(r.name)}
+                    <input type="checkbox" disabled={draft.supervisor || !!draft.routing || !!draft.editable?.length || !!draft.actions?.length} checked={!!draft.parallel?.includes(r.name)} onChange={e=>setDraft({...draft,quorum:undefined,parallel:e.target.checked?[...draft.parallel??[],r.name]:draft.parallel?.filter(v=>v!==r.name)})}/> {roleLabel(r.name)}
                   </label>)}
                   {!!draft.parallel?.length && <select className={inputClass()} aria-label="Onay kuralı" value={draft.firstResponse?'one':draft.quorum ?? 'all'}
                     onChange={e=>setDraft({...draft,firstResponse:e.target.value==='one',quorum:Number(e.target.value)||undefined})}>

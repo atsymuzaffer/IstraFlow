@@ -4,6 +4,7 @@ import { insertSubprocess } from '../src/domain/subprocess.ts'
 import { digest } from './auth.ts'
 import { randomUUID } from 'node:crypto'
 import { checkGrid, columnTypes, gridLimit, rowsOf } from '../src/domain/grid.ts'
+import { linkAutomation } from './processes.ts'
 import { linkLookups } from './lookup.ts'
 import { plan } from './mutation.ts'
 import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
@@ -71,6 +72,18 @@ const predicate = z.object({ field: key, operator: z.enum(['eq','neq','gt','gte'
 const graph = { workflowId: id }
 const node = { ...graph, nodeId: id }
 const config = { ...node, label }
+const dataType=z.enum(['text','number','date','boolean','table'])
+const code=z.string().trim().min(1).max(48)
+const automation=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('fork'),
+    review:z.object({rejected:id.optional(),cancelled:id.optional(),failed:id.optional(),timeout:id.optional()}).optional(),
+    timeout:z.int().min(1).max(8760).optional(),branches:z.array(z.object({
+    workflowId:id,name:code,wait:z.boolean(),bindings:z.array(z.object({source:id.max(256),target:key})).max(100),
+  })).min(1).max(12)}),
+  z.object({kind:z.literal('set'),name:code,dataType,source:id.max(256)}),
+  z.object({kind:z.literal('read'),name:code,dataType,lookupId:id,column:id,empty:id.optional(),error:id.optional()}),
+  z.object({kind:z.literal('route'),source:id.max(256),routes:z.array(z.object({edgeId:id,value:label.trim()})).max(32)}),
+])
 const decision = { edits: z.record(key, formValue).optional(), executionId: id, comment: z.string().max(2000).optional() }
 const command = z.discriminatedUnion('action', [
   z.object({ action:z.literal('audience'),...graph,folder:z.string().trim().max(80).optional(),roles:z.array(id).max(32),
@@ -84,10 +97,11 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('cancel'), requestId: id }),
   z.object({ action: z.literal('comment'), requestId: id, comment: z.string().trim().min(1).max(2000) }),
   z.object({ action: z.literal('submitRequest'), submissionId:z.uuidv4().optional(), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, formValue) }),
-  z.object({ action: z.enum(['approve', 'reject','returnForCorrection']), ...decision }),
+  z.object({ action: z.literal('approve'),code:code.optional(),...decision }),
+  z.object({ action:z.enum(['reject','returnForCorrection']), ...decision }),
   z.object({ action:z.literal('insertSubprocess'), ...graph, edgeId:id, sourceId:id }),
   z.object({ action: z.literal('addWorkflowNode'), ...graph, position, edgeId:id.optional(),
-    type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql','timer','notify']) }),
+    type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql','timer','notify','automation']) }),
   z.object({ action: z.literal('moveWorkflowNode'), ...node, position }),
   z.object({ action: z.literal('removeWorkflowNode'), ...node }),
   z.object({ action: z.literal('addWorkflowEdge'), ...graph,
@@ -95,7 +109,9 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('removeWorkflowEdge'), ...graph, edgeId: id }),
   z.object({ action: z.literal('configureWorkflowNode'), config: z.discriminatedUnion('type', [
     z.object({ ...config, type: z.enum(['start', 'end']) }),
+    z.object({ ...config, type:z.literal('automation'),config:automation }),
     z.object({ ...config, type: z.literal('approval'), role: id,
+      actions:z.array(z.object({code,label:code,requiredRole:id.optional(),reason:z.boolean(),required:z.array(key).max(100)})).max(10).optional(),
       routing:z.enum(['department','branch']).optional(), quorum:z.int().min(2).max(11).optional(),
       firstResponse:z.boolean().optional(), returnLabel:z.string().max(48).optional(),
       approveLabel: z.string().max(48).optional(), rejectLabel: z.string().max(48).optional(),
@@ -142,11 +158,14 @@ export function visibleState(state: AppState, actor: Persona): AppState {
   const visibleKeys = new Map<string, Set<string>>()
   const executions = state.executions.filter(e => allowed.has(e.id)).map(e=>{
     const snapshot = redact(e.workflowSnapshot)
+    const safe={...e}
+    delete safe.variables
+    if(safe.parent && !allowed.has(safe.parent.executionId))delete safe.parent
     const request = records.get(e.requestId)
     const fields = formFieldsOf(snapshot)
     if (!fields.some(f=>f.viewRoles || f.editRoles || f.grid?.some(c=>c.viewRoles || c.editRoles))) {
       if (request) requests.set(request.id,request)
-      return {...e, workflowSnapshot:snapshot}
+      return {...safe,workflowSnapshot:snapshot}
     }
     const shown = visibleFields(fields,actor)
     const byKey = new Map(shown.map(f=>[f.key,f]))
@@ -160,7 +179,7 @@ export function visibleState(state: AppState, actor: Persona): AppState {
       })}}
       return n
     })
-    return {...e,workflowSnapshot:{...snapshot,nodes}}
+    return {...safe,workflowSnapshot:{...snapshot,nodes}}
   })
   const included = new Set(executions.map(e=>e.workflowId))
   return {
@@ -256,6 +275,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       const history=state.historyEvents.filter(e=>e.executionId===execution.id)
       requireAccess(node?.type==='approval' && !!node.config.returnLabel)
       if (!input.comment?.trim()) throw new Problem(422,'İade gerekçesi zorunludur.')
+      if (state.executions.some(child=>child.parent?.executionId===execution.id)) throw new Problem(422,'Bağlı iş başlatıldıktan sonra başvuru iade edilemez.')
       if (history.some(h=>h.type==='sql-written')) throw new Problem(422,'SQL işlemi yapılmış başvuru iade edilemez.')
       execution.returned=true
       execution.updatedAt=new Date().toISOString()
@@ -279,12 +299,15 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     }
     target = 'config' in input ? input.config.workflowId : input.workflowId
     const workflow = findWorkflow(state, target)
+    if (workflow.nodes.some(n=>n.type==='automation' && n.config.kind==='read') ||
+        (input.action==='configureWorkflowNode' && input.config.type==='automation' && input.config.config.kind==='read'))
+      requireAccess(permitted(actor,'sources'))
     if (workflow.nodes.some(n=>n.type==='sql') ||
         (input.action==='addWorkflowNode' && input.type==='sql') ||
         (input.action==='configureWorkflowNode' && input.config.type==='sql')) requireAccess(permitted(actor,'write') && permitted(actor,'sources'))
     if (input.action === 'configureWorkflowNode' && input.config.type==='sql') plan(input.config, workflow)
     if (input.action === 'publish') {
-      for (const n of workflow.nodes) if (n.type==='sql' || n.type==='timer' || n.type==='notify') {
+      for (const n of workflow.nodes) if (n.type==='sql' || n.type==='timer' || n.type==='notify' || n.type==='automation') {
         if(n.type==='sql') plan(n.config,workflow)
         const stack = [n.id]
         const seen = new Set<string>()
@@ -299,6 +322,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
         }
       }
       linkLookups(db,workflow)
+      linkAutomation(db,state,workflow)
     }
     switch (input.action) {
       case 'copy': case 'version': case 'archive': case 'publish': {
@@ -354,7 +378,7 @@ function checkSubmission(db:DatabaseSync,actor:Persona,c:z.infer<typeof command>
 function repeatSubmission(revision:number,state:AppState,actor:Persona,requestId:string){
   const result=state.requests.find(r=>r.id===requestId && r.ownerId===actor.id)
   if(!result)throw new Problem(409,'Önceki başvuru bulunamadı. Talep listenizi kontrol edin.')
-  return {revision,state,result,replayed:true}
+  return {revision,state,result,replayed:true,drive:undefined}
 }
 
 // Resolve retries before contacting any external data source. The transaction
@@ -395,10 +419,20 @@ export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, option
     }
     writeWorkspace(db, actor, change.action, change.target, revision + 1, change.state)
     const view = visibleState(change.state,actor)
-    const result = input.command.action==='approve' || input.command.action==='reject'
+    const decision = input.command.action==='approve' || input.command.action==='reject'
+    const result = decision
       ? view.executions.find(e=>e.id===change.target)
       : input.command.action==='submitRequest' || 'requestId' in input.command
         ? view.requests.find(r=>r.id===change.target) : change.result
-    return { revision: revision + 1, state: view, result, replayed:false }
+    // Decide from the committed graph. Reviewers may not see the parent.
+    // Ordinary completions and independent children need no worker reload.
+    const changed = decision ? change.state.executions.find(e=>e.id===change.target)
+      : input.command.action==='submitRequest' || input.command.action==='cancel'
+        ? change.state.executions.find(e=>e.requestId===change.target) : undefined
+    const advance = changed?.status==='running'
+      ? changed.workflowSnapshot.nodes.some(n=>n.id===changed.currentNodeId && (n.type==='sql' || n.type==='automation'))
+      : changed?.parent?.wait
+    const drive = changed && advance ? {id:changed.id, requestId:changed.requestId} : undefined
+    return { revision: revision + 1, state: view, result, replayed:false, drive }
   })
 }

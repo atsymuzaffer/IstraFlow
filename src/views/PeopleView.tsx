@@ -1,3 +1,4 @@
+import {Organization,OrganizationTabs} from '../components/Organization'
 import { useEffect, useState } from 'react'
 import { UserPlus, Users } from 'lucide-react'
 import { api, refresh } from '../domain/client'
@@ -15,7 +16,7 @@ const labels = {
   design: 'Tasarım',
   publish: 'Yayın',
   sources: 'Veri kaynakları',
-  write: 'SQL yazma',
+  write: 'SQL yazma ve HTTP gönderimi',
   audit: 'Denetim',
 }
 const blank = {
@@ -42,6 +43,7 @@ const label = 'grid gap-1 text-xs text-(--fg-2)'
 const panel = 'rounded-lg border border-(--border) bg-(--bg-sidebar) p-4'
 export function PeopleView() {
   const { persona } = useSelectedPersona()
+  const [tab,choose]=useState(0)
   const [list, setList] = useState<Directory>()
   const [person, setPerson] = useState<Staff>(blank)
   const [query, search] = useState('')
@@ -64,6 +66,7 @@ export function PeopleView() {
     }
   }, [reload])
   function edit(p: Staff) {
+    choose(0)
     setPerson(p)
     setReset(false)
     handover('')
@@ -132,6 +135,7 @@ export function PeopleView() {
       />
       <div className="min-h-0 flex-1 overflow-auto p-4">
         <div className="mx-auto max-w-6xl space-y-4">
+          <OrganizationTabs tab={tab} choose={choose}/>
           {message && (
             <div role="status" className={panel + ' break-words select-all'}>
               {message}
@@ -142,7 +146,7 @@ export function PeopleView() {
               {error} <Button onClick={() => load((n) => n + 1)}>Listeyi yenile</Button>
             </div>
           )}
-          {!list ? (
+          {list&&tab!==0?<Organization tab={tab} labels={labels} list={list} edit={edit} reload={()=>load(n=>n+1)}/>:!list ? (
             <p>Liste yükleniyor…</p>
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
@@ -363,6 +367,16 @@ export function PeopleView() {
 }
 
 const reviewActions: Record<string, string> = {
+  planLeave: 'İzin planlandı',
+  cancelLeave: 'İzin planı iptal edildi',
+  leaveCoverage: 'İzin vekâleti güncellendi',
+  schedule: 'Süreç planlandı',
+  cancelSchedule: 'Süreç planı iptal edildi',
+  scheduleFailed: 'Planlanan süreç başlatılamadı',
+  alignDraft: 'Taslak hizalandı',
+  undoDraft: 'Taslak değişikliği geri alındı',
+  redoDraft: 'Taslak değişikliği yinelendi',
+  pasteStep: 'Adım kopyalandı',
   'sql-review-note': 'SQL inceleme notu',
   'sql-review-applied': 'SQL incelemesi kapandı',
   'sql-review-absent': 'SQL incelemesi kapandı',

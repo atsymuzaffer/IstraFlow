@@ -113,8 +113,10 @@ function RequestBrowser() {
   const returned = selectedDetail?.execution?.returned && selectedDetail.execution.status==='running'
   const available = correcting ? workflows.filter(w=>w.id===source.workflowId) : source ? related : active
   const execution=selectedDetail?.execution
-  const canCancel=!!execution && !state.executions.some(e=>e.parent?.executionId===execution.id)
-    && !selectedDetail?.history.some(h=>execution.workflowSnapshot.nodes.some(n=>n.type==='sql' && n.id===h.nodeId))
+  const canCancel = !!execution && !state.executions.some(e => e.parent?.executionId === execution.id)
+    && !selectedDetail?.history.some(h => execution.workflowSnapshot.nodes.some(n =>
+      n.id === h.nodeId && (n.type === 'sql' || (n.type === 'automation' && n.config.kind === 'http')),
+    ))
   const retryable = selected && canCancel && !execution?.parent && ['cancelled','rejected','failed'].includes(selected.status)
     && related.length === 1 && !requests.some(r => r.sourceId === selected.id)
   const workflow = available.length === 1 ? available[0] : undefined

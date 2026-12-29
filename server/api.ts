@@ -1,3 +1,7 @@
+import { board,saveBoard,runInput,runReport } from './boards.ts'
+import {leaveList,changeLeave} from './coverage.ts'
+import {changeSchedule,mySchedules} from './schedules.ts'
+import { publicEndpoints } from './delivery.ts'
 import { formFieldsOf } from '../src/domain/engine.ts'
 import { visibleFields, projectValues } from '../src/domain/formAccess.ts'
 import { tableUsage } from './usage.ts'
@@ -71,11 +75,32 @@ export function createApp(db: DatabaseSync) {
     db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(token(req)))
     res.clearCookie(cookie, options).sendStatus(204)
   })
+  app.get('/api/leave',(req,res)=>res.json(leaveList(db,currentUser(db,token(req)))))
+  app.post('/api/leave',(req,res)=>res.json(changeLeave(db,currentUser(db,token(req)),req.body)))
   app.get('/api/staff', (req,res) => res.json(directory(db,currentUser(db, token(req)))))
   app.post('/api/staff', async (req,res) => res.json(await updateStaff(db, () => currentUser(db, token(req)), req.body)))
   app.post('/api/activate', async (req,res) => {
     await activate(db, () => currentUser(db, token(req), true), req.body)
     res.clearCookie(cookie, options).sendStatus(204)
+  })
+  app.get('/api/board',(req,res)=>res.json(board(db,currentUser(db,token(req)))))
+  app.post('/api/board',(req,res)=>res.json(saveBoard(db,currentUser(db,token(req)),req.body)))
+  app.post('/api/board/run',async(req,res)=>{
+    const actor=currentUser(db,token(req))
+    const input=runInput.safeParse(req.body)
+    if(!input.success)throw new Problem(400,'Geçersiz rapor.')
+    const {spec,format}=input.data
+    if(format!=='json'&&!permitted(actor,'export'))throw new Problem(403,'Rapor indirme yetkiniz yok.')
+    const table=await runReport(db,actor,spec)
+    function recheck(){
+      if(JSON.stringify(currentUser(db,token(req)))!==JSON.stringify(actor))throw new Problem(403,'Oturum değişti.')
+    }
+    recheck()
+    if(format==='json')return res.json(table)
+    const {excel,pdf}=await import('./boardExport.ts')
+    const bytes=format==='pdf'?await pdf(spec.title,table):excel(table)
+    recheck()
+    res.attachment('IstraFlow.'+format).send(bytes)
   })
   app.get('/api/reports', (req,res)=>res.json(report(db,currentUser(db,token(req)))))
   app.get('/api/reports/writes', (req, res) => {
@@ -122,6 +147,10 @@ export function createApp(db: DatabaseSync) {
     if (!permitted(actor, 'sources')) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
     return actor
   }
+  app.get('/api/studio/endpoints',(req,res)=>{
+    writeDesigner(req)
+    res.json(publicEndpoints())
+  })
   app.get('/api/studio/sources', (req, res) => {
     admin(req)
     res.json({ connections: connections(), lookups: listLookups(db) })
@@ -188,6 +217,11 @@ export function createApp(db: DatabaseSync) {
     if (JSON.stringify(currentUser(db,token(req)))!==JSON.stringify(actor)) throw new Problem(403,'Oturum değişti.')
     return result
   }
+  app.get('/api/schedules',(req,res)=>res.json(mySchedules(db,currentUser(db,token(req)))))
+  app.post('/api/schedules',async(req,res)=>{
+    await changeSchedule(db,()=>currentUser(db,token(req)),req.body)
+    res.json({saved:true})
+  })
   app.get('/api/catalog', (req, res) => {
     const actor = currentUser(db, token(req))
     if (!hasRole(actor, 'Requester')) throw new Problem(403, 'Yetkiniz yok.')

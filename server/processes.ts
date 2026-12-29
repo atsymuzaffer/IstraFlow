@@ -33,6 +33,7 @@ import type {
 import { Problem, readWorkspace, transaction, writeWorkspace } from './database.ts'
 import { prepareValues } from './formAccess.ts'
 import { definitionById, queryLookup } from './lookup.ts'
+import { checkEndpoint, deliver } from './delivery.ts'
 import { runWrites } from './mutation.ts'
 import { findWorkflow } from './workflows.ts'
 
@@ -40,7 +41,7 @@ type Read = Extract<Automation, { kind: 'read' }>
 type Fork = Extract<Automation, { kind: 'fork' }>
 type Result = Parameters<typeof finishAutomation>[2]
 
-function owner(db: DatabaseSync, request: Request): Persona {
+export function owner(db: DatabaseSync, request: Pick<Request,'ownerId'>): Persona {
   const user = db
     .prepare(
       `SELECT id,name,role,profile FROM users LEFT JOIN staff ON staff.user_id=users.id
@@ -108,6 +109,10 @@ export function linkAutomation(db: DatabaseSync, state: AppState, w: Workflow) {
   for (const n of w.nodes) {
     if (n.type !== 'automation') continue
     const c = n.config
+    if(c.kind==='http'){
+      checkEndpoint(c)
+      if(c.fields.some(key=>!transferable(w,'field:'+key))) throw new Problem(422,'Kısıtlı alanlar bir HTTP hedefine gönderilemez.')
+    }
     if (c.kind === 'read') {
       const def = definitionById(db, c.lookupId)
       if (!['$label', '$value', '$count', '$rows', ...(def.extra ?? [])].includes(c.column))
@@ -358,6 +363,14 @@ export async function driveProcesses(
     const entered = entry(state)
     let read: Result | undefined
     let reader: Persona | undefined
+    let delivery
+    if(node.config.kind==='http' && entered){
+      const request=state.requests.find(r=>r.id===current.requestId)!
+      try{owner(db,request)}catch{delivery={ok:false,code:0}}
+      delivery??=await deliver(db,current,request,entered,node.config)
+      if(!delivery)continue
+    }
+    const response=delivery
     if (node.config.kind === 'read') {
       const record = state.requests.find((r) => r.id === current.requestId)!
       try {
@@ -377,6 +390,14 @@ export async function driveProcesses(
       let created: Execution[] = []
       try {
         switch (c.kind) {
+          case 'http':{
+            const outcome=response?.code?'HTTP '+response.code:'HTTP teslimi doğrulanamadı'
+            if(response?.ok){
+              const success=outgoingEdges(e.workflowSnapshot.edges,node.id).find(x=>x.id!==c.error)
+              result={outcome,edgeId:success?.id}
+            }else result=c.error?{outcome,edgeId:c.error}:{outcome,stop:'failed'}
+            break
+          }
           case 'set':
             result = { outcome: 'Değişken atandı', value: convert(valueOf(e, request, c.source), c.dataType) }
             break

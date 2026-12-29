@@ -1,3 +1,4 @@
+import { HttpStep } from './HttpStep'
 import { useEffect, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import {
@@ -352,7 +353,8 @@ export function AutomationEditor({
   config: Automation
   change: (value: Automation) => void
 }) {
-  const canRead = permitted(useDomainState().personas[0], 'sources')
+  const actor=useDomainState().personas[0]
+  const canRead = permitted(actor,'sources')
   const sources = variableSources(workflow, nodeId)
   const fields = sources.filter((s) => s.key.startsWith('field:'))
   const exits = outgoingEdges(workflow.edges, nodeId).map((e) => ({
@@ -369,6 +371,9 @@ export function AutomationEditor({
   }))
   function select(kind: string) {
     switch (kind) {
+      case 'http':
+        change({kind,endpoint:'',fields:[]})
+        break
       case 'fork':
         change({ kind, branches: [] })
         break
@@ -389,7 +394,7 @@ export function AutomationEditor({
         İşlem türü
         <select className={inputClass()} value={config.kind} onChange={(e) => select(e.target.value)}>
           {Object.entries(automationLabels)
-            .filter(([key]) => key !== 'read' || canRead)
+            .filter(([key]) => key==='http'?canRead&&permitted(actor,'write'):key !== 'read' || canRead)
             .map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -408,6 +413,7 @@ export function AutomationEditor({
           />
         </label>
       )}
+      {config.kind==='http'&&<HttpStep fields={fields} config={config} change={change} exits={exits}/>}
       {config.kind === 'set' && (
         <Source
           label="Form alanı"

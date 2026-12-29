@@ -1114,7 +1114,8 @@ function beginDecision(
       `${input.actor.name} bu onayı veremez: düğüm ${node.config.role} rolünü gerektiriyor.`,
     )
   }
-  if (execution.delegateId && execution.delegateId !== input.actor.id && !overdue(execution.updatedAt, Date.now(), node.config.deadline)) {
+  const assignee=execution.coverage&&execution.coverage.ends<=Date.now()?execution.coverage.person:execution.delegateId
+  if (assignee && assignee !== input.actor.id && !overdue(execution.updatedAt, Date.now(), node.config.deadline)) {
     throw new Error('Bu onay başka bir kullanıcıya devredildi.')
   }
   return {
@@ -1279,7 +1280,8 @@ export function listPendingApprovals(
     const choices=pendingRoles(execution,node).filter(r=>role===undefined || r===role || roles?.includes(r))
     if (!choices.length) continue
     if (owned?.has(execution.requestId)) continue
-    if (actorId && execution.delegateId && execution.delegateId !== actorId && !overdue(execution.updatedAt, now, node.config.deadline)) continue
+    const assignee=execution.coverage&&execution.coverage.ends<=now?execution.coverage.person:execution.delegateId
+    if (actorId && assignee && assignee !== actorId && !overdue(execution.updatedAt, now, node.config.deadline)) continue
     for (const selected of (actorId ? choices.slice(0,1) : choices)) pending.push({
       executionId: execution.id,
       requestId: execution.requestId,

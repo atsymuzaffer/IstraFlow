@@ -1,3 +1,5 @@
+import { tickCoverage } from './coverage.ts'
+import { tickSchedules } from './schedules.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import { resumeTimer } from '../src/domain/engine.ts'
 import { readWorkspace, transaction, writeWorkspace } from './database.ts'
@@ -6,6 +8,8 @@ import { driveProcesses, readyProcesses } from './processes.ts'
 // No in-memory queue to lose on restart. Recheck the parked step while
 // holding the write lock so concurrent workers cannot advance it twice.
 export async function tickTimers(db: DatabaseSync, now = Date.now()) {
+  tickCoverage(db,now)
+  await tickSchedules(db,now)
   const jobs = transaction(db, () => {
     const { state, revision } = readWorkspace(db)
     const resumed = state.executions.filter((e) => resumeTimer(state, e, now))

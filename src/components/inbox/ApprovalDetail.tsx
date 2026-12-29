@@ -223,7 +223,7 @@ export function ApprovalDetail({
             <X size={14} aria-hidden="true" />
             {item.node.config.rejectLabel || t('Reddet')}
           </Button>
-          {team && item.node.config.returnLabel && !history.some(h=>h.type==='sql-written' || (h.type==='automated' && item.execution.workflowSnapshot.nodes.some(n=>n.id===h.nodeId && n.type==='automation' && n.config.kind==='fork'))) &&
+          {team && item.node.config.returnLabel && !history.some(h=>h.type==='sql-written' || (h.type==='automated' && item.execution.workflowSnapshot.nodes.some(n=>n.id===h.nodeId && n.type==='automation' && ['fork','http'].includes(n.config.kind)))) &&
             <Button onClick={()=>submitDecision('return')}>{item.node.config.returnLabel}</Button>}
           {team && availableActions?.map(action=><Button key={action.code} onClick={()=>submitDecision('approve',action.code)}>{action.label}</Button>)}
           <Button variant="primary" className="ml-auto"  onClick={() => submitDecision('approve')}>

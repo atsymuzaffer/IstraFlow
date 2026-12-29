@@ -1,3 +1,4 @@
+import {Schedules} from '../components/inbox/Schedules'
 import {PersonalHistory} from '../components/inbox/PersonalHistory'
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Inbox, Plus, Workflow, Pin, FilePenLine } from 'lucide-react'
@@ -150,6 +151,7 @@ export function WorkCenter() {
               {new Date().toLocaleDateString(document.documentElement.lang, { dateStyle: 'long' })}
             </span>
           </div>
+          <Schedules open={openRequest}/>
           <NotificationCenter key={persona.id} userId={persona.id} events={state.historyEvents.length} />
           {error && (
             <p role="alert" className="text-(--rejected)">

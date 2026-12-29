@@ -1,3 +1,4 @@
+import { DraftTools } from './DraftTools'
 import { t } from '../../lib/i18n'
 import { useState } from 'react'
 import { useDomainState } from '../../state/useDomainState'
@@ -11,7 +12,8 @@ import { inputClass } from '../ui/controls'
 
 const labels = { draft: t('Taslak'), active: t('Yayında'), archived: t('Arşiv') }
 
-export function WorkflowToolbar({ workflow, workflows, select }: {
+export function WorkflowToolbar({ workflow, workflows, select, reset }: {
+  reset:()=>void
   workflow: Workflow
   workflows: Workflow[]
   select: (id: string) => void
@@ -83,6 +85,7 @@ export function WorkflowToolbar({ workflow, workflows, select }: {
         </form>
       ) : (
         <>
+          {workflow.lifecycle==='draft' && <DraftTools workflow={workflow} reset={reset} />}
           {workflow.lifecycle === 'draft' ? (
             <Button variant="primary" disabled={busy} onClick={() => change('publish')}>{t('Yayımla')}</Button>
           ) : (

@@ -17,7 +17,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { AlertTriangle, Check, ClipboardList, Plus } from 'lucide-react'
 import type { FormField, FormValues, Persona, Request, Workflow } from '../../domain/types'
 import { formFieldsOf, isRequired, validateFormValues } from '../../domain/engine'
-import { api, team, actions, workflowService } from '../../domain/client'
+import { api, refresh, team, actions, workflowService } from '../../domain/client'
 import type { ValidationIssue } from '../../domain/service'
 import { formatFormFieldValue } from '../../lib/formFields'
 import { formatTryDetail } from '../../lib/format'
@@ -209,7 +209,20 @@ export function NewRequestPanel({
   onCreated,
 }: NewRequestPanelProps) {
   // A retry after a lost response keeps the same key for this open form.
-  const [submissionId] = useState(() => team && !source ? globalThis.crypto?.randomUUID?.() : undefined)
+  const [schedule,plan]=useState(false)
+  const [startAt,when]=useState('')
+  const [repeat,every]=useState(0)
+  const [scheduled,done]=useState(false)
+  const [submissionId] = useState(() => {
+    if (!team || source) return
+    if (crypto.randomUUID) return crypto.randomUUID()
+    // randomUUID is unavailable on HTTP intranets. Keep the same retry ID there.
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    bytes[6] = (bytes[6] & 15) | 64
+    bytes[8] = (bytes[8] & 63) | 128
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+    return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')
+  })
   const [step, setStep] = useState<Step>(source || initialId ? 'form' : 'pick')
   const [workflowId, setWorkflowId] = useState<string | null>(
     initialId ?? workflows[0]?.id ?? null,
@@ -387,6 +400,15 @@ export function NewRequestPanel({
 
     try {
       setBusy(true)
+      if(schedule&&team&&!source){
+        const due=Date.parse(startAt)
+        if(!Number.isFinite(due)||due<=Date.now())throw new Error('Gelecek bir tarih ve saat seçin.')
+        await api('schedules',{id:submissionId,workflowId:workflow.id,formData,due,days:repeat})
+        setSavedInputs(inputs)
+        done(true)
+        void refresh().catch(()=>{})
+        return
+      }
       const request = await actions.submitRequest({
         submissionId,
         correctionId: correcting ? source?.id : undefined,
@@ -406,6 +428,12 @@ export function NewRequestPanel({
     }
   }
 
+  if(scheduled)return <div className="mx-auto max-w-lg space-y-4 p-6">
+    <h2 className="text-base font-semibold">Süreç planlandı</h2>
+    <p>{workflow?.name} / {new Date(startAt).toLocaleString('tr-TR')}</p>
+    <p className="text-(--fg-2)">İş merkezim bölümündeki Zamanlanmış süreçlerim listesinden planı izleyebilir veya iptal edebilirsiniz.</p>
+    <Button onClick={onCancel}>Kapat</Button>
+  </div>
   if (step === 'success' && createdId) {
     const request = workflowService
       .getState()
@@ -591,6 +619,13 @@ export function NewRequestPanel({
         </>}
         </FormLayout>
 
+        {team&&!source&&<div className="space-y-3 rounded-lg border border-(--border) p-3">
+          <label className="flex items-center gap-2"><input type="checkbox" className="accent-(--accent)" checked={schedule} onChange={e=>plan(e.target.checked)}/>Zamanlayarak başlat</label>
+          {schedule&&<><div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid min-w-0 gap-1">Başlangıç zamanı<input className={inputClass()} type="datetime-local" value={startAt} onChange={e=>when(e.target.value)}/></label>
+            <label className="grid gap-1">Tekrar<select className={inputClass()} value={repeat} onChange={e=>every(Number(e.target.value))}><option value="0">Bir kez</option><option value="1">Her gün</option><option value="7">Her hafta</option></select></label>
+          </div><p className="text-xs text-(--fg-2)">Yerel saatinizi girin. Bu sürüm ve form bilgileri kullanılır. Tekrarlar 24 veya 168 saat arayla çalışır.</p></>}
+        </div>}
         {submitError && (
           <p role="alert" className="text-[13px] text-(--rejected)">
             {submitError}
@@ -607,7 +642,7 @@ export function NewRequestPanel({
             disabled={busy || waiting || blockingWorkflowIssues.length > 0}
           >
             <Plus size={14} aria-hidden="true" />
-            {correcting?'Düzeltmeyi gönder':t('Talebi Oluştur')}
+            {schedule?'Planı kaydet':correcting?'Düzeltmeyi gönder':t('Talebi Oluştur')}
           </Button>
         </div>
       </form>

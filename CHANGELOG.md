@@ -4,6 +4,12 @@ All notable changes to IstraFlow are documented in this file. The project uses c
 
 ## Unreleased
 
+- Align and duplicate workflow steps, undo saved edits and rehearse alternative routes.
+- Schedule process starts and send selected fields to approved REST and webhook destinations.
+- Manage the staff hierarchy, permission matrix and leave coverage for assigned approvals.
+- Save personal dashboards, group approved SQL data and download Excel or PDF reports.
+- Upgrade the team database to schema 10. See [the upgrade and operations guide](docs/team.md#studio-tools-and-team-operations).
+
 - Configure role-based form and table access, form events, row checks and personal activity history.
 - Add custom approval actions, typed variables, saved SQL reads and multi-way decisions.
 - Launch connected requests in parallel, track their progress and wait for required branches before writing to an external system.

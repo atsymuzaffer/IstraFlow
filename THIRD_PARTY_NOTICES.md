@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-This file summarizes third-party license metadata relevant to IstraFlow v1.1.0. It is an inventory, not legal advice. The authoritative license texts are distributed with the installed npm packages under `node_modules/`, vendored with the corresponding skill under `.devin/skills/`, or included beside vendored font assets under `docs/design/assets/fonts/`.
+This file summarizes third-party license metadata for the current IstraFlow source tree and lockfile. The authoritative license texts are distributed with the installed npm packages under `node_modules/`, vendored with the corresponding skill under `.devin/skills/`, or included beside vendored font assets under `docs/design/assets/fonts/`.
 
 ## Runtime dependencies
 
@@ -9,16 +9,20 @@ This file summarizes third-party license metadata relevant to IstraFlow v1.1.0. 
 | `@fontsource/geist-sans` | 5.3.1 | OFL-1.1 |
 | `@xyflow/react` | 13.1.0 | MIT |
 | `decimal.js` | 10.6.0 | MIT |
+| `dejavu-fonts-ttf` | 2.37.3 | Bitstream Vera and Arev (DejaVu) |
+| `express` | 5.3.0 | MIT |
 | `fflate` | 0.8.4 | MIT |
 | `lucide-react` | 1.91.0 | ISC |
 | `motion` | 15.0.2 | MIT |
 | `nodemailer` | 11.4.0 | MIT-0 |
+| `pdfkit` | 0.21.0 | MIT |
 | `react` | 19.3.1 | MIT |
 | `react-dom` | 19.3.1 | MIT |
-| `express` | 5.3.0 | MIT |
 | `tedious` | 19.2.2 | MIT |
 | `zod` | 4.6.7 | MIT |
 | `zustand` | 5.1.0 | MIT |
+
+The PDF renderer embeds DejaVu Sans from the unmodified `dejavu-fonts-ttf` package. Retain the font notices and conditions in its `LICENSE` and `README.md` files when distributing the font software.
 
 The Geist Sans font is distributed under the SIL Open Font License 1.1. Four unmodified WOFF2 files are vendored for the static design preview under `docs/design/assets/fonts/`, together with the copyright notice and OFL license text in `geist-sans-OFL-1.1.txt`. Deployments that distribute generated font assets should retain the font copyright notice and OFL license text.
 
@@ -31,6 +35,7 @@ The Geist Sans font is distributed under the SIL Open Font License 1.1. Four unm
 | `@types/express` | 5.0.6 | MIT |
 | `@types/node` | 24.19.5 | MIT |
 | `@types/nodemailer` | 8.0.2 | MIT |
+| `@types/pdfkit` | 0.17.7 | MIT |
 | `@types/react` | 19.3.4 | MIT |
 | `@types/react-dom` | 19.3.0 | MIT |
 | `@vitejs/plugin-react` | 6.3.1 | MIT |
@@ -45,24 +50,24 @@ The Geist Sans font is distributed under the SIL Open Font License 1.1. Four unm
 | `vite` | 8.4.2 | MIT |
 | `vitest` | 5.1.2 | MIT |
 
-## Locked transitive dependency tree
+## Locked dependency tree
 
-The release-preparation inventory inspected package metadata for 254 locked npm packages. License families present in the complete dependency tree:
+The lockfile contains 409 package entries including optional platform builds.
 
 | License | Package count |
 | --- | ---: |
-| MIT | 192 |
-| ISC | 19 |
-| Apache-2.0 | 17 |
+| MIT | 333 |
+| ISC | 24 |
+| Apache-2.0 | 18 |
 | MPL-2.0 | 12 |
+| BSD-3-Clause | 8 |
 | BSD-2-Clause | 5 |
-| BSD-3-Clause | 3 |
 | BlueOak-1.0.0 | 3 |
-| 0BSD | 1 |
-| CC-BY-4.0 | 1 |
+| 0BSD | 2 |
 | OFL-1.1 | 1 |
-
-No GPL, LGPL, AGPL, or unknown-license entries were identified in the locked package metadata. MPL-2.0 occurs in the unmodified transitive `lightningcss` packages used by Tailwind CSS; MPL-2.0 is a file-level weak-copyleft license.
+| CC-BY-4.0 | 1 |
+| Bitstream Vera and Arev (DejaVu) | 1 |
+| MIT-0 | 1 |
 
 ## Vendored agent skills
 

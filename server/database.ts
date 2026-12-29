@@ -1,3 +1,4 @@
+import { syncCoverage } from './coverage.ts'
 import { encodeWorkspace, decodeWorkspace } from './workspaceCodec.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { seedAppState } from '../src/domain/seed.ts'
@@ -29,8 +30,8 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get()?.user_version
-    if (version === 9) return
-    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8) throw new Error('Unsupported database version')
+    if (version === 10) return
+    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9) throw new Error('Unsupported database version')
     if (version === 0) initialize(db)
     if (version < 2) db.exec(`
       CREATE TABLE files (
@@ -100,7 +101,7 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
       CREATE INDEX reviews_by_step ON write_reviews(execution,node,revision DESC);
       PRAGMA user_version=8;
     `)
-    db.exec(`
+    if (version < 9) db.exec(`
       CREATE TABLE mail_deliveries (
         user_id TEXT NOT NULL REFERENCES users(id), notice TEXT NOT NULL,
         batch TEXT NOT NULL, claimed_at TEXT NOT NULL,
@@ -109,6 +110,31 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
       ) STRICT;
       CREATE INDEX deliveries_by_batch ON mail_deliveries(batch);
       PRAGMA user_version=9;
+    `)
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS draft_edits (
+        workflow TEXT NOT NULL, revision INTEGER PRIMARY KEY, actor TEXT NOT NULL REFERENCES users(id),
+        before TEXT NOT NULL, after TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS edits_by_workflow ON draft_edits(workflow, revision);
+      CREATE TABLE IF NOT EXISTS deliveries (
+        entry TEXT PRIMARY KEY, execution TEXT NOT NULL, node TEXT NOT NULL,
+        started INTEGER NOT NULL, status TEXT NOT NULL, code INTEGER
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS schedules (
+        id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), workflow TEXT NOT NULL,
+        payload TEXT NOT NULL, due INTEGER NOT NULL, interval_days INTEGER NOT NULL,
+        occurrence TEXT NOT NULL, status TEXT NOT NULL, last_request TEXT
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS schedules_due ON schedules(status, due);
+      CREATE TABLE IF NOT EXISTS leave_plans (
+        id TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES users(id), substitute TEXT NOT NULL REFERENCES users(id),
+        starts INTEGER NOT NULL, ends INTEGER NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS dashboards (
+        user_id TEXT PRIMARY KEY REFERENCES users(id), version INTEGER NOT NULL, settings TEXT NOT NULL
+      ) STRICT;
+      PRAGMA user_version=10;
     `)
   })
   return db
@@ -182,8 +208,9 @@ function assignApprovals(db: DatabaseSync, state: AppState) {
 
 // Keep the revision check, state update and audit insert in the same transaction.
 export function writeWorkspace(db: DatabaseSync, actor: Persona | null, action: string,
-  target: string, revision: number, state: AppState) {
+  target: string, revision: number, state: AppState,now=Date.now()) {
   assignApprovals(db,state)
+  syncCoverage(db,state,now)
   if (!isAppState(state)) throw new Error('Invalid command result')
   db.prepare('UPDATE workspace SET revision=?,state=? WHERE id=1')
     .run(revision, encodeWorkspace(state))

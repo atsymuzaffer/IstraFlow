@@ -440,6 +440,7 @@ export function DesignerView() {
   const { workflows, roles } = useDomainState()
   const persistenceDegraded = usePersistenceDegraded()
   const [selected, select] = useState('')
+  const [canvasVersion, reset] = useState(0)
   const workflow = workflows.find(w => w.id === selected) ?? workflows[0]
 
   if (!workflow) {
@@ -461,7 +462,7 @@ export function DesignerView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {team ? (
-        <WorkflowToolbar key={`toolbar-${workflow.id}`} workflow={workflow} workflows={workflows} select={select} />
+        <WorkflowToolbar key={`toolbar-${workflow.id}`} workflow={workflow} workflows={workflows} select={select} reset={()=>reset(v=>v+1)} />
       ) : <ViewHeader
         title={workflow.name}
         meta={
@@ -472,7 +473,7 @@ export function DesignerView() {
           </span>
         }
       />}
-      <ReactFlowProvider key={workflow.id}>
+      <ReactFlowProvider key={workflow.id+":"+canvasVersion}>
         <DesignerCanvas key={workflow.id} workflow={workflow} roles={roles} />
       </ReactFlowProvider>
     </div>

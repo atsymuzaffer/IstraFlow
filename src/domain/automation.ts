@@ -25,6 +25,7 @@ export const exceptions = {
 export type ExceptionKey = keyof typeof exceptions
 export const exceptionKeys = Object.keys(exceptions) as ExceptionKey[]
 export type Automation =
+  | { kind: 'http'; endpoint:string; fields:string[]; error?:string }
   | { kind: 'fork'; branches: Branch[]; timeout?: number; review?: Partial<Record<ExceptionKey, string>> }
   | { kind: 'set'; name: string; source: string; dataType: DataType }
   | {
@@ -43,6 +44,7 @@ export const automationLabels = {
   set: 'Değişken ata',
   read: 'SQL verisi oku',
   route: 'Çoklu karar',
+  http: 'REST API / Webhook',
 }
 export const typeLabels = {
   number: 'Sayı',
@@ -147,6 +149,12 @@ export function automationIssue(
   outs: Edge[],
 ) {
   const c = node.config
+  if (c.kind==='http'){
+    if (!c.endpoint || new Set(c.fields).size!==c.fields.length ||
+      c.fields.some(key=>!graph.nodes.some(n=>n.type==='form'&&n.config.fields.some(f=>f.key===key))))return 'Hedefi ve gönderilecek alanları kontrol edin.'
+    if (outs.length!==1+Number(!!c.error) || (c.error&&!outs.some(e=>e.id===c.error)))return 'Başarı için bir çıkış ve isteğe bağlı ayrı bir hata yolu bağlayın.'
+    return
+  }
   if (c.kind === 'route') {
     const src = variableSources(graph, node.id).find((s) => s.key === c.source)
     if (!src || src.type === 'table') return 'Karar için alan, değişken veya işlem seçin.'

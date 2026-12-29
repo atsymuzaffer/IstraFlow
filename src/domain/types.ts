@@ -235,6 +235,7 @@ export interface WorkflowSnapshot {
 export interface Execution {
   parent?: {executionId:string;nodeId:string;name:string;wait:boolean}
   variables?:Record<string,import('./automation.ts').Variable>
+  coverage?: {node:string; plan:string; recipient:string; person:string; ends:number}
   delegateId?: string
   returned?: boolean
   votes?: {role:string;actor:string}[]

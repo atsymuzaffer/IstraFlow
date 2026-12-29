@@ -577,6 +577,7 @@ export function NodeConfigPanel({
     <aside
       ref={panelRef}
       tabIndex={-1}
+      data-dirty={dirty || undefined}
       aria-label="Düğüm yapılandırması"
       className={studio || draft.type==='sql'?'workflow-node-inspector absolute inset-0 z-40 flex flex-col bg-(--bg-sidebar)':"workflow-node-inspector panel-enter absolute inset-y-0 right-0 z-40 flex w-[320px] flex-col border-l border-(--border) bg-(--bg-sidebar) shadow-float max-[1279px]:w-[300px]"}
       onKeyDown={(event) => {

@@ -1,3 +1,4 @@
+import { alignDraft, pasteStep, rememberEdit, restoreEdit } from './draftEdits.ts'
 import { prepareValues, requestFor } from './formAccess.ts'
 import { visibleFields, canEdit } from '../src/domain/formAccess.ts'
 import { insertSubprocess } from '../src/domain/subprocess.ts'
@@ -78,6 +79,7 @@ const config = { ...node, label }
 const dataType=z.enum(['text','number','date','boolean','table'])
 const code=z.string().trim().min(1).max(48)
 const automation=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('http'), endpoint:code, fields:z.array(key).max(40),error:id.optional()}),
   z.object({kind:z.literal('fork'),
     review:z.object({rejected:id.optional(),cancelled:id.optional(),failed:id.optional(),timeout:id.optional()}).optional(),
     timeout:z.int().min(1).max(8760).optional(),branches:z.array(z.object({
@@ -102,6 +104,8 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('submitRequest'), submissionId:z.uuidv4().optional(), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, formValue) }),
   z.object({ action: z.literal('approve'),code:code.optional(),...decision }),
   z.object({ action:z.enum(['reject','returnForCorrection']), ...decision }),
+  z.object({ action:z.enum(['alignDraft','undoDraft','redoDraft']), ...graph }),
+  z.object({ action:z.literal('pasteStep'), ...node }),
   z.object({ action:z.literal('insertSubprocess'), ...graph, edgeId:id, sourceId:id }),
   z.object({ action: z.literal('addWorkflowNode'), ...graph, position, edgeId:id.optional(),
     type: z.enum(['start', 'end', 'form', 'approval', 'condition','sql','timer','notify','automation']) }),
@@ -154,9 +158,16 @@ export function visibleState(state: AppState, actor: Persona): AppState {
   for (const event of state.historyEvents) {
     if (event.actorId === actor.id && ['submitted','approved','rejected','returned'].includes(event.type)) allowed.add(event.executionId)
   }
-  const redact = <T extends import('../src/domain/types.ts').WorkflowSnapshot>(graph:T):T => permitted(actor,'write') ? graph : {
-    ...graph, nodes: graph.nodes.map(n=>n.type==='sql' ? {...n,config:{connection:'',statement:''}} : n)
-  }
+  const canSeeTargets = permitted(actor, 'write') && permitted(actor, 'sources') && permitted(actor, 'design')
+  const redact = <T extends import('../src/domain/types.ts').WorkflowSnapshot>(graph: T): T => ({
+    ...graph,
+    nodes: graph.nodes.map((n) => {
+      if (n.type === 'sql' && !permitted(actor, 'write')) return { ...n, config: { connection: '', statement: '' } }
+      if (n.type === 'automation' && n.config.kind === 'http' && !canSeeTargets)
+        return { ...n, config: { ...n.config, endpoint: 'service', fields: [] } }
+      return n
+    }),
+  })
   const requests = new Map<string, (typeof state.requests)[number]>()
   const records = new Map(state.requests.map(r=>[r.id,r]))
   const visibleKeys = new Map<string, Set<string>>()
@@ -164,6 +175,10 @@ export function visibleState(state: AppState, actor: Persona): AppState {
     const snapshot = redact(e.workflowSnapshot)
     const safe={...e}
     delete safe.variables
+    if (safe.coverage && !permitted(actor, 'accounts')) {
+      if (safe.coverage.ends <= Date.now()) safe.delegateId = safe.coverage.person
+      delete safe.coverage
+    }
     if(safe.parent && !allowed.has(safe.parent.executionId))delete safe.parent
     const request = records.get(e.requestId)
     const fields = formFieldsOf(snapshot)
@@ -207,7 +222,7 @@ function requireAccess(allowed: boolean) {
 
 type Options = Map<string, LookupOption[]>
 
-function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.infer<typeof command>, options: Options) {
+function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.infer<typeof command>, options: Options, scheduled=false) {
   const service = createWorkflowService(null, state)
   const action = input.action
   let result
@@ -266,7 +281,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       correction.title=title?String(correction.formData[title.key]):workflow.name
       return {state,result:correction,target:correction.id,action:'corrected'}
     }
-    if (!input.sourceId) db.prepare('DELETE FROM drafts WHERE user_id=? AND workflow=?').run(actor.id, workflow.id)
+    if (!input.sourceId && !scheduled) db.prepare('DELETE FROM drafts WHERE user_id=? AND workflow=?').run(actor.id, workflow.id)
     result = service.submitRequest({ ...input, actor })
     const created = result
     result.lookupLabels = labels
@@ -284,6 +299,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       requireAccess(node?.type==='approval' && !!node.config.returnLabel)
       if (!input.comment?.trim()) throw new Problem(422,'İade gerekçesi zorunludur.')
       if (state.executions.some(child=>child.parent?.executionId===execution.id)) throw new Problem(422,'Bağlı iş başlatıldıktan sonra başvuru iade edilemez.')
+      if(db.prepare('SELECT 1 FROM deliveries WHERE execution=?').get(execution.id))throw new Problem(422,'HTTP işlemi başlatılmış talep iade edilemez.')
       if (history.some(h=>h.type==='sql-written')) throw new Problem(422,'SQL işlemi yapılmış başvuru iade edilemez.')
       execution.returned=true
       execution.updatedAt=new Date().toISOString()
@@ -310,7 +326,8 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     if (workflow.nodes.some(n=>n.type==='automation' && n.config.kind==='read') ||
         (input.action==='configureWorkflowNode' && input.config.type==='automation' && input.config.config.kind==='read'))
       requireAccess(permitted(actor,'sources'))
-    if (workflow.nodes.some(n=>n.type==='sql') ||
+    if (workflow.nodes.some(n=>n.type==='sql'||(n.type==='automation'&&n.config.kind==='http')) ||
+        (input.action==='configureWorkflowNode' && input.config.type==='automation' && input.config.config.kind==='http') ||
         (input.action==='addWorkflowNode' && input.type==='sql') ||
         (input.action==='configureWorkflowNode' && input.config.type==='sql')) requireAccess(permitted(actor,'write') && permitted(actor,'sources'))
     if (input.action === 'configureWorkflowNode' && input.config.type==='sql') plan(input.config, workflow)
@@ -339,6 +356,15 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       }
     }
     requireAccess(workflow.lifecycle === 'draft')
+    if (input.action==='undoDraft' || input.action==='redoDraft'){
+      state.workflows[state.workflows.indexOf(workflow)]=restoreEdit(db,actor,workflow,input.action==='redoDraft')
+      return {state,result:undefined,target,action}
+    }
+    if(input.action==='alignDraft' || input.action==='pasteStep'){
+      if(input.action==='alignDraft')alignDraft(workflow)
+      const id=input.action==='pasteStep'?pasteStep(workflow,input.nodeId):workflow.id
+      return {state,result:{id},target,action}
+    }
     if (input.action==='insertSubprocess') {
       const source = findWorkflow(state, input.sourceId)
       const next = insertSubprocess(workflow, input.edgeId, source, randomUUID)
@@ -404,7 +430,16 @@ export function findReplay(db:DatabaseSync,actor:Persona,body:unknown,view:()=>{
   return repeatSubmission(revision,state,actor,previous.requestId)
 }
 
-export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, options: Options = new Map()) {
+export function validateScheduled(db:DatabaseSync,state:AppState,actor:Persona,workflowId:string,formData:unknown, options:Options) {
+ const input=command.safeParse({action:'submitRequest',workflowId,formData})
+ if(!input.success)throw new Problem(400,'Geçersiz form değerleri.')
+ try{execute(db,state,actor,input.data,options,true)}catch(e){
+  if(e instanceof Problem)throw e
+  throw new Problem(422,'Form değerlerini kontrol edin.')
+ }
+}
+
+export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, options: Options = new Map(), scheduled?: (id:string)=>void) {
   const parsed = envelope.safeParse(body)
   if (!parsed.success) throw new Problem(400, 'Geçersiz işlem veya alan değeri.')
   const input = parsed.data
@@ -416,12 +451,20 @@ export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, option
     }
     const submission=checkSubmission(db,actor,input.command)
     if(submission?.requestId)return repeatSubmission(revision,visibleState(state,actor),actor,submission.requestId)
+    const c=input.command
+    const graphId='config' in c ? c.config.workflowId : 'workflowId' in c && c.action!=='submitRequest' ? c.workflowId : undefined
+    const original=graphId && state.workflows.find(w=>w.id===graphId)
+    const before=original && original.lifecycle==='draft' ? JSON.stringify(original) : undefined
     let change
     try {
-      change = execute(db, state, actor, input.command, options)
+      change = execute(db, state, actor, input.command, options,!!scheduled)
+      if(scheduled)scheduled(String(change.target))
     } catch (error) {
       if (error instanceof Problem) throw error
       throw new Problem(422, error instanceof Error ? error.message : 'İşlem geçersiz.')
+    }
+    if(before && graphId && c.action!=='undoDraft' && c.action!=='redoDraft'){
+      rememberEdit(db,actor,revision+1,before,findWorkflow(change.state,graphId))
     }
     if(submission){
       db.prepare('INSERT INTO submissions VALUES (?,?,?,?)').run(actor.id,submission.key,submission.fingerprint,change.target)

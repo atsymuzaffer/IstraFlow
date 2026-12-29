@@ -299,3 +299,12 @@ Tablet overrides apply at 480–767px of available form width. Below 480px
 a field stacks unless the designer explicitly requests half width. Editor
 cards represent the base layout when there is room. Use standard secondary
 and selected states for choice buttons, tags and the rating editor.
+
+## 17. Team editing and operations
+
+Use compact secondary controls with icons and accessible names in the existing
+workflow header. Rehearsal highlights the active step with an accent border
+and a text counter. Management views use the current header, collapsible
+sections, indented tree rows and scrollable tables. Use 12px gaps in a
+two-column dashboard, stacking on narrow screens. Provide keyboard alternatives
+for reordering. Keep external destinations and permission boundaries explicit.

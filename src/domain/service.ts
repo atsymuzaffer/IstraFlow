@@ -351,7 +351,7 @@ function isWorkflowNode(value: unknown): boolean {
         ))
       )
     case 'automation':
-      return isRecord(value.config) && ['fork','read','route','set'].includes(String(value.config.kind))
+      return isRecord(value.config) && ['fork','read','route','set','http'].includes(String(value.config.kind))
     case 'timer':
       return isRecord(value.config) && typeof value.config.minutes==='number' &&
         Number.isInteger(value.config.minutes) && value.config.minutes>=1 && value.config.minutes<=525600

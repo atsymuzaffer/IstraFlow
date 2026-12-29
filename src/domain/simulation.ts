@@ -27,6 +27,7 @@ export function simulatePath(
   roles: Role[],
   input: FormValues,
   decisions: Record<string, string> = {},
+  outcomes: Record<string, string> = {},
 ) {
   const issue = validateWorkflow(workflow, roles).find((i) => i.severity === 'error')
   if (issue) throw new Error(issue.message)
@@ -57,13 +58,25 @@ export function simulatePath(
     let next = evaluation ? selectConditionBranch(workflow.edges, node.id, evaluation.matched) : exits[0]
     if (node.type === 'automation') {
       const c = node.config
-      if (c.kind === 'read') return path
+      const outcome = outcomes[node.id]
+      if (c.kind === 'read' || c.kind === 'http' || c.kind === 'fork') {
+        if (c.kind === 'read' && !outcome) return path
+        const error = outcome && outcome !== 'success'
+        const excluded =
+          c.kind === 'fork'
+            ? Object.values(c.review ?? {})
+            : c.kind === 'read'
+              ? [c.empty, c.error]
+              : [c.error]
+        next = exits.find((e) => (error ? e.id === outcome : !excluded.includes(e.id)))
+        if (error)
+          step.actionLabel = 'Alternatif yol / ' + (nodeById(workflow, next?.targetNodeId ?? '')?.label ?? '')
+      }
       if (c.kind === 'set') variables['var:' + node.id] = convert(get(c.source), c.dataType)
       if (c.kind === 'route') {
         const edgeId = routeTarget(c, get(c.source))
         next = exits.find((e) => e.id === edgeId)
       }
-      if (c.kind === 'fork') next = exits.find((e) => !Object.values(c.review ?? {}).includes(e.id))
     }
     if (!next) throw new Error((node.label || node.id) + ' için uygun çıkış bulunamadı.')
     node = nodeById(workflow, next.targetNodeId)

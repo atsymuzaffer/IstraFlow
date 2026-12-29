@@ -846,7 +846,7 @@ tasks. No form values or individual names are included. The CSV columns
 are unchanged.
 
 **Upgrade**. Stop the service and make a verified, private backup before
-opening an existing workspace with schema 9. The upgrade adds a mail delivery
+upgrading a workspace to schema 10. The schema 9 migration adds a mail delivery
 journal even when mail is disabled. Older servers cannot open this database.
 Restore the earlier backup if rolling back. Keep mail disabled during recovery
 until the restore boundary has been checked for possible duplicate messages.
@@ -933,3 +933,137 @@ column disappeared, the editor preserves its name, disables preview and
 save, and marks the missing selection. Replace the missing mapping or
 remove an obsolete extra column explicitly. This does not change any
 previously published workflow.
+
+## Studio tools and team operations
+
+Use the team build and a dedicated database. Back up the database before
+starting the updated service. Schema 10 adds draft history, outbound delivery
+receipts, scheduled forms, leave plans and personal dashboards. A server with
+an older schema requires the corresponding backup. Active plans contain form
+values and dashboards store filter text. Protect these files as company data.
+
+### Draft editing and rehearsal
+
+In **Akış Tasarımı**, choose a draft. The layout tool arranges steps in
+columns. Select a step other than Start and use the copy and paste buttons
+or Ctrl/Cmd+C and Ctrl/Cmd+V. Paste duplicates the selected source step as
+currently saved in this draft, with new identifiers and no edges. Reconnect
+the copy and check its conditions, variable references and data mappings.
+Apply local edits in the inspector before using these tools.
+
+Ctrl/Cmd+Z undoes a saved draft edit. Ctrl/Cmd+Shift+Z or Ctrl+Y redoes it.
+History retains the last 25 changes by the latest editor. A divergent edit
+drops redo history. A different editor's change or publication closes the
+previous history. **Akışı dene** evaluates the saved graph with sample inputs.
+After the first run, changing input updates the path. Step through it or play
+the sequence. Select alternative exits to check failure handling. A rehearsal
+does not submit requests, send messages or contact SQL or HTTP services.
+Reads pause at the query unless a configured alternative is selected.
+[View a rehearsal](screenshots/team/rehearsal.png).
+
+### Outbound REST and webhooks
+
+An operator can set `ISTRA_HTTP_CONFIG` to the absolute path of a protected
+JSON file outside the repository and web root. For containers mount the
+file read-only and use its container path. With no file there are no targets.
+The following example uses non-routable sample destinations.
+
+```json
+[
+  {
+    "id": "production_event",
+    "url": "https://events.example.invalid/production",
+    "method": "POST",
+    "webhook": true,
+    "bearerVariable": "PRODUCTION_EVENT_TOKEN",
+    "fields": ["subject"]
+  },
+  {
+    "id": "inventory_update",
+    "url": "https://inventory.example.invalid/requests",
+    "method": "PATCH",
+    "fields": ["subject", "quantity"]
+  }
+]
+```
+
+Provide the optional bearer credential through the named server environment
+variable. Keep endpoint IDs stable and unique. Existing versions resolve IDs
+against the current file at run time. Give a changed destination a new ID.
+Only authorize trusted HTTPS endpoints. GET sends selected fields as query
+parameters, which can appear in access logs. POST, PUT, PATCH and DELETE send
+a JSON object. A webhook uses POST with `event` set to `workflow.step`,
+`requestId`, `entry` and a `data` object containing the selected values.
+
+A designer needs design, data sources and write privileges. Add a process
+operation, select **REST API / Webhook**, choose an alias and select permitted
+form keys. Restricted fields cannot be published for delivery. The server
+uses the latest saved form values. It follows the normal exit for HTTP 2xx.
+Connect a second exit and select it in **Hata olursa** to route failures for
+review. With no failure exit the request fails. Response bodies are discarded.
+The worker blocks redirects and times out after 10 seconds. Each step entry
+has a durable claim and an `Idempotency-Key` header. An interrupted attempt
+with unknown outcome is never retried automatically. Check the receiver
+before any manual recovery. A failure branch should lead to review when a
+call might already have changed external data.
+
+### Scheduled starts
+
+Open a published form in the user portal, enter the values and enable
+**Zamanlayarak başlat**. The browser converts local time to an instant.
+Choose one run, every 24 hours or every 168 hours. The first run must be in
+the next two years. Each owner can have 50 active plans. The server checks
+every 15 seconds, coalesces missed runs into one and keeps the original UTC
+cadence. A plan targets its original version. At each run it rechecks the
+owner, audience, form rules and SQL options. If validation fails it stops
+the plan. Review or cancel plans under **İş merkezim → Zamanlanmış süreçlerim**.
+Cancelling a plan leaves requests already opened in place.
+
+[View a scheduled start](screenshots/team/plan-request.png)
+
+### Organization and leave
+
+With account management permission, use **Kullanıcılar** to search the
+organization tree, open accounts, edit one row in the permission matrix
+or schedule coverage. The existing account protections apply and a permission
+change closes the affected user's sessions. Use the account editor to change
+the primary manager, transfer work or change administrator status.
+
+Leave dates include the last day in Türkiye time. Choose two active users
+with a shared approval role. Coverage applies only to individually assigned
+tasks of that role, including new assignments during the period. Shared
+queues, parallel approvals, original deadlines and the ban on self-approval
+remain in force. Overlapping leave and onward coverage are blocked. Ending
+or cancelling a plan returns unfinished covered tasks to the original
+eligible assignee. History records each change.
+
+[View the permission matrix](screenshots/team/role-matrix.png) ·
+[View a leave plan](screenshots/team/absence.png)
+
+### Personal dashboards and SQL reports
+
+Open **Şirket raporları → Pano ve SQL raporları**. Each reporting account
+can save up to 12 cards and reorder them by drag handle or arrow button.
+**Yeni rapor** offers a table, KPI or bar chart. Choose columns in order,
+a text filter, source ordering and optionally a group and count, sum or
+average. Calculations ignore empty numeric cells and round to four decimals.
+The process summary has one row per process version.
+
+SQL reports require the data sources permission as well. Use an existing
+read-only SQL list with explicit exposed columns. The server applies its
+profile filters and row limit first. Report filters, ordering and aggregates
+operate on those returned rows, up to 500. Lists that need a parent selection
+are excluded. A report on a limited list cannot establish a full-database
+total. For full totals expose a suitable aggregate view through the SQL
+configuration. Preview the report, then save it to the personal board.
+The export permission adds Excel and PDF to each card. Downloads run the
+query again and may include newer data. Excel treats user text as literal
+strings. PDF includes Turkish glyphs, repeated column headings and row numbers.
+
+[View a webhook step](screenshots/team/webhook-step.png) ·
+[View the report editor](screenshots/team/report-editor.png) ·
+[View the personal board](screenshots/team/personal-board.png)
+
+Run `npm test`, `npm run team:build` and `npm run verify:team`. The dedicated
+browser checks in `scripts/verify-operations.mjs` use a temporary workspace
+and the built-in stock list. Server tests use a simulated HTTP receiver.

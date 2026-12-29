@@ -116,6 +116,7 @@ export function conditionBranchLabel(
     if (c.kind === 'fork' && c.review && Object.values(c.review).some(Boolean)) {
       return exceptionKeys.filter(k=>c.review?.[k]===edge.id).map(k=>exceptions[k]).join(' / ') || 'Başarılı'
     }
+    if(c.kind==='http')return c.error===edge.id?'Hata':'Başarılı'
     if (c.kind === 'route') return c.routes.find(r => r.edgeId === edge.id)?.value || 'Varsayılan'
     if (c.kind === 'read') {
       if (c.empty === edge.id) return c.error === edge.id ? 'Boş veya hata' : 'Kayıt yok'

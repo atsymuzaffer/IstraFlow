@@ -28,6 +28,8 @@ The hosted demo uses sample data. To try it, open **Talepler → Yeni Talep**, s
 3. **Review the work.** Assign parallel reviews, require a quorum or accept the first response. Reviewers can edit permitted fields, return work for correction or reject with a reason.
 4. **Connect and monitor.** Configure SQL sources on the server, bind form fields to parameters, and review failed writes. Track pending work, overdue decisions and approval times. SMTP summaries are opt-in.
 
+[Studio and operations guide](docs/team.md#studio-tools-and-team-operations) · [Route rehearsal](docs/screenshots/team/rehearsal.png) · [SQL report editor](docs/screenshots/team/report-editor.png) · [Personal dashboard](docs/screenshots/team/personal-board.png)
+
 For a purchasing process that starts warehouse and production requests, see the [connected processes walkthrough](docs/team.md#connected-processes-in-the-team-pilot).
 
 ![Selecting two fields and setting their shared width in the form studio](docs/screenshots/team/studio-layout.png)

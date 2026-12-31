@@ -32,6 +32,9 @@ type Props = {
   review?: boolean
   importOptions?: (text: string) => Promise<LookupOption[]>
 }
+function detailCount(text:string){
+  try{return rowsOf(text).length}catch{return '?'}
+}
 const totals = (cols: GridColumn[], rows: Row[]) =>
   cols
     .filter((c) => c.sum && numeric(c))
@@ -90,7 +93,7 @@ export function DataGrid({ tools, label, columns, text, options, onChange, revie
           aria-expanded={id === expanded}
           onClick={() => expand(expanded === id ? '' : id)}
         >
-          Detay ({readLines(value).length})
+          Detay ({c.children ? detailCount(value) : readLines(value).length})
         </Button>
       )
     }
@@ -366,7 +369,11 @@ export function DataGrid({ tools, label, columns, text, options, onChange, revie
                       .map((c) => (
                         <tr key={c.key}>
                           <td colSpan={columns.length + 2} className="p-3">
-                            {onChange && !c.readOnly && (editing || (review && c.review)) ? (
+                            {c.children ? (
+                              <DataGrid label={c.label + ' / ' + (i+1) + '. satır'} columns={c.children}
+                                text={r[c.key] ?? ''} tools={{export:tools?.export,import:tools?.import}}
+                                onChange={onChange && !c.readOnly && (editing || (review && c.review)) ? v=>change(i,c,v) : undefined}/>
+                            ) : onChange && !c.readOnly && (editing || (review && c.review)) ? (
                               <LineEditor value={r[c.key] ?? ''} onChange={(v) => change(i, c, v)} />
                             ) : (
                               formatFormFieldValue(

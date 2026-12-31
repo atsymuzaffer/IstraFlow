@@ -10,6 +10,8 @@ IstraFlow lets teams design a form, route a request through conditional approval
 
 ![A purchase request branches by amount into manager and finance reviews](docs/screenshots/team/designer.png)
 
+The [team pilot](docs/team.md#form-capture-documents-and-pivot-reports) supports barcode and QR capture, handwritten marks, PDF previews, nested grids, printable documents and parameterized pivot reports.
+
 ## Choose a starting point
 
 | | Browser demo | Team pilot |

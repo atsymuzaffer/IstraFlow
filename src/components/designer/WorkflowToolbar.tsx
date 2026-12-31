@@ -1,3 +1,4 @@
+import { PrintDesigner } from './PrintDesigner'
 import { DraftTools } from './DraftTools'
 import { t } from '../../lib/i18n'
 import { useState } from 'react'
@@ -19,6 +20,7 @@ export function WorkflowToolbar({ workflow, workflows, select, reset }: {
   select: (id: string) => void
 }) {
   const {roles} = useDomainState()
+  const [print,design]=useState(false)
   const [preview, simulate] = useState(false)
   const [open,show]=useState(false)
   const [access,update]=useState(workflow.audience??{department:'',branch:'',roles:[] as string[]})
@@ -92,6 +94,7 @@ export function WorkflowToolbar({ workflow, workflows, select, reset }: {
             <Button variant="primary" disabled={busy} onClick={() => change('version')}>{t('Yeni sürüm')}</Button>
           )}
           {workflow.lifecycle==='draft' && <Button disabled={busy} onClick={()=>show(!open)}>Başlatma yetkisi</Button>}
+          {workflow.lifecycle==='draft' && <Button disabled={busy} onClick={()=>design(true)}>Belge tasarla</Button>}
           <Button disabled={busy} onClick={()=>simulate(true)}>Akışı dene</Button>
           <Button disabled={busy} onClick={()=>setCopy('createProcess')}>Yeni süreç</Button>
           <Button disabled={busy} onClick={() => setCopy('copy')}>{t('Kopyala')}</Button>
@@ -100,6 +103,7 @@ export function WorkflowToolbar({ workflow, workflows, select, reset }: {
           )}
         </>
       )}
+      {print && <PrintDesigner workflow={workflow} close={()=>design(false)}/>}
       {preview && <PathPreview workflow={workflow} roles={roles} close={()=>simulate(false)}/>}
       {open && workflow.lifecycle==='draft' && <div className="flex basis-full flex-wrap items-center gap-3 border-t border-(--border) pt-3 text-xs">
         <p className="basis-full text-(--fg-2)">Talep sahibi rolü gerekir. Boş bırakılan ölçütler sınırlama getirmez. Seçilen rollerden biri yeterlidir.</p>

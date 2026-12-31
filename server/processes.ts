@@ -33,6 +33,7 @@ import type {
 import { Problem, readWorkspace, transaction, writeWorkspace } from './database.ts'
 import { prepareValues } from './formAccess.ts'
 import { definitionById, queryLookup } from './lookup.ts'
+import { privateCapture } from '../src/domain/capture.ts'
 import { checkEndpoint, deliver } from './delivery.ts'
 import { runWrites } from './mutation.ts'
 import { findWorkflow } from './workflows.ts'
@@ -80,7 +81,7 @@ function checkChild(graph: WorkflowSnapshot, nodeId: string, b: Branch, target: 
   for (const m of b.bindings) {
     const t = fields.find((f) => f.key === m.target)
     const s = sources.find((f) => f.key === m.source)
-    if (!s || !t || t.computed || fieldType(t) !== s.type)
+    if (!s || !t || privateCapture(t) || t.computed || fieldType(t) !== s.type)
       throw new Problem(422, 'Bağlı süreçte alan türlerini ve eşlemeleri kontrol edin.')
   }
   if (
@@ -102,7 +103,7 @@ export function transferable(graph: WorkflowSnapshot, source: string) {
   }
   if (!source.startsWith('field:')) return true
   const f = unrestricted.find((f) => 'field:' + f.key === source)
-  return !!f && f.grid?.length === fields.find((column) => column.key === f.key)?.grid?.length
+  return !!f && !privateCapture(f) && f.grid?.length === fields.find((column) => column.key === f.key)?.grid?.length
 }
 
 export function linkAutomation(db: DatabaseSync, state: AppState, w: Workflow) {

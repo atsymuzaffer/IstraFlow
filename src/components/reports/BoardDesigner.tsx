@@ -4,6 +4,7 @@ import { api } from '../../domain/client'
 import { metrics, newCard, visuals, type Board, type CardSpec, type ReportSource } from '../../domain/board'
 import { Button } from '../ui/Button'
 import { inputClass } from '../ui/controls'
+import { ReportParameters } from './ReportParameters'
 import { ReportCard } from './ReportCard'
 
 function Editor({
@@ -27,13 +28,13 @@ function Editor({
     change({ ...spec, ...values })
     show(undefined)
   }
-  function column(label: string, key: 'group' | 'filter' | 'sort' | 'value', blank?: string) {
+  function column(label: string, key: 'group' | 'cross' | 'filter' | 'sort' | 'value', blank?: string) {
     return (
       <label>
         {label}
         <select
           className={inputClass()}
-          value={spec[key]}
+          value={spec[key] ?? ''}
           onChange={(e) => patch({ [key]: e.target.value, ...(key === 'filter' ? { phrase: '' } : {}) })}
         >
           {blank && <option value="">{blank}</option>}
@@ -48,6 +49,8 @@ function Editor({
   }
   const invalid =
     !spec.title.trim() ||
+    spec.parameters?.some((p) => !p.label.trim()) ||
+    (spec.kind === 'pivot' && (!spec.cross || spec.group === spec.cross)) ||
     (spec.kind === 'table' ? !spec.columns.length : spec.metric !== 'rows' && !spec.value)
   return (
     <fieldset
@@ -92,7 +95,12 @@ function Editor({
           <select
             className={inputClass()}
             value={spec.kind}
-            onChange={(e) => patch({ kind: e.target.value as CardSpec['kind'] })}
+            onChange={(e) =>
+              patch({
+                kind: e.target.value as CardSpec['kind'],
+                cross: spec.cross || source.columns.find((c) => c.key !== spec.group)?.key,
+              })
+            }
           >
             {Object.entries(visuals).map(([k, v]) => (
               <option key={k} value={k}>
@@ -107,6 +115,13 @@ function Editor({
           ? 'Filtre ve hesaplar SQL listesinden dönen en fazla ' + source.limit + ' kayda uygulanır.'
           : 'Her kayıt bir süreç sürümünü temsil eder. SQL raporları için yetkili bir yönetici Veri kaynakları bölümünde bağımsız liste tanımlayabilir.'}
       </p>
+      {source.limit && (
+        <ReportParameters
+          source={source}
+          params={spec.parameters ?? []}
+          change={(parameters) => patch({ parameters })}
+        />
+      )}
       {spec.kind === 'table' ? (
         <fieldset className="flex flex-wrap gap-3">
           <legend className="mb-2">Sütunlar seçtiğiniz sırayla gösterilir</legend>
@@ -133,6 +148,13 @@ function Editor({
         </fieldset>
       ) : (
         <div className="grid gap-3 sm:grid-cols-3">
+          {spec.kind === 'pivot' && (
+            <>
+              {column('Satır ekseni', 'group')}
+              {column('Sütun ekseni', 'cross')}
+              {spec.group === spec.cross && <p role="alert">İki farklı eksen seçin.</p>}
+            </>
+          )}
           {spec.kind === 'bars' && column('Grupla', 'group')}
           <label>
             Hesaplama

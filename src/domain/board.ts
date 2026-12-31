@@ -4,11 +4,28 @@ export interface ReportSource {
   columns: { key: string; title: string }[]
   limit?: number
 }
+export const comparisons = {
+  eq: 'Eşit',
+  contains: 'İçerir',
+  gt: 'Büyük',
+  gte: 'En az',
+  lt: 'Küçük',
+  lte: 'En fazla',
+}
+export interface ReportParameter {
+  column: string
+  operator: keyof typeof comparisons
+  label: string
+  value: string
+  required: boolean
+}
 export interface CardSpec {
   id: string
   title: string
   source: string
-  kind: 'number' | 'bars' | 'table'
+  kind: 'number' | 'bars' | 'table' | 'pivot'
+  cross?: string
+  parameters?: ReportParameter[]
   columns: string[]
   group: string
   metric: 'rows' | 'sum' | 'average'
@@ -26,7 +43,7 @@ export interface Board {
 }
 export type ResultTable = { headings: string[]; rows: (string | number)[][]; sample: number; limit?: number }
 export const metrics = { rows: 'Kayıt sayısı', sum: 'Toplam', average: 'Ortalama' }
-export const visuals = { number: 'Gösterge', bars: 'Çubuk grafik', table: 'Tablo' }
+export const visuals = { number: 'Gösterge', bars: 'Çubuk grafik', table: 'Tablo', pivot: 'Pivot tablo' }
 export const summary: ReportSource = {
   id: 'summary',
   title: 'Süreç özeti',
@@ -51,6 +68,8 @@ export function newCard(source: ReportSource, id: string): CardSpec {
     kind: 'table',
     columns: source.columns.map((c) => c.key),
     group: source.columns[0].key,
+    cross: source.columns[1]?.key ?? '',
+    parameters: [],
     metric: 'rows',
     value: '',
     filter: '',

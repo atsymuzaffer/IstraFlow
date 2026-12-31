@@ -21,6 +21,8 @@ export function formatNumericValue(value: number): string {
  */
 export function formatFormFieldValue(field: FormField, value: unknown, displayLabel?: string): string {
   if (value === undefined || value === null || value === '') return 'Belirtilmedi'
+  if(field.widget==='attachment')return 'Dosya eklendi'
+  if(field.widget==='signature')return 'İmza alındı'
   if (field.type==='multi') return selections(String(value)).join(', ')
   if (field.type==='lines') {
     const rows=readLines(String(value))

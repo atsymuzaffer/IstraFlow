@@ -308,3 +308,15 @@ and a text counter. Management views use the current header, collapsible
 sections, indented tree rows and scrollable tables. Use 12px gaps in a
 two-column dashboard, stacking on narrow screens. Provide keyboard alternatives
 for reordering. Keep external destinations and permission boundaries explicit.
+
+## 18. Form capture and printable documents
+
+Keep the existing 12-track form layout, toolbox icons and inspector controls.
+Use a bordered surface for pointer capture with a 400 by 144 logical drawing
+area, normalized to the control width. Use compact buttons for camera, file
+and drawing actions. The print editor uses the existing two-pane dialog
+pattern with a toolbar and keyboard alternatives to drag and drop. The page
+preview and print output use dark ink on a light sheet, A4 by default with
+a 14 mm margin, and a two-column grid that stacks on phones. Keep wide
+pivot tables in a scrollable region. Show the source limit and clearly
+identify totals.

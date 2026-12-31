@@ -24,6 +24,7 @@ export interface GridCheck {
 }
 
 export interface GridColumn extends FieldAccess {
+  children?: GridColumn[]
   check?: GridCheck
   width?: 'compact' | 'normal' | 'wide'
   readOnly?: boolean
@@ -115,7 +116,7 @@ export function calculate(expression: string, columns: GridColumn[], row?: Row) 
   return value
 }
 
-export function gridIssue(columns: GridColumn[] = [], lookupId?: string) {
+export function gridIssue(columns: GridColumn[] = [], lookupId?: string): string | undefined {
   if (!columns.length || columns.length > 20) return 'Tabloda 1 ile 20 arasında sütun olmalı.'
   const keys = new Set<string>()
   const count = columns.filter((c) => c.type === 'lookup').length
@@ -131,6 +132,13 @@ export function gridIssue(columns: GridColumn[] = [], lookupId?: string) {
       !columnTypes.includes(c.type)
     ) {
       return i + 1 + '. sütunun adını ve benzersiz değişkenini kontrol edin.'
+    }
+    if (c.children) {
+      if (c.type !== 'detail' || c.children.some(child => child.type === 'detail' || child.type === 'lookup' ||
+        child.children || child.review || child.bind || child.viewRoles || child.editRoles))
+        return 'Alt tabloda başka bir alt tablo, SQL sütunu veya ayrı izin kullanılamaz.'
+      const problem = gridIssue(c.children)
+      if (problem) return c.label + ' / ' + problem
     }
     keys.add(key)
     if (c.check) {
@@ -284,7 +292,7 @@ export function rowChecks(columns: GridColumn[], row: Row) {
   })
 }
 
-export function checkGrid(columns: GridColumn[], text: string, options?: LookupOption[]) {
+export function checkGrid(columns: GridColumn[], text: string, options?: LookupOption[]): string {
   const rows = rowsOf(text)
   return gridText(
     rows.map((input, i) => {
@@ -294,6 +302,11 @@ export function checkGrid(columns: GridColumn[], text: string, options?: LookupO
         const row = recalculate(columns, input, options, true)
         for (const c of columns) {
           const v = row[c.key] ?? ''
+          if (c.type === 'detail' && c.children && v) {
+            if (v.length > 16000) throw new Error(c.label + ' alt tablosu çok büyük.')
+            row[c.key] = checkGrid(c.children, v)
+            continue
+          }
           const date = c.type === 'date' && v ? new Date(v) : undefined
           if (
             (c.type === 'detail' &&

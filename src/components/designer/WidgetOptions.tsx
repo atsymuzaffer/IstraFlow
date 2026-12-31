@@ -43,6 +43,7 @@ export function WidgetOptions({
               const widget = e.target.value as Widget
               patch({
                 widget: widget || undefined,
+                mask: widget ? undefined : field.mask,
                 money: widget === 'range' || widget === 'rating' ? undefined : field.money,
               })
             }}

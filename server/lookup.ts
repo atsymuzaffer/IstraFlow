@@ -1,3 +1,4 @@
+import type { ReportParameter } from '../src/domain/board.ts'
 import { visibleFields } from '../src/domain/formAccess.ts'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -179,6 +180,7 @@ export function buildQuery(
   msSchema?: string,
   other: Column[] = [],
   selected?: Record<string, string>,
+  parameters: ReportParameter[] = [],
 ) {
   const ms = msSchema !== undefined
   const quote = (identifier: string) =>
@@ -232,6 +234,29 @@ export function buildQuery(
       where.push(ms ? `CHARINDEX(${param}, ${column}) > 0` : `instr(${column}, ${param}) > 0`)
     } else where.push(`${column} ${operators[filter.operator]} ${param}`)
   }
+  const compare = { eq: '=', gt: '>', gte: '>=', lt: '<', lte: '<=' }
+  for (const p of parameters) {
+    if (!p.value.trim()) {
+      if (p.required) throw new Problem(422, 'Zorunlu rapor parametrelerini doldurun.')
+      continue
+    }
+    const column =
+      p.column === '$value'
+        ? key
+        : p.column === '$label'
+          ? label
+          : lookup.extra?.includes(p.column)
+            ? col(p.column)
+            : null
+    if (!column) throw new Problem(422, 'Rapor parametresi için geçersiz sütun.')
+    const param = ms ? '@p' + values.length : '?'
+    values.push(p.value.trim())
+    if (p.operator === 'contains')
+      where.push(
+        ms ? 'CHARINDEX(' + param + ', ' + column + ') > 0' : 'instr(' + column + ', ' + param + ') > 0',
+      )
+    else where.push(column + ' ' + compare[p.operator] + ' ' + param)
+  }
   const projection = (lookup.extra ?? []).map((name, i) => ', ' + col(name) + ' AS x' + i).join('')
   const top = ms ? `TOP (${lookup.limit}) ` : ''
   const limit = ms ? '' : ` LIMIT ${lookup.limit}`
@@ -245,6 +270,7 @@ export async function queryLookup(
   lookup: Lookup,
   actor: Persona,
   selected?: Record<string, string>,
+  parameters?: ReportParameter[],
 ): Promise<LookupOption[]> {
   const src = resolve(lookup.connection, lookup.table)
   const schema = await columns(lookup.connection, lookup.table)
@@ -256,6 +282,7 @@ export async function queryLookup(
     src.driver === 'mssql' ? src.schema : undefined,
     other,
     selected,
+    parameters,
   )
   let rows: unknown[][]
   try {

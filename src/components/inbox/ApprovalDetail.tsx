@@ -1,4 +1,5 @@
 import { hasRole } from '../../domain/access'
+import { PrintRequest } from '../requests/PrintRequest'
 import { FormLayout } from '../requests/FormLayout'
 import { english, t } from '../../lib/i18n'
 import { useState } from 'react'
@@ -12,6 +13,8 @@ import { ExecutionTimeline } from '../requests/ExecutionTimeline'
 import { FieldControl } from '../requests/NewRequestPanel'
 import { useDomainState } from '../../state/useDomainState'
 import { team } from '../../domain/client'
+import {FileField} from '../requests/FileField'
+import {Signed} from '../requests/Signature'
 import {DataGrid} from '../requests/DataGrid'
 import { formatFormFieldValue } from '../../lib/formFields'
 import { requestTitle } from '../../lib/requests'
@@ -56,6 +59,7 @@ export function ApprovalDetail({
 
   async function submitDecision(decision: 'approve' | 'reject' | 'return',code?:string) {
     if (sending) return
+    if(document.querySelector('[data-uploading]')){setCommentError('Dosyanın yüklenmesini bekleyin.');return}
     const trimmed = comment.trim()
     const custom=item.node.config.actions?.find(a=>a.code===code)
     if(custom?.reason && !trimmed){setCommentError('Bu işlem için gerekçe zorunludur.');return}
@@ -91,6 +95,7 @@ export function ApprovalDetail({
           </div>
         </div>
         <div className="flex flex-none flex-col items-end gap-2">
+          {team && <PrintRequest request={item.request} snapshot={item.execution.workflowSnapshot} name={item.workflow?.name} submitter={item.submitter}/>}
           <PendingBadge>{waitingLabel}</PendingBadge>
           <Button
             variant="ghost"
@@ -135,7 +140,9 @@ export function ApprovalDetail({
                 {field.type==='grid' ? <DataGrid tools={field.tools} label={field.label} columns={field.grid??[]} text={String(current[field.key]??'')} review
                   onChange={reviewable(field,item.request.formData,item.node.config.editable)?v=>setEdits({...edits,[field.key]:v}):undefined}/> :
                   reviewable(field,item.request.formData,item.node.config.editable) && !field.computed && field.type!=='lookup' ?
-                  <FieldControl fields={fields} field={{...field, required:isRequired(field,fields,current)}} value={edits[field.key]??String(item.request.formData[field.key]??'')} onChange={v=>setEdits({...edits,[field.key]:v})}/>
+                  <FieldControl upload={team} fields={fields} field={{...field, required:isRequired(field,fields,current)}} value={edits[field.key]??String(item.request.formData[field.key]??'')} onChange={v=>setEdits({...edits,[field.key]:v})}/>
+                  : field.widget==='attachment'?<FileField value={String(current[field.key]??'')}/>
+                  : field.widget==='signature' && current[field.key]?<Signed value={String(current[field.key])}/>
                   : formatFormFieldValue(field, field.computed ? computedFormFieldValue(field,current,fields) ?? undefined : current[field.key],item.request.lookupLabels?.[field.key])}
               </div>
             </>}

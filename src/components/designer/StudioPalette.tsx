@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   type LucideIcon,
+  ScanLine, FileUp, Signature,
   ListTree,
   Shapes,
   ChevronRight,
@@ -56,6 +57,7 @@ const toolsByGroup: Record<string, Partial<Record<StudioTool, LucideIcon>>> = {
     multi: ListChecks,
     tags: Tags,
   },
+  'Saha ve belge': { scan: ScanLine, attachment: FileUp, signature: Signature },
   'Veri ve tablolar': { lookup: Database, lines: TableRowsSplit, grid: Table2 },
 }
 

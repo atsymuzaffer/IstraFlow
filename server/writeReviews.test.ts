@@ -235,7 +235,7 @@ test('schema 7 upgrades preserve old write records beyond the former 100 row lim
   old.close()
   const db = openDatabase(file)
   t.after(() => db.close())
-  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 10)
+  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 11)
   const page = writeJournal(db, admin, { page: '6' })
   assert.equal(page.total, 101)
   assert.equal(page.entries.length, 1)

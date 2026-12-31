@@ -162,7 +162,7 @@ export async function checkDesignerTools({ designer, owner, draft, button, commi
   await click('Geri al')
   assert.equal(await designer.locator('.form-cell').count(), 2)
   const tools = designer.getByLabel('Form araçları')
-  assert.equal(await tools.locator('button[draggable]').count(), 24)
+  assert.equal(await tools.locator('button[draggable]').count(), 27)
   const search = label(tools, 'Araç ara')
   await button(tools, 'Sayı ve puan').click()
   assert.equal(await button(tools, 'Yıldız puanı').count(), 0)

@@ -1,3 +1,5 @@
+import { team } from '../../domain/client'
+import { PrintRequest } from './PrintRequest'
 import { FormLayout } from '../requests/FormLayout'
 import { fieldVisible } from '../../domain/fields'
 import { countLabel, english, t } from '../../lib/i18n'
@@ -6,6 +8,8 @@ import type { RequestDetailReadModel } from '../../domain/service'
 import { formFieldsOf } from '../../domain/engine'
 import type { Persona, RequestStatus } from '../../domain/types'
 import { formatDateTime, formatTryDetail } from '../../lib/format'
+import {FileField} from './FileField'
+import {Signed} from './Signature'
 import {DataGrid} from '../requests/DataGrid'
 import { formatFormFieldValue } from '../../lib/formFields'
 import { requestTitle, requestTotal } from '../../lib/requests'
@@ -80,6 +84,7 @@ export function RequestDetail({ detail, personas, openLinked }: RequestDetailPro
             <time dateTime={request.createdAt}>{formatDateTime(request.createdAt)}</time>
           </div>
         </div>
+        {team && execution && <PrintRequest request={request} snapshot={execution.workflowSnapshot} name={workflow?.name} submitter={submitter}/>}
         <StatusBadge status={request.status} />
       </div>
 
@@ -198,7 +203,9 @@ export function RequestDetail({ detail, personas, openLinked }: RequestDetailPro
                     field.type === 'number' ? 'font-medium tabular-nums' : ''
                   }`}
                 >
-                  {field.type==='grid'?<DataGrid tools={field.tools} label={field.label} columns={field.grid??[]} text={String(request.formData[field.key]??'')}/>:
+                  {field.widget==='attachment'?<FileField value={String(request.formData[field.key]??'')}/>:
+                  field.widget==='signature' && request.formData[field.key]?<Signed value={String(request.formData[field.key])}/>:
+                  field.type==='grid'?<DataGrid tools={field.tools} label={field.label} columns={field.grid??[]} text={String(request.formData[field.key]??'')}/>:
                   formatFormFieldValue(field, request.formData[field.key], request.lookupLabels?.[field.key])}
                 </div>
             </>}

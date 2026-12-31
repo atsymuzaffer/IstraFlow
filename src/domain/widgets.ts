@@ -1,8 +1,11 @@
 import type { FormField, FormFieldType } from './types.ts'
 
-export const widgets = ['switch', 'buttons', 'tags', 'search', 'range', 'rating', 'stepper'] as const
+export const widgets = ['scan','attachment','signature','switch', 'buttons', 'tags', 'search', 'range', 'rating', 'stepper'] as const
 export type Widget = (typeof widgets)[number]
 export const widgetTypes: Record<Widget, FormFieldType> = {
+  scan: 'text',
+  attachment: 'textarea',
+  signature: 'textarea',
   switch: 'checkbox',
   buttons: 'radio',
   tags: 'multi',
@@ -23,6 +26,7 @@ export function widgetIssue(field: FormField) {
   if (field.widget === undefined) return
   if (
     !supportsWidget(field.type, field.widget) ||
+    field.mask ||
     field.computed ||
     field.fill ||
     (field.money && (field.widget === 'rating' || field.widget === 'range'))

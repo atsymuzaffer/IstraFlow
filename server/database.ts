@@ -30,8 +30,8 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get()?.user_version
-    if (version === 10) return
-    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9) throw new Error('Unsupported database version')
+    if (version === 11) return
+    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10) throw new Error('Unsupported database version')
     if (version === 0) initialize(db)
     if (version < 2) db.exec(`
       CREATE TABLE files (
@@ -111,7 +111,7 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
       CREATE INDEX deliveries_by_batch ON mail_deliveries(batch);
       PRAGMA user_version=9;
     `)
-    db.exec(`
+    if (version < 10) db.exec(`
       CREATE TABLE IF NOT EXISTS draft_edits (
         workflow TEXT NOT NULL, revision INTEGER PRIMARY KEY, actor TEXT NOT NULL REFERENCES users(id),
         before TEXT NOT NULL, after TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0
@@ -135,6 +135,14 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
         user_id TEXT PRIMARY KEY REFERENCES users(id), version INTEGER NOT NULL, settings TEXT NOT NULL
       ) STRICT;
       PRAGMA user_version=10;
+    `)
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS form_files (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id),
+        name TEXT NOT NULL, mime TEXT NOT NULL, content BLOB NOT NULL, created INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS form_files_by_owner ON form_files(owner,created);
+      PRAGMA user_version=11;
     `)
   })
   return db

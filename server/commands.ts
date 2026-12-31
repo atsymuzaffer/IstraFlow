@@ -1,3 +1,5 @@
+import { checkFiles } from './formFiles.ts'
+import { privateCapture } from '../src/domain/capture.ts'
 import { alignDraft, pasteStep, rememberEdit, restoreEdit } from './draftEdits.ts'
 import { prepareValues, requestFor } from './formAccess.ts'
 import { visibleFields, canEdit } from '../src/domain/formAccess.ts'
@@ -44,6 +46,11 @@ const field = z.object({
   }).optional(),
   key:key.refine(k=>!['_requestId','_ownerId'].includes(k.trim())), label, required: z.boolean(), type: z.enum(FIELD_TYPES),
   grid: z.array(z.object({
+    children:z.array(z.strictObject({
+      key, label:label.trim().min(1), type:z.enum(['text','number','date','checkbox','select','formula']),
+      width:z.enum(['compact','normal','wide']).optional(), required:z.boolean().optional(),
+      sum:z.boolean().optional(), choices:z.array(label).max(100).optional(), formula:z.string().max(160).optional(),
+    })).min(1).max(20).optional(),
     ...access,
     width:z.enum(['compact','normal','wide']).optional(),
     check:z.object({
@@ -91,6 +98,12 @@ const automation=z.discriminatedUnion('kind',[
 ])
 const decision = { edits: z.record(key, formValue).optional(), executionId: id, comment: z.string().max(2000).optional() }
 const command = z.discriminatedUnion('action', [
+  z.object({ action:z.literal('printLayout'),...graph,layout:z.strictObject({
+    title:z.string().trim().min(1).max(100),
+    blocks:z.array(z.strictObject({
+      kind:z.enum(['heading','text','field','line','meta']),value:z.string().max(600),half:z.boolean()
+    })).min(1).max(60)
+  }) }),
   z.object({ action:z.literal('audience'),...graph,folder:z.string().trim().max(80).optional(),roles:z.array(id).max(32),
     branch:z.string().trim().max(80),department:z.string().trim().max(80) }),
   z.object({ action: z.literal('createProcess'), name: z.string().trim().min(1).max(80),
@@ -243,6 +256,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     if (input.sourceId) checkResubmission(state, actor, input.sourceId, workflow)
     const fields = formFieldsOf(workflow)
     prepareValues(workflow,actor,input.formData,correction?.formData)
+    checkFiles(db,actor,workflow,input.formData,correction?.formData)
     const derived = fillForms(fields, input.formData, Object.fromEntries(options))
     for(const field of fields){
       if(field.type!=='grid' || field.tools?.add!==false || !fieldVisible(field,input.formData))continue
@@ -277,7 +291,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     if (correction && execution) {
       restartAfterCorrection(state,execution,correction,actor,input.formData)
       correction.lookupLabels=labels
-      const title=formFieldsOf(workflow).find(f=>f.type==='text' && correction.formData[f.key])
+      const title=formFieldsOf(workflow).find(f=>f.type==='text' && !privateCapture(f) && correction.formData[f.key])
       correction.title=title?String(correction.formData[title.key]):workflow.name
       return {state,result:correction,target:correction.id,action:'corrected'}
     }
@@ -285,7 +299,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
     result = service.submitRequest({ ...input, actor })
     const created = result
     result.lookupLabels = labels
-    const titleField = formFieldsOf(workflow).find(f => f.type === 'text' && created.formData[f.key])
+    const titleField = formFieldsOf(workflow).find(f => f.type === 'text' && !privateCapture(f) && created.formData[f.key])
     result.title = titleField ? String(result.formData[titleField.key]) : workflow.name
     result.ownerId = actor.id
     result.sourceId = input.sourceId
@@ -311,6 +325,7 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       const exec=state.executions.find(e=>e.id===input.executionId)!
       const record=state.requests.find(r=>r.id===exec.requestId)!
       prepareValues(exec.workflowSnapshot,actor,input.edits,record.formData,true)
+      checkFiles(db,actor,exec.workflowSnapshot,input.edits,record.formData)
     }
     result = service[input.action]({ ...input, actor })
     target = result.id
@@ -331,6 +346,14 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
         (input.action==='addWorkflowNode' && input.type==='sql') ||
         (input.action==='configureWorkflowNode' && input.config.type==='sql')) requireAccess(permitted(actor,'write') && permitted(actor,'sources'))
     if (input.action === 'configureWorkflowNode' && input.config.type==='sql') plan(input.config, workflow)
+    if(input.action==='printLayout'||input.action==='publish'){
+      const layout=input.action==='printLayout'?input.layout:workflow.printLayout
+      const keys=new Set(formFieldsOf(workflow).map(f=>f.key))
+      if(layout?.blocks.some(b=>b.kind==='field'&&!keys.has(b.value)))
+        throw new Problem(422,'Belge tasarımından silinen alanları kaldırın.')
+      if(layout?.blocks.some(b=>(b.kind==='heading'||b.kind==='text')&&!b.value.trim()))
+        throw new Problem(422,'Belge başlığı ve metinleri boş bırakılamaz.')
+    }
     if (input.action === 'publish') {
       for (const n of workflow.nodes) if (n.type==='sql' || n.type==='timer' || n.type==='notify' || n.type==='automation') {
         if(n.type==='sql') plan(n.config,workflow)
@@ -356,6 +379,10 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
       }
     }
     requireAccess(workflow.lifecycle === 'draft')
+    if (input.action==='printLayout'){
+      workflow.printLayout=input.layout
+      return {state,result:workflow,target,action}
+    }
     if (input.action==='undoDraft' || input.action==='redoDraft'){
       state.workflows[state.workflows.indexOf(workflow)]=restoreEdit(db,actor,workflow,input.action==='redoDraft')
       return {state,result:undefined,target,action}

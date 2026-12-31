@@ -8,6 +8,7 @@ This file summarizes third-party license metadata for the current IstraFlow sour
 | --- | ---: | --- |
 | `@fontsource/geist-sans` | 5.3.1 | OFL-1.1 |
 | `@xyflow/react` | 13.1.0 | MIT |
+| `@zxing/library` | 0.23.0 | Apache-2.0 |
 | `decimal.js` | 10.6.0 | MIT |
 | `dejavu-fonts-ttf` | 2.37.3 | Bitstream Vera and Arev (DejaVu) |
 | `express` | 5.3.0 | MIT |
@@ -15,6 +16,7 @@ This file summarizes third-party license metadata for the current IstraFlow sour
 | `lucide-react` | 1.91.0 | ISC |
 | `motion` | 15.0.2 | MIT |
 | `nodemailer` | 11.4.0 | MIT-0 |
+| `pdfjs-dist` | 6.5.438 | Apache-2.0 |
 | `pdfkit` | 0.21.0 | MIT |
 | `react` | 19.3.1 | MIT |
 | `react-dom` | 19.3.1 | MIT |
@@ -52,13 +54,13 @@ The Geist Sans font is distributed under the SIL Open Font License 1.1. Four unm
 
 ## Locked dependency tree
 
-The lockfile contains 409 package entries including optional platform builds.
+The lockfile contains 425 package entries including optional platform builds.
 
 | License | Package count |
 | --- | ---: |
-| MIT | 333 |
+| MIT | 346 |
 | ISC | 24 |
-| Apache-2.0 | 18 |
+| Apache-2.0 | 20 |
 | MPL-2.0 | 12 |
 | BSD-3-Clause | 8 |
 | BSD-2-Clause | 5 |
@@ -68,6 +70,7 @@ The lockfile contains 409 package entries including optional platform builds.
 | CC-BY-4.0 | 1 |
 | Bitstream Vera and Arev (DejaVu) | 1 |
 | MIT-0 | 1 |
+| (Unlicense OR Apache-2.0) | 1 |
 
 ## Vendored agent skills
 

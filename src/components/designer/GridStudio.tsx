@@ -19,11 +19,13 @@ const labels = {
 }
 const label = 'grid gap-1 text-xs text-(--fg-2)'
 export function GridStudio({
+  nested = false,
   field,
   roles,
   sources,
   patch,
 }: {
+  nested?: boolean
   roles:Role[]
   field: FormField
   sources: SavedLookup[]
@@ -56,13 +58,13 @@ export function GridStudio({
   return (
     <section className="grid min-w-0 gap-3 border-t border-(--border) pt-3">
       <div className="flex items-center justify-between">
-        <b>Sütunlar</b>
+        <b>{nested?'Alt tablo sütunları':'Sütunlar'}</b>
         <Button size="sm" disabled={cols.length >= 20} onClick={add}>
           <Plus size={14} />
           Sütun ekle
         </Button>
       </div>
-      <details className="space-y-2 rounded-lg border border-(--border) p-3">
+      {!nested && <details className="space-y-2 rounded-lg border border-(--border) p-3">
         <summary className="cursor-pointer font-medium">Tablo araçları</summary>
         {([['add','Satır ekle'],['copy','Satır kopyala'],['delete','Satır sil'],['import','Excel yükle'],['export','Excel indir']] as const).map(([key,text])=>
           <label key={key} className="flex items-center gap-2 text-xs">
@@ -70,11 +72,11 @@ export function GridStudio({
               onChange={e=>patch({tools:{...field.tools,[key]:e.target.checked}})}/>{text}
           </label>)}
         <p className="text-xs text-(--fg-2)">Satır ekleme ve silme kapalıysa yalnız SQL listesindeki satırlar kullanılabilir. Veri koruması için ayrıca alan izinlerini ayarlayın.</p>
-      </details>
+      </details>}
       {col && (
         <>
           <select
-            aria-label="Sütun seç"
+            aria-label={nested?'Alt sütun seç':'Sütun seç'}
             className={inputClass()}
             value={i}
             onChange={(e) => set(Number(e.target.value))}
@@ -135,18 +137,19 @@ export function GridStudio({
                 const type = e.target.value as GridColumn['type']
                 change({
                   type,
+                  children: undefined,
                   check: undefined,
                   formula: undefined,
                   choices: undefined,
                   bind: undefined,
                   rowFilter: undefined,
-                  review: false,
+                  review: nested ? undefined : false,
                   sum: type === 'formula',
                   required: type === 'lookup' || type === 'formula' ? true : col.required,
                 })
               }}
             >
-              {columnTypes.map((type) => (
+              {columnTypes.filter(t=>!nested || (t!=='lookup'&&t!=='detail')).map((type) => (
                 <option
                   key={type}
                   value={type}
@@ -157,6 +160,20 @@ export function GridStudio({
               ))}
             </select>
           </label>
+          {col.type === 'detail' && !nested && (
+            <fieldset className="min-w-0 space-y-2 rounded-lg border border-(--border) p-3">
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={!!col.children} onChange={e=>change({children:e.target.checked?[
+                  {type:'text',key:'part',label:'Parça',required:true},
+                  {type:'number',key:'count',label:'Adet',sum:true,required:true}
+                ]:undefined})}/> Özel alt tablo
+              </label>
+              <p className="text-xs text-(--fg-2)">Alt satırlar bu sütunun görüntüleme ve düzenleme izinlerini kullanır.</p>
+              {col.children && <GridStudio nested key={i} roles={roles} sources={[]}
+                field={{type:'grid', key:col.key,label:col.label,required:false,grid:col.children}}
+                patch={v=>change({children:v.grid})}/>}
+            </fieldset>
+          )}
           {col.type === 'lookup' && (
             <label className={label}>
               Tablo veri kaynağı
@@ -277,8 +294,8 @@ export function GridStudio({
               <option value="compact">Dar</option><option value="normal">Normal</option><option value="wide">Geniş</option>
             </select>
           </label>
-          <AccessEditor item={col} patch={change} roles={roles} column/>
-          {numeric(col) && <GridRule column={col} columns={cols} change={change}/>}
+          {!nested && <AccessEditor item={col} patch={change} roles={roles} column/>}
+          {!nested && numeric(col) && <GridRule column={col} columns={cols} change={change}/>}
           {numeric(col) && (
             <label>
               <input
@@ -299,7 +316,7 @@ export function GridStudio({
               Hücre zorunlu
             </label>
           )}
-          {!locked(col) && col.type !== 'lookup' && (
+          {!nested && !locked(col) && col.type !== 'lookup' && (
             <label>
               <input
                 type="checkbox"

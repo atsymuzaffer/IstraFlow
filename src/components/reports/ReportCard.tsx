@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../domain/client'
 import type { CardSpec, ResultTable } from '../../domain/board'
+import { inputClass } from '../ui/controls'
 import { Button } from '../ui/Button'
 
 const numbers = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 })
@@ -55,7 +56,13 @@ function Result({ table, kind }: { table: ResultTable; kind: CardSpec['kind'] })
       </thead>
       <tbody>
         {rows.map((row, i) => (
-          <tr key={i} className="border-b border-(--border)">
+          <tr
+            key={i}
+            className={
+              'border-b border-(--border) ' +
+              (kind === 'pivot' && i === rows.length - 1 ? 'font-semibold bg-(--surface)' : '')
+            }
+          >
             {row.map((v, j) => (
               <td key={j} className="px-3 py-2">
                 {display(v)}
@@ -69,6 +76,50 @@ function Result({ table, kind }: { table: ResultTable; kind: CardSpec['kind'] })
 }
 
 export function ReportCard({ spec, canExport }: { spec: CardSpec; canExport: boolean }) {
+  const [draft, change] = useState(spec)
+  const [applied, apply] = useState<CardSpec | undefined>(() =>
+    spec.parameters?.some((p) => p.required && !p.value.trim()) ? undefined : spec,
+  )
+  if (!draft.parameters?.length) return <Executed spec={spec} canExport={canExport} />
+  return (
+    <>
+      <div className="flex flex-wrap gap-2 items-end mb-3">
+        {draft.parameters.map((p, i) => (
+          <label key={i} className="min-w-0 flex-1 basis-32">
+            {p.label}
+            {p.required ? ' *' : ''}
+            <input
+              className={inputClass()}
+              required={p.required}
+              maxLength={128}
+              value={p.value}
+              onChange={(e) =>
+                change({
+                  ...draft,
+                  parameters: draft.parameters?.map((q, j) =>
+                    i === j ? { ...q, value: e.target.value } : q,
+                  ),
+                })
+              }
+            />
+          </label>
+        ))}
+        <Button
+          disabled={draft.parameters.some((p) => p.required && !p.value.trim())}
+          onClick={() => apply({ ...draft })}
+        >
+          Çalıştır
+        </Button>
+      </div>
+      {applied && draft.parameters === applied.parameters ? (
+        <Executed key={JSON.stringify(applied)} spec={applied} canExport={canExport} />
+      ) : (
+        <p>Parametreleri girip raporu çalıştırın.</p>
+      )}
+    </>
+  )
+}
+function Executed({ spec, canExport }: { spec: CardSpec; canExport: boolean }) {
   const [table, set] = useState<ResultTable>()
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)

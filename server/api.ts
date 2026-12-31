@@ -1,3 +1,4 @@
+import {uploadFile, readFileFor} from './formFiles.ts'
 import { board,saveBoard,runInput,runReport } from './boards.ts'
 import {leaveList,changeLeave} from './coverage.ts'
 import {changeSchedule,mySchedules} from './schedules.ts'
@@ -40,7 +41,7 @@ export function createApp(db: DatabaseSync) {
     }
     next()
   })
-  app.use('/api/files', (req, _res, next) => {
+  app.use(['/api/files','/api/form-files'], (req, _res, next) => {
     currentUser(db, token(req))
     next()
   }, express.json({ limit: '1400kb', inflate: false }))
@@ -127,6 +128,13 @@ export function createApp(db: DatabaseSync) {
   app.get('/api/state', (req, res) => {
     const actor = currentUser(db, token(req))
     res.json(workspaceView(db,actor,req.query.watch))
+  })
+  app.post('/api/form-files',(req,res)=>res.json(uploadFile(db,currentUser(db,token(req)),req.body)))
+  app.get('/api/form-files/:id',(req,res)=>{
+    const actor=currentUser(db,token(req))
+    const file=readFileFor(db,actor,req.params.id,()=>visibleState(readWorkspace(db).state,actor))
+    if(req.query.info==='1')return res.json({name:file.name,type:file.type})
+    res.attachment(file.name).type(file.type).send(file.bytes)
   })
   app.get('/api/files/:id', (req, res) => {
     const actor = currentUser(db, token(req))

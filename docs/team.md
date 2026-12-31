@@ -1067,3 +1067,77 @@ strings. PDF includes Turkish glyphs, repeated column headings and row numbers.
 Run `npm test`, `npm run team:build` and `npm run verify:team`. The dedicated
 browser checks in `scripts/verify-operations.mjs` use a temporary workspace
 and the built-in stock list. Server tests use a simulated HTTP receiver.
+
+## Form capture, documents and pivot reports
+
+**Upgrade to schema 11.** Stop the team server and take a private, verified
+backup before upgrading. Run `npm ci` with Node 24 and rebuild the team client.
+Opening the database adds a table for binary form uploads and an owner index.
+Backups contain uploaded documents and signature strokes. Keep them private.
+Restore the earlier backup to roll back the schema.
+
+### Collect a service record
+
+1. In a draft form, add **Barkod ve QR okuyucu**, **Dosya ve PDF** or
+   **El imzası** under **Saha ve belge**. Mark fields as required where needed.
+   Authorize approval edits on the relevant step.
+2. Scan with the camera on HTTPS or localhost, select a PNG, JPEG or WebP
+   image up to 10 MiB, use a keyboard scanner or enter the code manually.
+   Decoding runs locally. Only the resulting single line of text is saved.
+3. Choose one PDF, PNG or JPEG per attachment field, up to 1 MiB. The form
+   designer uses a temporary local preview. A real form uploads immediately,
+   before submission. The server checks extension, file signature, size and
+   owner, with a limit of 60 uploads per account per hour. Uploads remain in
+   the database even if the form is abandoned or the file is replaced.
+   Plan storage and retention accordingly. Use a malware scanning process
+   before accepting untrusted uploads. File type checks alone cannot establish
+   that an attachment is safe.
+4. The uploader and users who can see the corresponding attachment in a
+   request can preview or download it. The PDF viewer renders one page at
+   a time. Use unencrypted PDFs. The handwritten mark stores bounded drawing
+   coordinates. It provides a visual acknowledgment and offers no identity
+   verification or qualified electronic signature.
+5. In a grid, change a column to **Alt tablo** and enable **Özel alt tablo**.
+   Configure up to 20 child columns using text, numbers, dates, checkboxes,
+   choices and formulas. Child rows inherit the parent detail column's access.
+   Each child grid supports 100 rows within 16,000 characters and the whole
+   parent grid must fit in 48,000 characters. Existing fixed line items remain
+   available with the option disabled.
+
+### Design and print a document
+
+In the draft toolbar, choose **Belge tasarla**. Drag fields, headings, text,
+dividers and request information onto the page or select an item to append
+it. Use the arrows to reorder blocks. Check **Yarım** on adjacent blocks to
+place them side by side. Preview and save up to 60 blocks before publishing.
+Remove references to deleted fields before publishing again.
+
+Each submission keeps its layout with the workflow snapshot. Open **Belge
+önizle** from the request or approval and use **Yazdır / PDF** for an A4 copy
+of saved values. Save pending edits before printing. The copy shows visible
+fields, signatures, detail rows and an attachment indicator. Download the
+original attachment separately. A workflow without a custom layout uses
+all visible fields in form order.
+
+### Run a parameterized pivot
+
+Under **Şirket raporları → Pano ve SQL raporları**, create a report on a saved
+independent SQL list. Existing report, source and export permissions apply.
+Each report accepts up to four parameters on exposed columns. Give each one
+a label and comparison, then set a default or require a value at run time.
+User values are bound alongside the source's profile constraints before
+its row limit. Database type and collation determine comparisons. The ordinary
+contains filter and aggregation apply to the returned sample. Runtime values
+stay in the current card until it is reloaded. Only configured defaults persist.
+
+Choose **Pivot tablo**, two different axes and a count, sum or average.
+The table supports up to 20 distinct column values. Narrow the query if
+there are more. Row, column and overall averages use the underlying numeric
+values. The Excel and PDF actions re-run the authorized query with the applied
+parameters, so later source changes may affect downloads.
+
+See the [layout editor](screenshots/team/document-layout.png),
+[completed service form](screenshots/team/document-preview.png) and
+[stock pivot](screenshots/team/pivot-table.png) with synthetic data.
+Run `CHROMIUM_PATH=/usr/bin/chromium node scripts/verify-documents.mjs`
+after the team build to replay this example in a temporary workspace.

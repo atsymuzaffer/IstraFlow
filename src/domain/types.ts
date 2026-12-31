@@ -189,6 +189,7 @@ export interface Edge {
 }
 
 export interface Workflow {
+  printLayout?: import('./print.ts').PrintLayout
   folder?: string
   audience?: {roles:string[];branch:string;department:string}
   lifecycle?: 'active' | 'draft' | 'archived'
@@ -228,6 +229,7 @@ export type ExecutionStatus = 'running' | 'approved' | 'rejected' | 'failed' | '
 
 /** Immutable copy of the workflow graph taken at submission time. */
 export interface WorkflowSnapshot {
+  printLayout?: import('./print.ts').PrintLayout
   nodes: WorkflowNode[]
   edges: Edge[]
 }

@@ -25,7 +25,20 @@ const definition = z.strictObject({
   id: z.string().min(1).max(64),
   title: text.trim().min(1),
   source: text,
-  kind: z.enum(['number', 'bars', 'table']),
+  kind: z.enum(['number', 'bars', 'table', 'pivot']),
+  cross: text.optional(),
+  parameters: z
+    .array(
+      z.strictObject({
+        column: text,
+        label: text.trim().min(1),
+        operator: z.enum(['eq', 'contains', 'gt', 'gte', 'lt', 'lte']),
+        value: text,
+        required: z.boolean(),
+      }),
+    )
+    .max(4)
+    .optional(),
   columns: z.array(text).max(12),
   group: text,
   metric: z.enum(['rows', 'sum', 'average']),
@@ -73,6 +86,8 @@ function validate(s: CardSpec, choices: ReportSource[]) {
         new Set(s.columns).size !== s.columns.length ||
         s.columns.some((k) => !known(k)))) ||
     (s.kind === 'bars' && !known(s.group)) ||
+    (s.kind === 'pivot' && (!known(s.group) || !s.cross || !known(s.cross) || s.cross === s.group)) ||
+    s.parameters?.some((p) => !source.limit || !known(p.column)) ||
     (s.kind !== 'table' && s.metric !== 'rows' && !known(s.value)) ||
     (s.phrase && !known(s.filter)) ||
     (s.sort && !known(s.sort))
@@ -144,7 +159,7 @@ export async function runReport(db: DatabaseSync, actor: Persona, s: CardSpec): 
     records = report(db, actor).groups.map((row) => ({ ...row, averageMinutes: row.averageMinutes ?? '' }))
   } else {
     const sql = definitionById(db, s.source)
-    const data = await queryLookup(sql, actor)
+    const data = await queryLookup(sql, actor, undefined, s.parameters)
     records = data.map((row) => Object.fromEntries(source.columns.map((c) => [c.key, project(row, c.key)])))
   }
   const title = (key: string) => source.columns.find((c) => c.key === key)!.title
@@ -177,17 +192,37 @@ export async function runReport(db: DatabaseSync, actor: Persona, s: CardSpec): 
     s.kind === 'number' ? 'Gösterge' : title(s.group),
     metrics[s.metric] + (s.metric === 'rows' ? '' : ' / ' + title(s.value)),
   ]
-  const rows = Array.from(groups, ([key, items]) => {
-    if (s.metric === 'rows') return [key, items.length]
+  function aggregate(items: RecordRow[]): Cell {
+    if (s.metric === 'rows') return items.length
     const nums = items.map((row) => String(row[s.value]).trim()).filter(Boolean)
     if (nums.some((v) => !decimalValue.test(v)))
       throw new Problem(422, 'Toplam veya ortalama için sayısal bir sütun seçin.')
     const sum = nums.reduce((n, v) => n.add(v.replace(',', '.')), new Amount(0))
     const result = s.metric === 'sum' ? sum : nums.length ? sum.div(nums.length) : null
-    if (!result) return [key, '']
+    if (!result) return ''
     const rounded = result.toDecimalPlaces(4)
     // Keep high-precision totals as exact text across JSON and Excel.
-    return [key, rounded.precision() > 15 ? rounded.toFixed() : rounded.toNumber()]
-  })
-  return { ...note, headings, rows }
+    return rounded.precision() > 15 ? rounded.toFixed() : rounded.toNumber()
+  }
+  if (s.kind === 'pivot' && s.cross) {
+    const key = s.cross
+    const axis = (r: RecordRow) => String(r[key]) || 'Belirtilmedi'
+    const columns = Array.from(new Set(records.map(axis)))
+    if (columns.length > 20)
+      throw new Problem(422, 'Pivot için en fazla 20 farklı sütun değeri seçin. Filtreleri daraltın.')
+    const pivotRow = (name: string, items: RecordRow[]) => [
+      name,
+      ...columns.map((c) => aggregate(items.filter((r) => axis(r) === c))),
+      aggregate(items),
+    ]
+    // Averages in the margins use source records, never unweighted cell averages.
+    const rows = Array.from(groups, ([name, items]) => pivotRow(name, items))
+    if (records.length) rows.push(pivotRow('Genel', records))
+    return {
+      ...note,
+      headings: [title(s.group) + ' × ' + title(key) + ' · ' + headings[1], ...columns, 'Genel'],
+      rows,
+    }
+  }
+  return { ...note, headings, rows: Array.from(groups, ([key, items]) => [key, aggregate(items)]) }
 }

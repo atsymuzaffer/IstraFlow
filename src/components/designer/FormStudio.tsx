@@ -70,6 +70,9 @@ const tools: Record<StudioTool, string> = {
   rating: 'Yıldız puanı',
   range: 'Yüzde kaydırıcısı',
   stepper: 'Artırmalı sayı',
+  scan: 'Barkod ve QR okuyucu',
+  attachment: 'Dosya ve PDF',
+  signature: 'El imzası',
 }
 
 export function FormStudio({ fields, update, roles }: { roles:Role[]; fields: Field[]; update: (fields: Field[]) => void }) {

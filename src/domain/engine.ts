@@ -1031,6 +1031,7 @@ export function submitRequest(
     requestId: request.id,
     workflowId: workflow.id,
     workflowSnapshot: freezeSnapshot({
+      ...(workflow.printLayout ? { printLayout: structuredClone(workflow.printLayout) } : {}),
       nodes: structuredClone(workflow.nodes),
       edges: structuredClone(workflow.edges),
     }),

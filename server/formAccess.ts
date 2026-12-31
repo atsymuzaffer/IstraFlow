@@ -1,3 +1,4 @@
+import { privateCapture } from '../src/domain/capture.ts'
 import { canEdit, projectValues, visibleFields } from '../src/domain/formAccess.ts'
 import { formFieldsOf } from '../src/domain/engine.ts'
 import { fieldVisible } from '../src/domain/fields.ts'
@@ -7,7 +8,7 @@ import { Problem } from './database.ts'
 
 export function requestFor(request: Request, fields: FormField[], visible: FormField[]): Request {
   const formData = projectValues(visible, request.formData)
-  const title = fields.find((f) => f.type === 'text' && request.formData[f.key])
+  const title = fields.find((f) => f.type === 'text' && !privateCapture(f) && request.formData[f.key])
   const labels = request.lookupLabels
   return {
     ...request,

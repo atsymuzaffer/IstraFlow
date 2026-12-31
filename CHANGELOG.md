@@ -4,6 +4,11 @@ All notable changes to IstraFlow are documented in this file. The project uses c
 
 ## Unreleased
 
+- Capture barcodes, QR codes, handwritten marks and PDF or image attachments on team forms.
+- Design custom child tables and printable A4 layouts with saved request snapshots.
+- Bind runtime SQL report parameters and export two-axis pivot tables with totals.
+- Upgrade the team database to [schema 11](docs/team.md#form-capture-documents-and-pivot-reports) for form attachments.
+
 - Align and duplicate workflow steps, undo saved edits and rehearse alternative routes.
 - Schedule process starts and send selected fields to approved REST and webhook destinations.
 - Manage the staff hierarchy, permission matrix and leave coverage for assigned approvals.

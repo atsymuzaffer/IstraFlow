@@ -1,3 +1,4 @@
+import { captureIssue } from './capture.ts'
 import { formatMasked } from './structuredInput.ts'
 import { calculate, checkGrid, type GridColumn } from './grid.ts'
 import type { FieldCondition, FormField, FormValues } from './types.ts'
@@ -23,6 +24,8 @@ export const FIELD_TYPES = [
 /** Shared browser and server checks for the non-numeric form controls. */
 export function inputIssue(field: FormField, value: string) {
   if (!value) return field.required ? `${field.label} zorunludur.` : undefined
+  const capture = captureIssue(field,value)
+  if(capture)return capture
   const invalid = `${field.label} için geçerli bir değer girin.`
   if (field.mask && (value.length !== field.mask.length || formatMasked(field.mask, value) !== value))
     return field.label + ' için ' + field.mask + ' biçimini kullanın.'

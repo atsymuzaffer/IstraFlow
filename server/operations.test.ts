@@ -275,7 +275,7 @@ test('the schema 9 upgrade preserves old work and a scheduled form survives a se
   db.close()
   db = openDatabase(file)
   assert.deepEqual(readWorkspace(db), original)
-  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 10)
+  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 11)
   const due = Date.now() + 10000
   await changeSchedule(db, () => owner, {
     id: randomUUID(),

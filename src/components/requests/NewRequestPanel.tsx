@@ -1,6 +1,9 @@
 import { useUiStore } from '../../state/uiStore'
 import { visibleFields,canEdit } from '../../domain/formAccess'
 import { formEvents,loadRows } from '../../domain/formEvents'
+import { Scanner } from './Scanner'
+import { Signature } from './Signature'
+import { FileField } from './FileField'
 import { FieldWidget } from './FieldWidget'
 import { MaskedInput } from './MaskedInput'
 import { FormLayout } from './FormLayout'
@@ -41,6 +44,7 @@ interface NewRequestPanelProps {
 }
 
 export function FieldControl({
+  upload,
   locked,
   importOptions,
   fields,
@@ -52,6 +56,7 @@ export function FieldControl({
   onChange,
 }: {
   field: FormField
+  upload?: boolean
   locked?: boolean
   importOptions?:(text:string)=>Promise<LookupOption[]>
   fields?: FormField[]
@@ -97,6 +102,12 @@ export function FieldControl({
           value={computedValue != null ? formatFormFieldValue(field,computedValue) : ''}
           className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
         />
+      ) : field.widget==='scan' ? (
+        <Scanner id={id} value={value} onChange={onChange} invalid={!!error}/>
+      ) : field.widget==='signature' ? (
+        <Signature id={id} label={field.label} value={value} onChange={onChange}/>
+      ) : field.widget==='attachment' ? (
+        <FileField id={id} value={value} onChange={onChange} upload={upload}/>
       ) : field.widget ? (
         <FieldWidget key={field.key} id={id} field={field} options={options} value={value}
           onChange={onChange} invalid={!!error} describedBy={shared['aria-describedby']} />
@@ -382,6 +393,7 @@ export function NewRequestPanel({
     const invalid = fields.find(f=>found[f.key])
     if(invalid) selectTab(invalid.tab||'Genel')
     setSubmitError(null)
+    if(document.querySelector('[data-uploading]')){setSubmitError('Dosyanın yüklenmesini bekleyin.');return}
     if (Object.keys(found).length > 0 || !workflow) return
     if (!actor) {
       setSubmitError('Oturum açılmadığı için talep oluşturulamadı.')
@@ -591,7 +603,7 @@ export function NewRequestPanel({
         <FormLayout fields={pages.items} errors={errors} validationAttempt={validationAttempt}>
         {field => <>
           <fieldset className="min-w-0" disabled={team && !!actor && !canEdit(field,actor)}>
-          <FieldControl
+          <FieldControl upload={team}
             importOptions={field.grid?.some(c=>c.rowFilter) && field.lookupId && workflowId ? async text=>{
               const data=await api('options/'+encodeURIComponent(workflowId),{values:{...JSON.parse(filters),[field.key]:text}})
               return data[field.lookupId!]??[]

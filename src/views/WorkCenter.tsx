@@ -1,3 +1,4 @@
+import { MailQueue } from '../components/inbox/MailQueue'
 import { WorkPlan, PlanSwitch, type PlanMode } from '../components/inbox/WorkPlan'
 import { Schedules } from '../components/inbox/Schedules'
 import { PersonalHistory } from '../components/inbox/PersonalHistory'
@@ -193,6 +194,7 @@ export function WorkCenter() {
               {new Date().toLocaleDateString(document.documentElement.lang, { dateStyle: 'long' })}
             </span>
           </div>
+          {canStart && <MailQueue key={persona.id} />}
           <Schedules open={openRequest} />
           <NotificationCenter key={persona.id} userId={persona.id} events={state.historyEvents.length} />
           {error && (

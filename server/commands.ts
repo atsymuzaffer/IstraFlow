@@ -1,6 +1,7 @@
 import { checkFiles } from './formFiles.ts'
 import { privateCapture } from '../src/domain/capture.ts'
 import { alignDraft, pasteStep, rememberEdit, restoreEdit } from './draftEdits.ts'
+import { closeMail, pendingMail } from './incoming.ts'
 import { prepareValues, requestFor } from './formAccess.ts'
 import { visibleFields, canEdit } from '../src/domain/formAccess.ts'
 import { insertSubprocess } from '../src/domain/subprocess.ts'
@@ -116,7 +117,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('claim'), requestId: id }),
   z.object({ action: z.literal('cancel'), requestId: id }),
   z.object({ action: z.literal('comment'), requestId: id, comment: z.string().trim().min(1).max(2000) }),
-  z.object({ action: z.literal('submitRequest'), submissionId:z.uuidv4().optional(), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, formValue) }),
+  z.object({ action: z.literal('submitRequest'), submissionId:z.uuidv4().optional(), mailId:z.uuidv4().optional(), correctionId:id.optional(), sourceId: id.optional(), ...graph, formData: z.record(key, formValue) }),
   z.object({ action: z.literal('approve'),code:code.optional(),...decision }),
   z.object({ action:z.enum(['reject','returnForCorrection']), ...decision }),
   z.object({ action:z.enum(['alignDraft','undoDraft','redoDraft']), ...graph }),
@@ -246,6 +247,11 @@ function execute(db: DatabaseSync, state: AppState, actor: Persona, input: z.inf
   if ('requestId' in input) return updateRequest(db, state, actor, input)
   if (input.action === 'submitRequest') {
     requireAccess(hasRole(actor, 'Requester'))
+    if (input.mailId) {
+      requireAccess(input.mailId === input.submissionId && !input.correctionId && !input.sourceId)
+      const mail = pendingMail(db,actor,input.mailId)[0]
+      requireAccess(mail.workflow === input.workflowId)
+    }
     const correction=state.requests.find(r=>r.id===input.correctionId && r.workflowId===input.workflowId && r.ownerId===actor.id)
     const execution=state.executions.find(e=>e.requestId===correction?.id && e.returned && e.status==='running')
     const workflow = state.workflows.find(w => w.id === input.workflowId)
@@ -496,6 +502,7 @@ export function dispatch(db: DatabaseSync, actor: Persona, body: unknown, option
     if(before && graphId && c.action!=='undoDraft' && c.action!=='redoDraft'){
       rememberEdit(db,actor,revision+1,before,findWorkflow(change.state,graphId))
     }
+    if(c.action==='submitRequest' && c.mailId) closeMail(db,actor,c.mailId,change.target)
     if(submission){
       db.prepare('INSERT INTO submissions VALUES (?,?,?,?)').run(actor.id,submission.key,submission.fingerprint,change.target)
     }

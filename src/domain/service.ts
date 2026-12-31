@@ -103,6 +103,7 @@ export interface ConfigurationIssue {
 }
 
 export interface SubmitRequestInput {
+  mailId?: string
   submissionId?: string
   correctionId?: string
   sourceId?: string

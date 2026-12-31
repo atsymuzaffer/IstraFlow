@@ -9,9 +9,9 @@ import {
 export type ViewId = NavigationView
 
 interface UiState {
-  launch: { id?: string; draftValues?: Record<string, string>; sequence: number } | null
+  launch: { mail?: {id:string; sender:string}; id?: string; draftValues?: Record<string, string>; sequence: number } | null
   formDirty: boolean
-  startProcess: (id?: string, draftValues?: Record<string, string>) => boolean
+  startProcess: (id?: string, draftValues?: Record<string, string>, mail?: {id:string;sender:string}) => boolean
   view: ViewId
   personaId: string | null
   /** UI-only request selection shared by Requests and cross-view navigation. */
@@ -61,10 +61,10 @@ export const useUiStore = create<UiState>()(
       return {
         launch: null,
         formDirty: false,
-        startProcess: (id, draftValues) => {
+        startProcess: (id, draftValues, mail) => {
           if (!leaveForm()) return false
           const sequence = (get().launch?.sequence ?? 0) + 1
-          set({ view: 'requests', launch: { id, draftValues, sequence }, selectedDesignerNodeId: null })
+          set({ view: 'requests', launch: { id, draftValues, sequence, mail }, selectedDesignerNodeId: null })
           recordNavigation()
           return true
         },

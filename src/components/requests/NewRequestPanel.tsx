@@ -35,6 +35,7 @@ type Step = 'pick' | 'form' | 'success'
 
 interface NewRequestPanelProps {
   correcting?: boolean
+  mail?: {id:string;sender:string}
   initialId?: string
   initialDraft?: Record<string,string>
   source?: Request
@@ -214,7 +215,7 @@ function WorkflowValidationNotice({
  * submit → success feedback. All mutations go through the service layer.
  */
 export function NewRequestPanel({
-  source, initialId, initialDraft, correcting,
+  source, initialId, initialDraft, correcting, mail,
   workflows,
   actor,
   onCancel,
@@ -227,6 +228,7 @@ export function NewRequestPanel({
   const [scheduled,done]=useState(false)
   const [submissionId] = useState(() => {
     if (!team || source) return
+    if (mail) return mail.id
     if (crypto.randomUUID) return crypto.randomUUID()
     // randomUUID is unavailable on HTTP intranets. Keep the same retry ID there.
     const bytes = crypto.getRandomValues(new Uint8Array(16))
@@ -424,6 +426,7 @@ export function NewRequestPanel({
       }
       const request = await actions.submitRequest({
         submissionId,
+        mailId: mail?.id,
         correctionId: correcting ? source?.id : undefined,
         sourceId: correcting ? undefined : source?.id,
         workflowId: workflow.id,
@@ -591,7 +594,10 @@ export function NewRequestPanel({
             blocking={false}
           />
         )}
-        {team && !source && <div className="flex flex-wrap items-center gap-2">
+        {mail && <p className="break-words rounded-md border border-(--border) p-3 text-sm text-(--fg-2)">
+          {t('Doğrulanmamış gönderen')} <bdi>{mail.sender}</bdi>. {t('Talebi oluşturmadan önce içeriği kontrol edin.')}
+        </p>}
+        {team && !source && !mail && <div className="flex flex-wrap items-center gap-2">
           <Button onClick={()=>draft(true)}>{t('Taslağı kaydet')}</Button>
           <Button variant="ghost" onClick={()=>draft(false)}>{t('Taslağı aç')}</Button>
           <span role="status" className="text-xs text-(--fg-2)">{draftMsg}</span>
@@ -632,7 +638,7 @@ export function NewRequestPanel({
         </>}
         </FormLayout>
 
-        {team&&!source&&<div className="space-y-3 rounded-lg border border-(--border) p-3">
+        {team&&!source&&!mail&&<div className="space-y-3 rounded-lg border border-(--border) p-3">
           <label className="flex items-center gap-2"><input type="checkbox" className="accent-(--accent)" checked={schedule} onChange={e=>plan(e.target.checked)}/>{t('Zamanlayarak başlat')}</label>
           {schedule&&<><div className="grid gap-3 sm:grid-cols-2">
             <label className="grid min-w-0 gap-1">{t('Başlangıç zamanı')}<input className={inputClass()} type="datetime-local" value={startAt} onChange={e=>when(e.target.value)}/></label>

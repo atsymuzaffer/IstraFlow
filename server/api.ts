@@ -1,3 +1,4 @@
+import { mailbox, receive, pendingMail, closeMail } from './incoming.ts'
 import {fromEnvironment,installEntra,cookieValue} from './entra.ts'
 import {uploadFile, readFileFor} from './formFiles.ts'
 import { board,saveBoard,runInput,runReport } from './boards.ts'
@@ -57,6 +58,19 @@ export function createApp(db: DatabaseSync, entra=fromEnvironment()) {
     return value
   }
   installEntra(app,db,entra,secure,cookie)
+  const inbox = mailbox()
+  app.post('/api/mail/incoming', (req,res) => {
+    receive(db,inbox,req.get('Authorization'),req.body)
+    res.sendStatus(204)
+  })
+  app.get('/api/mail', (req,res) => res.json(pendingMail(db,currentUser(db,token(req)))))
+  app.get('/api/mail/:id', (req,res) => res.json(pendingMail(db,currentUser(db,token(req)),req.params.id)[0]))
+  app.post('/api/mail/:id/discard', (req,res) => {
+    const actor=currentUser(db,token(req))
+    pendingMail(db,actor,req.params.id)
+    closeMail(db,actor,req.params.id)
+    res.sendStatus(204)
+  })
 
   // Bound password derivation work even when many requests arrive concurrently.
   let running = 0

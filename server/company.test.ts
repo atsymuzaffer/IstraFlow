@@ -494,7 +494,7 @@ test('upgrading an isolated schema v4 keeps requests, audit and drafts and opens
   for (let round = 0; round < 2; round++) {
     const reopened = openDatabase(path)
     try {
-      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 12)
+      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 13)
       assert.deepEqual(readWorkspace(reopened), before)
       for (const table of ['audit','users','drafts']) {
         assert.equal(reopened.prepare('SELECT count(*) AS n FROM ' + table).get()?.n, 1)
@@ -1032,7 +1032,7 @@ test('schema 8 upgrades preserve read receipts and add an empty mail journal',t=
   old.close()
   const next=openDatabase(file)
   t.after(()=>next.close())
-  assert.equal(next.prepare('PRAGMA user_version').get()?.user_version,12)
+  assert.equal(next.prepare('PRAGMA user_version').get()?.user_version,13)
   assert.equal(next.prepare('SELECT notice FROM read_notices').get()?.notice,'last')
   assert.equal(next.prepare('SELECT count(*) n FROM mail_deliveries').get()?.n,0)
 })

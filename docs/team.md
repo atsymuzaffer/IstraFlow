@@ -1270,3 +1270,70 @@ Each active account must match one unique directory user and at least one listed
 Login attempts expire after five minutes. Sessions last one hour and require a new login after a server restart. Group membership is checked at sign-in. Disable the local account for immediate revocation. Signing out of IstraFlow leaves the Microsoft session intact.
 
 Restart after changes. Removing a mapping restores local password access, so disable departing users first. To revert to local sign-in, remove both Entra variables and restart after reviewing local passwords. Keep secure cookies enabled.
+
+## Incoming email review
+
+Phase 11 uses one trusted mailbox relay per Team instance. The relay reads
+the mailbox and calls a webhook. IstraFlow does not poll IMAP, download
+attachments or interpret email as a decision. Outbound SMTP is independent.
+
+1. Back up the stopped database before opening it with this release. Schema
+   13 adds the incoming mail queue. Restore the backup to revert.
+2. Publish a general process with an approval step. Keep the editable text
+   field `subject` and textarea `description`. Choose a requester allowed to
+   start it. Copy their ID from user details. To locate the published version
+   ID, run this from the project directory on the upgraded server with the
+   same `ISTRA_DB` setting as the Team service.
+
+   ```sh
+   node --input-type=module -e "import {openDatabase,readWorkspace} from './server/database.ts'; const db=openDatabase(); console.table(readWorkspace(db).state.workflows.filter(w=>!w.lifecycle||w.lifecycle==='active').map(({name,id})=>({name,id}))); db.close()"
+   ```
+
+3. Set all four service variables and restart. Omit all four to disable new
+   deliveries. Review pending drafts before retiring the workflow or changing
+   the assigned user. Drafts stay bound to their original user and version.
+
+   | Variable | Value |
+   | --- | --- |
+   | `ISTRA_INBOX_ADDRESS` | Monitored mailbox, e.g. review@example.org |
+   | `ISTRA_INBOX_USER` | IstraFlow requester UUID |
+   | `ISTRA_INBOX_WORKFLOW` | Published workflow version ID |
+   | `ISTRA_INBOX_TOKEN` | Unique high-entropy secret, 32–256 printable ASCII characters without spaces |
+
+4. In a trusted relay such as Power Automate, trigger on new messages in the
+   monitored inbox, convert HTML to plain text and POST the following JSON
+   to `https://team.example.org/api/mail/incoming`. Set `Content-Type` to
+   `application/json`, `X-Istra` to `1` and `Authorization` to `Bearer <token>`.
+   Use the actual monitored mailbox for `to` and a stable Internet Message-ID
+   for retries. Build a JSON object with the relay's serializer. Keep the secret
+   in a secret store, mask relay logs and restrict the route to the relay at
+   the HTTPS proxy. Apply rate limits and spam filtering before forwarding.
+
+   ```json
+   {
+     "to": "review@example.org",
+     "from": "sender@example.org",
+     "messageId": "<123@example.org>",
+     "subject": "Maintenance request",
+     "text": "Please inspect the conveyor."
+   }
+   ```
+
+The relay receives HTTP 204 for accepted and repeated deliveries. A 401 indicates
+invalid authentication, 403 can indicate an inactive requester or missing header,
+404 indicates disabled intake and 422 indicates invalid fields or workflow setup.
+Use bare addresses, a single-line subject of 1–200 characters, a Message-ID of
+1–512 printable ASCII characters without spaces and plain text up to 8,000
+characters. Route unsupported mail to manual review. Do not forward extra fields.
+
+The signed-in requester sees up to 50 oldest eligible drafts in **İş merkezim**
+under [E-posta taslakları](screenshots/team/mail-review.png). The list refreshes on focus and every minute.
+Choose **İletiyi incele**, verify the sender independently and edit the form.
+Closing the form keeps the original message. **Talebi Oluştur** submits through
+the regular workflow. **Kaldır** then **Taslağı sil** discards the draft.
+Both actions clear the queue copy of sender, subject and text. The database keeps
+a mailbox/message digest, routing IDs, timestamps and any linked request ID.
+Submitted form values remain in the request. Apply appropriate backup retention.
+
+Run `node --test server/incoming.test.ts` and, after building Team,
+`node scripts/verify-incoming.mjs` to exercise the flow without a real mailbox.

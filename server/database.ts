@@ -30,8 +30,8 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON')
   transaction(db, () => {
     const version = db.prepare('PRAGMA user_version').get()?.user_version
-    if (version === 12) return
-    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== 11) throw new Error('Unsupported database version')
+    if (version === 13) return
+    if (typeof version !== 'number' || version < 0 || version > 12) throw new Error('Unsupported database version')
     if (version === 0) initialize(db)
     if (version < 2) db.exec(`
       CREATE TABLE files (
@@ -146,7 +146,16 @@ export function openDatabase(path = process.env.ISTRA_DB || 'istra.sqlite') {
     `)
     if (!db.prepare("SELECT 1 FROM pragma_table_info('deliveries') WHERE name='receipt'").get())
       db.exec('ALTER TABLE deliveries ADD COLUMN receipt TEXT')
-    db.exec('PRAGMA user_version=12')
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS incoming_mail (
+        id TEXT PRIMARY KEY, message_key TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL REFERENCES users(id), workflow TEXT NOT NULL,
+        sender TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL,
+        received INTEGER NOT NULL, closed INTEGER, request_id TEXT
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS mail_queue ON incoming_mail(user_id,closed,received);
+      PRAGMA user_version=13;
+    `)
   })
   return db
 }

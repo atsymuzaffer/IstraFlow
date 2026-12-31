@@ -275,7 +275,7 @@ test('the schema 9 upgrade preserves old work and a scheduled form survives a se
   db.close()
   db = openDatabase(file)
   assert.deepEqual(readWorkspace(db), original)
-  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 12)
+  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 13)
   const due = Date.now() + 10000
   await changeSchedule(db, () => owner, {
     id: randomUUID(),
@@ -436,5 +436,5 @@ test('schema 11 preserves earlier HTTP deliveries when adding order references',
   const row = db.prepare("SELECT * FROM deliveries WHERE entry='old'").get()
   assert.equal(row?.status, 'sent')
   assert.equal(row?.receipt, null)
-  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 12)
+  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 13)
 })

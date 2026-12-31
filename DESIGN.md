@@ -347,3 +347,10 @@ local identifier in the staff editor for matching accounts.
 Reuse the HTTP target selector. Show the fixed order fields as checked, locked
 choices and explain missing fields inline. Use the request timeline for the
 order reference and the existing failure alert for reconciliation instructions.
+
+## 23. Mail review
+
+Use the Work Center panel and standard buttons for pending email drafts.
+Keep sender and subject readable at phone widths. Show plain text in the
+normal editable request form and mark the sender as unverified. Require
+confirmation before discarding a draft.

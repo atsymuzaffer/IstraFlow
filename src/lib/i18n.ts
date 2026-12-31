@@ -3,6 +3,12 @@ export const english = import.meta.env.MODE === 'team' && typeof window !== 'und
   && new URLSearchParams(window.location.search).get('lang') === 'en'
 
 const en = {
+  'E-posta taslakları': 'Email drafts',
+  'İletiyi incele': 'Review message',
+  'Taslağı sil': 'Delete draft',
+  'Kaldır': 'Remove',
+  'Doğrulanmamış gönderen': 'Unverified sender',
+  'Talebi oluşturmadan önce içeriği kontrol edin.': 'Review the content before creating the request.',
   'Microsoft ile giriş yap': 'Sign in with Microsoft',
   'Microsoft ile giriş tamamlanamadı. Hesap ve grup erişiminizi kontrol edin.': 'Microsoft sign-in failed. Check your account and group access.',
   'İş merkezim bölümündeki Zamanlanmış süreçlerim listesinden planı izleyebilir veya iptal edebilirsiniz.': 'Track or cancel this schedule in My workspace under scheduled processes.',

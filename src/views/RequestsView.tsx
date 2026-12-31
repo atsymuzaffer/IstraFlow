@@ -45,9 +45,10 @@ export function RequestsView() {
           <NewRequestPanel
             initialId={launch.id}
             initialDraft={launch.draftValues}
+            mail={launch.mail}
             workflows={processCatalog(workflows, persona)}
             actor={persona}
-            onCancel={() => setView('requests')}
+            onCancel={() => setView(launch.mail ? 'home' : 'requests')}
             onCreated={openRequest}
           />
         </div>

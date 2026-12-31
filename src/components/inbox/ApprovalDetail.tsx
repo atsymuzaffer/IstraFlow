@@ -1,10 +1,12 @@
+import { decisionCaptions } from '../../domain/captions'
+import { displayFields } from '../../lib/displayFields'
 import { hasRole } from '../../domain/access'
 import { PrintRequest } from '../requests/PrintRequest'
 import { FormLayout } from '../requests/FormLayout'
 import { english, t } from '../../lib/i18n'
 import { useState } from 'react'
 import { Check, ClipboardList, X } from 'lucide-react'
-import { computedFormFieldValue, formFieldsOf, isRequired, nodeById } from '../../domain/engine'
+import { computedFormFieldValue, isRequired, nodeById } from '../../domain/engine'
 import type { HistoryEvent } from '../../domain/types'
 import type { InboxItem } from '../../lib/inbox'
 import { formatRequestTime } from '../../lib/format'
@@ -48,13 +50,14 @@ export function ApprovalDetail({
 }: ApprovalDetailProps) {
   const [edits,setEdits] = useState<Record<string,string>>({})
   const {historyEvents,personas}=useDomainState()
-  const availableActions=item.node.config.actions?.filter(a=>!a.requiredRole || hasRole(personas[0],a.requiredRole))
+  const captions=decisionCaptions(item.node.config,english)
+  const availableActions=captions.actions?.filter(a=>!a.requiredRole || hasRole(personas[0],a.requiredRole))
   const history=historyEvents.filter(h=>h.executionId===item.execution.id)
   const [sending, setSending] = useState(false)
   const [comment, setComment] = useState('')
   const [commentError, setCommentError] = useState<string | null>(null)
   const current = {...item.request.formData,...edits}
-  const fields = formFieldsOf(item.execution.workflowSnapshot).filter(f=>fieldVisible(f,current))
+  const fields = displayFields(item.execution.workflowSnapshot).filter(f=>fieldVisible(f,current))
   const waitingLabel = english ? 'Awaiting approval' : `${item.node.label ?? 'Onay'} bekliyor`
 
   async function submitDecision(decision: 'approve' | 'reject' | 'return',code?:string) {
@@ -62,13 +65,13 @@ export function ApprovalDetail({
     if(document.querySelector('[data-uploading]')){setCommentError('Dosyanın yüklenmesini bekleyin.');return}
     const trimmed = comment.trim()
     const custom=item.node.config.actions?.find(a=>a.code===code)
-    if(custom?.reason && !trimmed){setCommentError('Bu işlem için gerekçe zorunludur.');return}
+    if(custom?.reason && !trimmed){setCommentError(english?'Enter a reason for this action.':'Bu işlem için gerekçe zorunludur.');return}
     if(custom?.required.some(k=>!String(current[k]??'').trim())){
-      setCommentError('Zorunlu alanlar — '+custom.required.map(k=>fields.find(f=>f.key===k)?.label??k).join(', '))
+      setCommentError((english?'Required fields — ':'Zorunlu alanlar — ')+custom.required.map(k=>fields.find(f=>f.key===k)?.label??k).join(', '))
       return
     }
     if (decision !== 'approve' && trimmed === '') {
-      setCommentError(decision==='return'?'İade gerekçesi zorunludur.':t('Reddetme açıklaması zorunludur.'))
+      setCommentError(decision==='return'?(english?'Enter a reason for returning the request.':'İade gerekçesi zorunludur.'):t('Reddetme açıklaması zorunludur.'))
       return
     }
     setCommentError(null)
@@ -119,9 +122,9 @@ export function ApprovalDetail({
           </span>
         </div>
         <div className="mt-0.5 text-xs text-(--fg-2)">
-          Yetkili rol: {roleLabel(item.approval.role)}
+          {t('Yetkili rol')}: {roleLabel(item.approval.role)}
           {!!item.node.config.parallel?.length && <p>{item.node.config.firstResponse?'İlk karar yeterli':(item.execution.votes?.length??0)+' / '+(item.node.config.quorum ?? 1+item.node.config.parallel.length)+' onay alındı'}</p>}
-          {team && <p>Son tarih — {new Date(Date.parse(item.execution.updatedAt)+(item.node.config.deadline??24)*3600000).toLocaleString('tr')}</p>}
+          {team && <p>{t('Son tarih')} — {new Date(Date.parse(item.execution.updatedAt)+(item.node.config.deadline??24)*3600000).toLocaleString(english?'en-GB':'tr')}</p>}
         </div>
       </div>
 
@@ -150,7 +153,7 @@ export function ApprovalDetail({
       </section>
 
       {team && <details open className="mb-5">
-        <summary className="mb-3 cursor-pointer font-semibold">Akış geçmişi ({history.length})</summary>
+        <summary className="mb-3 cursor-pointer font-semibold">{t('Akış geçmişi')} ({history.length})</summary>
         <ExecutionTimeline execution={item.execution} history={history} personas={personas}/>
       </details>}
       {!team && decisions.length > 0 && (
@@ -223,19 +226,19 @@ export function ApprovalDetail({
           {t('Reddetme kararlarında açıklama zorunludur; talep sahibi reddin nedenini burada görür.')}
         </p>
         {availableActions?.some(a=>a.reason) && <p className="mt-1 text-xs text-(--fg-2)">
-          Gerekçe isteyen işlemler — {availableActions.filter(a=>a.reason).map(a=>a.label).join(', ')}
+          {t('Gerekçe isteyen işlemler')} — {availableActions.filter(a=>a.reason).map(a=>a.label).join(', ')}
         </p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button variant="danger" onClick={() => submitDecision('reject')}>
             <X size={14} aria-hidden="true" />
-            {item.node.config.rejectLabel || t('Reddet')}
+            {captions.reject}
           </Button>
           {team && item.node.config.returnLabel && !history.some(h=>h.type==='sql-written' || (h.type==='automated' && item.execution.workflowSnapshot.nodes.some(n=>n.id===h.nodeId && n.type==='automation' && ['fork','http'].includes(n.config.kind)))) &&
-            <Button onClick={()=>submitDecision('return')}>{item.node.config.returnLabel}</Button>}
+            <Button onClick={()=>submitDecision('return')}>{captions.back}</Button>}
           {team && availableActions?.map(action=><Button key={action.code} onClick={()=>submitDecision('approve',action.code)}>{action.label}</Button>)}
           <Button variant="primary" className="ml-auto"  onClick={() => submitDecision('approve')}>
             <Check size={14} aria-hidden="true" />
-            {item.node.config.approveLabel || t('Onayla')}
+            {captions.approve}
           </Button>
         </div>
         <p className="mt-2.5 text-[11px] leading-4 text-(--fg-2)">

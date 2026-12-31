@@ -1,3 +1,4 @@
+import { displayFields } from '../../lib/displayFields'
 import { team } from '../../domain/client'
 import { PrintRequest } from './PrintRequest'
 import { FormLayout } from '../requests/FormLayout'
@@ -5,7 +6,6 @@ import { fieldVisible } from '../../domain/fields'
 import { countLabel, english, t } from '../../lib/i18n'
 import { AlertTriangle, CircleDot, Clock3, GitFork, ShieldCheck } from 'lucide-react'
 import type { RequestDetailReadModel } from '../../domain/service'
-import { formFieldsOf } from '../../domain/engine'
 import type { Persona, RequestStatus } from '../../domain/types'
 import { formatDateTime, formatTryDetail } from '../../lib/format'
 import {FileField} from './FileField'
@@ -57,7 +57,7 @@ interface RequestDetailProps {
 export function RequestDetail({ detail, personas, openLinked }: RequestDetailProps) {
   const { request, execution, workflow, currentNode, submitter, history } = detail
   const total = requestTotal(request)
-  const fields = execution ? formFieldsOf(execution.workflowSnapshot).filter(f=>fieldVisible(f,request.formData)) : []
+  const fields = execution ? displayFields(execution.workflowSnapshot).filter(f=>fieldVisible(f,request.formData)) : []
   const correcting=execution?.returned && execution.status==='running'
   const pending=currentNode?.type==='approval' ? [currentNode.config.role,...currentNode.config.parallel??[]]
     .filter(r=>!execution?.votes?.some(v=>v.role===r)).map(roleLabel) : []

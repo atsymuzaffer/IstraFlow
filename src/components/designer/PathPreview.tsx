@@ -1,7 +1,10 @@
+import {decisionCaptions} from '../../domain/captions'
+import {english} from '../../lib/i18n'
+import { displayFields } from '../../lib/displayFields'
 import { useEffect, useRef, useState } from 'react'
 import { FormLayout } from '../requests/FormLayout'
 import { Play, X } from 'lucide-react'
-import { computedFormFieldValue, formFieldsOf, isRequired, validateFormValues } from '../../domain/engine'
+import { computedFormFieldValue, isRequired, validateFormValues } from '../../domain/engine'
 import { fieldVisible } from '../../domain/fields'
 import { simulatePath, type SimulatedStep } from '../../domain/simulation'
 import type { Workflow, Role } from '../../domain/types'
@@ -90,7 +93,7 @@ export function PathPreview({
   const [outcomes, choose] = useState<Record<string, string>>({})
   const [index, move] = useState(0)
   const [playing, play] = useState(false)
-  const fields = formFieldsOf(workflow)
+  const fields = displayFields(workflow)
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
@@ -191,8 +194,8 @@ export function PathPreview({
                       play(false)
                     }}
                   >
-                    <option value="approve">{n.config.approveLabel || 'Onayla'}</option>
-                    {n.config.actions.map((a) => (
+                    <option value="approve">{decisionCaptions(n.config,english).approve}</option>
+                    {decisionCaptions(n.config,english).actions?.map((a) => (
                       <option value={a.code} key={a.code}>
                         {a.label}
                       </option>

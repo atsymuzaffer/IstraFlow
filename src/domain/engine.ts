@@ -1,3 +1,4 @@
+import { ambiguousEnglish } from './captions.ts'
 import { numericWidgetIssue } from './widgets.ts'
 import { reversedRange, structuredFieldIssue } from './structuredInput.ts'
 import { calculate, checkGrid, checkReview, gridIssue, numeric, rowsOf, sumColumn } from './grid.ts'
@@ -332,6 +333,7 @@ export function validateWorkflow(
         error('Özel işlem için geçerli bir ek rol seçin.',node.id)
       const issue=actionIssue(node.config.actions??[],Array.from(formFieldsByKey.values()),group.length>1)
       if(issue)error(issue,node.id)
+      if(ambiguousEnglish(node.config))error('İngilizce karar düğmelerine farklı adlar verin.',node.id)
       const captions = [...(node.config.actions??[]).map(a=>a.label),node.config.approveLabel || 'Onayla',node.config.rejectLabel || 'Reddet',node.config.returnLabel].filter(Boolean)
       if (new Set(captions).size!==captions.length) error('Karar düğmelerine farklı adlar verin.',node.id)
       const role = node.config.role

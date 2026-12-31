@@ -1,3 +1,4 @@
+import { displayFields } from '../../lib/displayFields'
 import { useUiStore } from '../../state/uiStore'
 import { visibleFields,canEdit } from '../../domain/formAccess'
 import { formEvents,loadRows } from '../../domain/formEvents'
@@ -19,7 +20,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { AlertTriangle, Check, ClipboardList, Plus } from 'lucide-react'
 import type { FormField, FormValues, Persona, Request, Workflow } from '../../domain/types'
-import { formFieldsOf, isRequired, validateFormValues } from '../../domain/engine'
+import { isRequired, validateFormValues } from '../../domain/engine'
 import { api, refresh, team, actions, workflowService } from '../../domain/client'
 import type { ValidationIssue } from '../../domain/service'
 import { formatFormFieldValue } from '../../lib/formFields'
@@ -265,7 +266,7 @@ export function NewRequestPanel({
   const fields = useMemo(
     () => {
       if(!workflow)return []
-      const all=formFieldsOf(workflow)
+      const all=displayFields(workflow)
       return actor && team ? visibleFields(all,actor) : all
     },[workflow,actor],
   )
@@ -364,7 +365,7 @@ export function NewRequestPanel({
         setValues(data.values)
         setSavedInputs(data.values)
       }
-      notify(save ? 'Taslak kaydedildi.' : data.values ? 'Taslak açıldı.' : 'Kayıtlı taslak yok.')
+      notify(save ? t('Taslak kaydedildi.') : data.values ? t('Taslak açıldı.') : t('Kayıtlı taslak yok.'))
     } catch(e) {notify((e as Error).message)}
   }
   const workflowIssues = useMemo(
@@ -441,10 +442,10 @@ export function NewRequestPanel({
   }
 
   if(scheduled)return <div className="mx-auto max-w-lg space-y-4 p-6">
-    <h2 className="text-base font-semibold">Süreç planlandı</h2>
+    <h2 className="text-base font-semibold">{t('Süreç planlandı')}</h2>
     <p>{workflow?.name} / {new Date(startAt).toLocaleString('tr-TR')}</p>
-    <p className="text-(--fg-2)">İş merkezim bölümündeki Zamanlanmış süreçlerim listesinden planı izleyebilir veya iptal edebilirsiniz.</p>
-    <Button onClick={onCancel}>Kapat</Button>
+    <p className="text-(--fg-2)">{t('İş merkezim bölümündeki Zamanlanmış süreçlerim listesinden planı izleyebilir veya iptal edebilirsiniz.')}</p>
+    <Button onClick={onCancel}>{t('Kapat')}</Button>
   </div>
   if (step === 'success' && createdId) {
     const request = workflowService
@@ -591,12 +592,12 @@ export function NewRequestPanel({
           />
         )}
         {team && !source && <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={()=>draft(true)}>Taslağı kaydet</Button>
-          <Button variant="ghost" onClick={()=>draft(false)}>Taslağı aç</Button>
+          <Button onClick={()=>draft(true)}>{t('Taslağı kaydet')}</Button>
+          <Button variant="ghost" onClick={()=>draft(false)}>{t('Taslağı aç')}</Button>
           <span role="status" className="text-xs text-(--fg-2)">{draftMsg}</span>
         </div>}
         {waiting && !lookupError && <p role="status" className="text-xs text-(--fg-2)">Seçenekler yükleniyor…</p>}
-        {lookup && lookupError && <p role="alert">{lookupError} <Button onClick={()=>retry(n=>n+1)}>Tekrar dene</Button></p>}
+        {lookup && lookupError && <p role="alert">{lookupError} <Button onClick={()=>retry(n=>n+1)}>{t('Tekrar dene')}</Button></p>}
         {lookup && !waiting && <div><Button size="sm" onClick={()=>retry(n=>n+1)}>SQL verilerini yenile</Button></div>}
         {messages && <p className="rounded-lg bg-(--surface) p-3 text-(--fg-2)" role="status">{messages}</p>}
         <FormTabs names={pages.names} current={pages.current} choose={selectTab}/>
@@ -632,11 +633,11 @@ export function NewRequestPanel({
         </FormLayout>
 
         {team&&!source&&<div className="space-y-3 rounded-lg border border-(--border) p-3">
-          <label className="flex items-center gap-2"><input type="checkbox" className="accent-(--accent)" checked={schedule} onChange={e=>plan(e.target.checked)}/>Zamanlayarak başlat</label>
+          <label className="flex items-center gap-2"><input type="checkbox" className="accent-(--accent)" checked={schedule} onChange={e=>plan(e.target.checked)}/>{t('Zamanlayarak başlat')}</label>
           {schedule&&<><div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid min-w-0 gap-1">Başlangıç zamanı<input className={inputClass()} type="datetime-local" value={startAt} onChange={e=>when(e.target.value)}/></label>
-            <label className="grid gap-1">Tekrar<select className={inputClass()} value={repeat} onChange={e=>every(Number(e.target.value))}><option value="0">Bir kez</option><option value="1">Her gün</option><option value="7">Her hafta</option></select></label>
-          </div><p className="text-xs text-(--fg-2)">Yerel saatinizi girin. Bu sürüm ve form bilgileri kullanılır. Tekrarlar 24 veya 168 saat arayla çalışır.</p></>}
+            <label className="grid min-w-0 gap-1">{t('Başlangıç zamanı')}<input className={inputClass()} type="datetime-local" value={startAt} onChange={e=>when(e.target.value)}/></label>
+            <label className="grid gap-1">{t('Tekrar')}<select className={inputClass()} value={repeat} onChange={e=>every(Number(e.target.value))}><option value="0">{t('Bir kez')}</option><option value="1">{t('Her gün')}</option><option value="7">{t('Her hafta')}</option></select></label>
+          </div><p className="text-xs text-(--fg-2)">{t('Yerel saatinizi girin. Bu sürüm ve form bilgileri kullanılır. Tekrarlar 24 veya 168 saat arayla çalışır.')}</p></>}
         </div>}
         {submitError && (
           <p role="alert" className="text-[13px] text-(--rejected)">
@@ -654,7 +655,7 @@ export function NewRequestPanel({
             disabled={busy || waiting || blockingWorkflowIssues.length > 0}
           >
             <Plus size={14} aria-hidden="true" />
-            {schedule?'Planı kaydet':correcting?'Düzeltmeyi gönder':t('Talebi Oluştur')}
+            {schedule?t('Planı kaydet'):correcting?t('Düzeltmeyi gönder'):t('Talebi Oluştur')}
           </Button>
         </div>
       </form>

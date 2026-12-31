@@ -1,3 +1,4 @@
+import { displayFields } from '../../lib/displayFields'
 import { english, t } from '../../lib/i18n'
 import type {
   ConditionOperator,
@@ -6,7 +7,7 @@ import type {
   Persona,
   WorkflowNode,
 } from '../../domain/types'
-import { formFieldsOf, nodeById, toNumber } from '../../domain/engine'
+import { nodeById, toNumber } from '../../domain/engine'
 import { formatDateTime, formatTryDetail } from '../../lib/format'
 import {
   formatNumericValue,
@@ -63,7 +64,7 @@ function conditionExplanation(event: HistoryEvent, execution: Execution): string
   const node = nodeById(execution.workflowSnapshot, event.nodeId ?? null)
   if (!node || node.type !== 'condition') return null
 
-  const fields = formFieldsOf(execution.workflowSnapshot)
+  const fields = displayFields(execution.workflowSnapshot)
   const field = fields.find((candidate) => candidate.key === node.config.rule.field)
   const fieldLabel = field?.label ?? node.config.rule.field
   const monetary = isMonetaryFieldKey(node.config.rule.field)

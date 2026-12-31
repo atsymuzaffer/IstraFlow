@@ -1162,3 +1162,28 @@ scoped to the current account.
 
 Examples with a synthetic request include the [personal board](screenshots/team/work-board.png),
 [monthly agenda](screenshots/team/work-calendar.png) and [mobile calendar](screenshots/team/calendar-mobile.png).
+
+## English workflow captions
+
+The Team designer supports optional English captions for each workflow version.
+Open **Form tasarla**, select a field and expand **İngilizce metinler**. Enter
+a label, help text or placeholder. Use **Formu dene** and switch **İngilizce
+önizleme** on to compare the form without changing the test values. Set column
+headings in the grid editor, including child columns. Button events have their
+own English caption.
+
+In an approval node expand **İngilizce karar adları**. A return translation
+only appears when the original return action is enabled. Each custom action
+has its own English caption. Give each decision a distinct name in both
+languages. Save and publish the draft to apply it to new submissions.
+
+Choose **English (preview)** on the sign-in screen or open the team URL with
+`?lang=en`. Missing captions use the original wording. Standard approve and
+reject actions use their built-in defaults. Existing workflow snapshots,
+choice values, identifiers, permissions and audit records keep their original
+meaning. The English preview does not translate user-entered values,
+free-form messages or the entire management interface.
+
+Compare the [designer](screenshots/team/caption-designer.png),
+[English request form](screenshots/team/caption-form.png) and
+[approval actions](screenshots/team/caption-approval.png) for the same sample workflow.

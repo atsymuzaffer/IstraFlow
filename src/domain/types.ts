@@ -55,10 +55,14 @@ export interface FormEvent {
   source?: string
   condition?: FieldCondition
   message?: string
+  captionEn?: string
   caption?: string
 }
 
 export interface FormField extends FieldAccess {
+  labelEn?: string
+  helpEn?: string
+  placeholderEn?: string
   events?: FormEvent[]
   tools?: Partial<Record<'add' | 'copy' | 'delete' | 'import' | 'export', boolean>>
   grid?: import('./grid.ts').GridColumn[]
@@ -125,6 +129,9 @@ export interface ConditionNode extends NodeBase {
 }
 
 export interface ApprovalConfig {
+  approveEn?: string
+  rejectEn?: string
+  returnEn?: string
   actions?:import('./automation.ts').ReviewAction[]
   role: string
   returnLabel?: string

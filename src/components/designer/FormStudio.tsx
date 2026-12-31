@@ -1,3 +1,6 @@
+import { translatedFields } from '../../domain/captions'
+import { english } from '../../lib/i18n'
+import { EnglishInput } from './EnglishInput'
 import { useEffect, useState } from 'react'
 import {
   ArrowDown,
@@ -82,7 +85,9 @@ export function FormStudio({ fields, update, roles }: { roles:Role[]; fields: Fi
   const [errors, validate] = useState<Record<string, string>>()
   const [sources, list] = useState<SavedLookup[]>([])
   const [tab, selectTab] = useState('')
-  const pages = formPages(fields, values, tab)
+  const [previewEn,setPreviewEn]=useState(english)
+  const shown=translatedFields(fields,preview && previewEn)
+  const pages = formPages(shown, values, tab)
   const [message, notify] = useState('')
   const studio = useStudioFields(
     fields,
@@ -212,15 +217,19 @@ export function FormStudio({ fields, update, roles }: { roles:Role[]; fields: Fi
             devices.find((d) => d.name === device)?.size
           }
         >
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={previewEn} onChange={e=>{setPreviewEn(e.target.checked);validate(undefined)}}/>
+            İngilizce önizleme
+          </label>
           <FormTabs names={pages.names} current={pages.current} choose={selectTab} />
           <FormLayout
-            fields={fields.filter((f) => pages.items.includes(f))}
+            fields={shown.filter((f) => pages.items.includes(f))}
             identity={(f) => f.draftId}
             errors={errors}
           >
             {(f) => (
               <FieldControl
-                fields={fields}
+                fields={shown}
                 field={{ ...f, required: isRequired(f, fields, values) }}
                 value={values[f.key] ?? ''}
                 error={errors?.[f.key]}
@@ -237,7 +246,7 @@ export function FormStudio({ fields, update, roles }: { roles:Role[]; fields: Fi
           )}
           <Button
             onClick={() => {
-              const issues = validateFormValues(fields, values)
+              const issues = validateFormValues(shown, values)
               validate(issues)
               const invalid = fields.find((f) => issues[f.key])
               if (invalid) selectTab(invalid.tab || 'Genel')
@@ -318,6 +327,13 @@ export function FormStudio({ fields, update, roles }: { roles:Role[]; fields: Fi
                       onChange={(e) => patch({ label: e.target.value })}
                     />
                   </label>
+                  <details className="space-y-2 text-xs text-(--fg-2)">
+                    <summary className="cursor-pointer">İngilizce metinler</summary>
+                    <EnglishInput label="İngilizce etiket" max={200} fallback={field.label} value={field.labelEn} change={labelEn=>patch({labelEn})}/>
+                    <EnglishInput label="İngilizce yardım" max={300} fallback={field.help} value={field.helpEn} change={helpEn=>patch({helpEn})}/>
+                    <EnglishInput label="İngilizce yer tutucu" max={200} fallback={field.placeholder} value={field.placeholderEn} change={placeholderEn=>patch({placeholderEn})}/>
+                    <p>Boş bırakılan metinler için varsayılan dil kullanılır.</p>
+                  </details>
                   <WidgetOptions field={field} tools={tools} patch={patch} changeType={studio.changeType}/>
                   <label className={label}>
                     Değişken adı

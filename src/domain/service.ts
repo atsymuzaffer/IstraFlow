@@ -632,6 +632,9 @@ function analyzeFormFields(input: FormConfigurationInput): {
       type: field.type,
       required: field.required === true,
     }
+    if(field.labelEn?.trim()) normalized.labelEn=field.labelEn.trim()
+    if(field.helpEn?.trim()) normalized.helpEn=field.helpEn.trim()
+    if(field.placeholderEn?.trim()) normalized.placeholderEn=field.placeholderEn.trim()
     if (field.viewRoles) normalized.viewRoles = [...field.viewRoles]
     if (field.editRoles) normalized.editRoles = [...field.editRoles]
     if (field.events?.length) normalized.events = structuredClone(field.events)
@@ -991,6 +994,7 @@ function analyzeNodeConfiguration(
       type: 'approval',
       label,
       role: input.role, actions:input.actions,
+      approveEn:input.approveEn,rejectEn:input.rejectEn,returnEn:input.returnLabel?.trim()?input.returnEn:undefined,
       returnLabel: input.returnLabel?.trim() || undefined, firstResponse:input.firstResponse,
       routing:input.routing, quorum:input.quorum,
       approveLabel: input.approveLabel?.trim() || undefined,
@@ -1329,7 +1333,8 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
             configured = {
               ...candidate,
               label: configuration.label,
-              config: { role: configuration.role,actions:configuration.actions, returnLabel:configuration.returnLabel, firstResponse:configuration.firstResponse,
+              config: { role: configuration.role,actions:configuration.actions,
+                approveEn:configuration.approveEn,rejectEn:configuration.rejectEn,returnEn:configuration.returnEn, returnLabel:configuration.returnLabel, firstResponse:configuration.firstResponse,
                 routing:configuration.routing, quorum:configuration.quorum, approveLabel: configuration.approveLabel, rejectLabel: configuration.rejectLabel,
                 editable: configuration.editable, supervisor: configuration.supervisor, parallel: configuration.parallel, deadline: configuration.deadline, reminder: configuration.reminder },
             }

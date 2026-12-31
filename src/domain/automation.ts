@@ -2,6 +2,7 @@ import type { Edge, FormField, FormValues, WorkflowNode, WorkflowSnapshot } from
 import { rowsOf } from './grid.ts'
 
 export interface ReviewAction {
+  labelEn?: string
   code: string
   label: string
   reason: boolean

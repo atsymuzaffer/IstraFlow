@@ -24,6 +24,7 @@ export interface GridCheck {
 }
 
 export interface GridColumn extends FieldAccess {
+  labelEn?: string
   children?: GridColumn[]
   check?: GridCheck
   width?: 'compact' | 'normal' | 'wide'

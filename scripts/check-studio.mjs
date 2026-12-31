@@ -69,7 +69,7 @@ export async function checkStudio({ designer, asker, manager, button, selectNode
   await designer.getByLabel('Zorunluluk koşulu', { exact: true }).selectOption('priority')
   await designer.getByLabel('Bu değerde zorunlu').selectOption('Acil')
   await designer.getByLabel('Yardım metni').fill('Acil durumlarda açıklama zorunludur.')
-  await designer.getByLabel('Yer tutucu').fill('Arıza kodu ve belirtiler')
+  await designer.getByLabel('Yer tutucu', { exact: true }).fill('Arıza kodu ve belirtiler')
   await select('subject')
   await select('priority', 'Control')
   await fits(designer)

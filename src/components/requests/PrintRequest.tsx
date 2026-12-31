@@ -1,7 +1,8 @@
+import { t } from '../../lib/i18n'
+import { displayFields } from '../../lib/displayFields'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Printer } from 'lucide-react'
-import { formFieldsOf } from '../../domain/engine'
 import { fieldVisible } from '../../domain/fields'
 import { rowsOf, sumColumn, type GridColumn } from '../../domain/grid'
 import { defaultLayout, type PrintLayout } from '../../domain/print'
@@ -162,7 +163,7 @@ export function PrintRequest({
   submitter?: string | null
 }) {
   const [open, set] = useState(false)
-  const fields = formFieldsOf(snapshot).filter((f) => fieldVisible(f, request.formData))
+  const fields = displayFields(snapshot).filter((f) => fieldVisible(f, request.formData))
   const sheet = (
     <Sheet
       layout={snapshot.printLayout ?? defaultLayout(name ?? 'Talep', fields)}
@@ -175,16 +176,16 @@ export function PrintRequest({
     <>
       <Button size="sm" onClick={() => set(true)}>
         <Printer size={14} />
-        Belge önizle
+        {t('Belge önizle')}
       </Button>
       {open && (
         <>
-          <PaperDialog title="Belge önizleme" close={() => set(false)}>
+          <PaperDialog title={t('Belge önizleme')} close={() => set(false)}>
             <div className="sticky top-0 flex items-center gap-2 bg-(--bg-sidebar) p-3">
-              <h2 className="mr-auto font-semibold">Kaydedilen talep · A4</h2>
-              <Button onClick={() => set(false)}>Kapat</Button>
+              <h2 className="mr-auto font-semibold">{t('Kaydedilen talep')} · A4</h2>
+              <Button onClick={() => set(false)}>{t('Kapat')}</Button>
               <Button variant="primary" onClick={() => window.print()}>
-                Yazdır / PDF
+                {t('Yazdır / PDF')}
               </Button>
             </div>
             <div className="p-4">{sheet}</div>

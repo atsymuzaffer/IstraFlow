@@ -328,3 +328,9 @@ lanes on phones. Use the task card treatment, visible counts, a grip on
 claimable cards and a keyboard claim action. Use a Monday-first calendar
 with seven equal columns, accent selection, a today outline and textual
 day totals. Keep the agenda beside the month on desktop and below on phones.
+
+## 20. English captions
+
+Group optional translations under a compact disclosure in the existing inspector.
+Use ordinary labeled inputs, the source text as a fallback hint and the existing
+12px secondary text treatment. Keep the original identifiers out of the translation controls.

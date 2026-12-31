@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { cents,readLines,selections } from '../domain/fields'
 import { toNumber } from '../domain/engine'
 import type { FormField } from '../domain/types'
@@ -20,9 +21,9 @@ export function formatNumericValue(value: number): string {
  * values use the detail format; other numbers stay tabular but compact.
  */
 export function formatFormFieldValue(field: FormField, value: unknown, displayLabel?: string): string {
-  if (value === undefined || value === null || value === '') return 'Belirtilmedi'
-  if(field.widget==='attachment')return 'Dosya eklendi'
-  if(field.widget==='signature')return 'İmza alındı'
+  if (value === undefined || value === null || value === '') return t('Belirtilmedi')
+  if(field.widget==='attachment')return t('Dosya eklendi')
+  if(field.widget==='signature')return t('İmza alındı')
   if (field.type==='multi') return selections(String(value)).join(', ')
   if (field.type==='lines') {
     const rows=readLines(String(value))

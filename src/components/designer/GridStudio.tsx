@@ -1,3 +1,4 @@
+import { EnglishInput } from './EnglishInput'
 import { useState } from 'react'
 import { Plus, ArrowUp, ArrowDown, Trash2 } from 'lucide-react'
 import { columnTypes, numeric, locked, type GridColumn } from '../../domain/grid'
@@ -128,6 +129,7 @@ export function GridStudio({
               />
             </label>
           </div>
+          <EnglishInput label={nested?'İngilizce alt sütun':'İngilizce sütun'} max={200} fallback={col.label} value={col.labelEn} change={labelEn=>change({labelEn})}/>
           <label className={label}>
             Sütun türü
             <select

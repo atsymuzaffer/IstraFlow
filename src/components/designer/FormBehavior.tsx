@@ -1,3 +1,4 @@
+import { EnglishInput } from './EnglishInput'
 import type { FieldAccess, FormEvent, FormField, Role } from '../../domain/types'
 import { canLoad } from '../../domain/formEvents'
 import { roleLabel } from '../../lib/trLabels'
@@ -125,6 +126,7 @@ export function EventEditor({
                     when,
                     action: when === 'submit' ? 'block' : 'message',
                     source: undefined,
+                    captionEn: undefined,
                     caption: when === 'button' ? 'Verileri getir' : undefined,
                   })
                 }}
@@ -164,6 +166,7 @@ export function EventEditor({
                 />
               </label>
             )}
+            {event.when==='button'&&<EnglishInput label="İngilizce düğme" fallback={event.caption} value={event.captionEn} change={captionEn=>set({captionEn})}/>}
             <label>
               İşlem
               <select

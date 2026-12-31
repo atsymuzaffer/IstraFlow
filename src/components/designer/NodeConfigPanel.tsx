@@ -1,3 +1,4 @@
+import { EnglishInput } from './EnglishInput'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { FormStudio } from './FormStudio'
@@ -184,6 +185,7 @@ function configurationFromDraft(
         fields: draft.fields.map((field) => ({
           key: field.key,
           label: field.label,
+          labelEn:field.labelEn,helpEn:field.helpEn,placeholderEn:field.placeholderEn,
           type: field.type,
           required: field.required,
           widget:field.widget, tabletSpan:field.tabletSpan, phoneSpan:field.phoneSpan, framed:field.framed,
@@ -1019,6 +1021,12 @@ export function NodeConfigPanel({
                 <label>Kabul düğmesi<input maxLength={48} className={inputClass()} placeholder="Onayla" value={draft.approveLabel??''} onChange={e=>setDraft({...draft,approveLabel:e.target.value})}/></label>
                 <label>Ret düğmesi<input maxLength={48} className={inputClass()} placeholder="Reddet" value={draft.rejectLabel??''} onChange={e=>setDraft({...draft,rejectLabel:e.target.value})}/></label>
                 <label>İade düğmesi (isteğe bağlı)<input maxLength={48} className={inputClass()} placeholder="Düzeltmeye gönder" value={draft.returnLabel??''} onChange={e=>setDraft({...draft,returnLabel:e.target.value})}/></label>
+                <details className="space-y-2">
+                  <summary className="cursor-pointer">İngilizce karar adları</summary>
+                  <EnglishInput label="İngilizce kabul" fallback={draft.approveLabel||'Approve'} value={draft.approveEn} change={approveEn=>setDraft({...draft,approveEn})}/>
+                  <EnglishInput label="İngilizce ret" fallback={draft.rejectLabel||'Reject'} value={draft.rejectEn} change={rejectEn=>setDraft({...draft,rejectEn})}/>
+                  {draft.returnLabel?.trim()&&<EnglishInput label="İngilizce iade" fallback={draft.returnLabel} value={draft.returnEn} change={returnEn=>setDraft({...draft,returnEn})}/>}
+                </details>
                 <p>Ret ve iade gerekçesi zorunludur.</p>
                 {!draft.parallel?.length && <ActionEditor fields={formFieldsOf(workflow)}
                   actions={draft.actions??[]} change={actions=>setDraft({...draft,actions})}/>}

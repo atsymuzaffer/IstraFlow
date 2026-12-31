@@ -33,12 +33,14 @@ const access = {
   viewRoles:z.array(id).min(1).max(64).optional(),
   editRoles:z.array(id).max(64).optional(),
 }
+const captionEn=z.string().trim().max(48).optional()
 const field = z.object({
+  labelEn:label.trim().optional(), helpEn:z.string().trim().max(300).optional(), placeholderEn:label.trim().optional(),
   ...access,
   events:z.array(z.object({
     when:z.enum(['open','change','button','submit']),
     action:z.enum(['message','clear','load','block']),
-    condition:fieldCondition.optional(),source:key.optional(),message:label.optional(),caption:label.optional(),
+    condition:fieldCondition.optional(),source:key.optional(),message:label.optional(),caption:label.optional(),captionEn,
   })).max(8).optional(),
   tools:z.object({
     add:z.boolean().optional(),copy:z.boolean().optional(),delete:z.boolean().optional(),
@@ -47,7 +49,7 @@ const field = z.object({
   key:key.refine(k=>!['_requestId','_ownerId'].includes(k.trim())), label, required: z.boolean(), type: z.enum(FIELD_TYPES),
   grid: z.array(z.object({
     children:z.array(z.strictObject({
-      key, label:label.trim().min(1), type:z.enum(['text','number','date','checkbox','select','formula']),
+      key, labelEn:label.trim().optional(), label:label.trim().min(1), type:z.enum(['text','number','date','checkbox','select','formula']),
       width:z.enum(['compact','normal','wide']).optional(), required:z.boolean().optional(),
       sum:z.boolean().optional(), choices:z.array(label).max(100).optional(), formula:z.string().max(160).optional(),
     })).min(1).max(20).optional(),
@@ -57,7 +59,7 @@ const field = z.object({
       operator:z.enum(['gt','gte','lt','lte']),other:key.optional(),limit:label.optional(),
       effect:z.enum(['warn','block','require']),reason:key.optional(),message:label,
     }).optional(),
-    key, label:label.trim().min(1), type:z.enum(columnTypes), required:z.boolean().optional(), review:z.boolean().optional(),
+    key, labelEn:label.trim().optional(), label:label.trim().min(1), type:z.enum(columnTypes), required:z.boolean().optional(), review:z.boolean().optional(),
     rowFilter:z.object({key,column:id}).optional(),
     sum:z.boolean().optional(), choices:z.array(label).max(100).optional(), formula:z.string().max(160).optional(), bind:id.optional(),
   })).min(1).max(20).optional(),
@@ -132,7 +134,8 @@ const command = z.discriminatedUnion('action', [
     z.object({ ...config, type: z.enum(['start', 'end']) }),
     z.object({ ...config, type:z.literal('automation'),config:automation }),
     z.object({ ...config, type: z.literal('approval'), role: id,
-      actions:z.array(z.object({code,label:code,requiredRole:id.optional(),reason:z.boolean(),required:z.array(key).max(100)})).max(10).optional(),
+      approveEn:captionEn,rejectEn:captionEn,returnEn:captionEn,
+      actions:z.array(z.object({code,label:code,labelEn:captionEn,requiredRole:id.optional(),reason:z.boolean(),required:z.array(key).max(100)})).max(10).optional(),
       routing:z.enum(['department','branch']).optional(), quorum:z.int().min(2).max(11).optional(),
       firstResponse:z.boolean().optional(), returnLabel:z.string().max(48).optional(),
       approveLabel: z.string().max(48).optional(), rejectLabel: z.string().max(48).optional(),

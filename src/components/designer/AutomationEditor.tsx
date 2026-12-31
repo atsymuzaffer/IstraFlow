@@ -1,3 +1,4 @@
+import { EnglishInput } from './EnglishInput'
 import { HttpStep } from './HttpStep'
 import { useEffect, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
@@ -510,6 +511,7 @@ export function ActionEditor({
               onChange={(e) => update(i, { label: e.target.value })}
             />
           </label>
+          <EnglishInput label="İngilizce işlem adı" fallback={a.label} value={a.labelEn} change={labelEn=>update(i,{labelEn})}/>
           <label className={control}>
             İşlem kodu
             <input

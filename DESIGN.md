@@ -354,3 +354,10 @@ Use the Work Center panel and standard buttons for pending email drafts.
 Keep sender and subject readable at phone widths. Show plain text in the
 normal editable request form and mark the sender as unverified. Require
 confirmation before discarding a draft.
+
+## 24. Process packages
+
+Open the package dialog from the Team workflow toolbar. Use the existing
+modal, controls and buttons. Stack source labels and local selectors on
+small screens and explain missing options in text. Never combine import
+with publication.

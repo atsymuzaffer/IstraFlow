@@ -1337,3 +1337,36 @@ Submitted form values remain in the request. Apply appropriate backup retention.
 
 Run `node --test server/incoming.test.ts` and, after building Team,
 `node scripts/verify-incoming.mjs` to exercise the flow without a real mailbox.
+
+## Process packages
+
+Transfer one workflow definition between Team installations. Open **Akış
+tasarımı** and choose **Süreç paketi** in the toolbar.
+[View the mapping dialog](screenshots/team/packages.png).
+
+1. Select a configured workflow and click **Paketi indir**. Export requires
+   design and export permissions. SQL lookups require source access. SQL writes
+   and HTTP operations also require write access.
+2. Inspect the JSON before sharing. It includes the graph, layout, field rules,
+   translations, role names, audience restrictions, printable template and
+   configured statements. It excludes accounts, requests, attachments,
+   execution history, lookup definitions and server connection settings.
+   Remove sensitive literals from user-authored text, labels or rules before
+   exporting. The file is neither encrypted nor signed.
+3. On the destination, provision the needed roles, saved lists, writable
+   connections, HTTP aliases and child workflows first. Import child processes
+   separately and publish them before mapping parent branches.
+4. Choose **Paket yükle**. Supply a unique process name and explicitly select
+   each local equivalent, even when names match. Preview does not change the
+   workspace. If a choice is missing, provision it and load the file again.
+   The server checks mappings and permissions again when saving.
+5. Choose **Taslak olarak içe aktar**. This creates an independent version 1
+   draft and an audit entry. Existing versions remain unchanged. Check the
+   audience, branch and department strings, form visibility, SQL, target
+   aliases and child mappings. Test the routes before an authorized publisher
+   selects **Yayımla**. Import alone never runs a workflow.
+
+Version 1 accepts up to 200 KB of JSON, 200 nodes and 500 edges. Complete any
+unfinished node settings and resolve workflow errors before transfer.
+Run `node --test server/packages.test.ts` for cross-database checks and
+`node scripts/verify-packages.mjs` after a Team build for the browser flow.

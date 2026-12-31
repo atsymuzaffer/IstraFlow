@@ -100,7 +100,7 @@ const automation=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('route'),source:id.max(256),routes:z.array(z.object({edgeId:id,value:label.trim()})).max(32)}),
 ])
 const decision = { edits: z.record(key, formValue).optional(), executionId: id, comment: z.string().max(2000).optional() }
-const command = z.discriminatedUnion('action', [
+export const command = z.discriminatedUnion('action', [
   z.object({ action:z.literal('printLayout'),...graph,layout:z.strictObject({
     title:z.string().trim().min(1).max(100),
     blocks:z.array(z.strictObject({

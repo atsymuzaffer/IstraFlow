@@ -4,6 +4,7 @@ All notable changes to IstraFlow are documented in this file. The project uses c
 
 ## Unreleased
 
+- Transfer [process packages](docs/team.md#process-packages) between Team installations with explicit role and resource mapping before draft creation.
 - Review [incoming email drafts](docs/team.md#incoming-email-review) in the Team work center with duplicate protection and authenticated submission (schema 13).
 - Send approved single-item purchases to a [configured ERP receiver](docs/team.md#erp-purchase-order-pilot) with a durable request key and order reference (Team schema 12).
 - Add optional [Microsoft Entra sign-in](docs/team.md#microsoft-entra-sign-in) for mapped team accounts with an allowed group.

@@ -1,3 +1,4 @@
+import { exportPackage, loadPackage } from './packages.ts'
 import { mailbox, receive, pendingMail, closeMail } from './incoming.ts'
 import {fromEnvironment,installEntra,cookieValue} from './entra.ts'
 import {uploadFile, readFileFor} from './formFiles.ts'
@@ -58,6 +59,9 @@ export function createApp(db: DatabaseSync, entra=fromEnvironment()) {
     return value
   }
   installEntra(app,db,entra,secure,cookie)
+  app.get('/api/packages/:id',(req,res)=>res.json(exportPackage(db,currentUser(db,token(req)),req.params.id)))
+  app.post('/api/packages/preview',(req,res)=>res.json(loadPackage(db,currentUser(db,token(req)),req.body,false)))
+  app.post('/api/packages/import',(req,res)=>res.json(loadPackage(db,currentUser(db,token(req)),req.body,true)))
   const inbox = mailbox()
   app.post('/api/mail/incoming', (req,res) => {
     receive(db,inbox,req.get('Authorization'),req.body)

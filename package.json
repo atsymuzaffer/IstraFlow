@@ -19,7 +19,7 @@
     "verify:mssql": "node server/verifyMssql.ts",
     "verify:load": "node scripts/verify-load.mjs",
     "verify:concurrency": "node scripts/verify-concurrency.mjs",
-    "verify:team": "node scripts/verify-team.mjs && node scripts/verify-processes.mjs && node scripts/verify-operations.mjs && node scripts/verify-documents.mjs"
+    "verify:team": "node scripts/verify-team.mjs && node scripts/verify-processes.mjs && node scripts/verify-operations.mjs && node scripts/verify-documents.mjs && node scripts/verify-entra.mjs"
   },
   "dependencies": {
     "@fontsource/geist-sans": "5.3.1",
@@ -32,6 +32,7 @@
     "lucide-react": "1.91.0",
     "motion": "15.0.2",
     "nodemailer": "11.4.0",
+    "openid-client": "6.9.1",
     "pdfjs-dist": "6.5.438",
     "pdfkit": "0.21.0",
     "react": "^19.3.1",

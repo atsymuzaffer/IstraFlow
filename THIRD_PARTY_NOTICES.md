@@ -16,6 +16,7 @@ This file summarizes third-party license metadata for the current IstraFlow sour
 | `lucide-react` | 1.91.0 | ISC |
 | `motion` | 15.0.2 | MIT |
 | `nodemailer` | 11.4.0 | MIT-0 |
+| `openid-client` | 6.9.1 | MIT |
 | `pdfjs-dist` | 6.5.438 | Apache-2.0 |
 | `pdfkit` | 0.21.0 | MIT |
 | `react` | 19.3.1 | MIT |
@@ -54,11 +55,11 @@ The Geist Sans font is distributed under the SIL Open Font License 1.1. Four unm
 
 ## Locked dependency tree
 
-The lockfile contains 425 package entries including optional platform builds.
+The lockfile contains 428 package entries including optional platform builds.
 
 | License | Package count |
 | --- | ---: |
-| MIT | 346 |
+| MIT | 349 |
 | ISC | 24 |
 | Apache-2.0 | 20 |
 | MPL-2.0 | 12 |

@@ -214,6 +214,7 @@ export function PeopleView() {
                 }}
               >
                 <h2 className="font-semibold">{person.id ? 'Kullanıcı bilgileri' : 'Yeni kullanıcı'}</h2>
+                {person.id && <p className="text-xs text-(--fg-2)">IstraFlow kullanıcı kimliği <code className="select-all break-all">{person.id}</code></p>}
                 <div className="grid gap-3 sm:grid-cols-2">
                   {(Object.keys(fields) as (keyof typeof fields)[]).map((k) => (
                     <label className={label} key={k}>

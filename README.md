@@ -12,6 +12,8 @@ IstraFlow lets teams design a form, route a request through conditional approval
 
 The [team pilot](docs/team.md#form-capture-documents-and-pivot-reports) supports barcode and QR capture, handwritten marks, PDF previews, nested grids, printable documents and parameterized pivot reports.
 
+Administrators can enable [Microsoft Entra sign-in](docs/team.md#microsoft-entra-sign-in) for selected team accounts.
+
 ## Choose a starting point
 
 | | Browser demo | Team pilot |

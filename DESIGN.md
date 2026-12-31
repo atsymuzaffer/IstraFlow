@@ -334,3 +334,10 @@ day totals. Keep the agenda beside the month on desktop and below on phones.
 Group optional translations under a compact disclosure in the existing inspector.
 Use ordinary labeled inputs, the source text as a fallback hint and the existing
 12px secondary text treatment. Keep the original identifiers out of the translation controls.
+
+## 21. Corporate sign-in
+
+Present Microsoft sign-in as a full-width secondary button in the existing Team
+login card when configured. Keep local credentials and language selection
+available. Show a generic inline alert for failures. Provide the read-only
+local identifier in the staff editor for matching accounts.

@@ -3,6 +3,8 @@ export const english = import.meta.env.MODE === 'team' && typeof window !== 'und
   && new URLSearchParams(window.location.search).get('lang') === 'en'
 
 const en = {
+  'Microsoft ile giriş yap': 'Sign in with Microsoft',
+  'Microsoft ile giriş tamamlanamadı. Hesap ve grup erişiminizi kontrol edin.': 'Microsoft sign-in failed. Check your account and group access.',
   'İş merkezim bölümündeki Zamanlanmış süreçlerim listesinden planı izleyebilir veya iptal edebilirsiniz.': 'Track or cancel this schedule in My workspace under scheduled processes.',
   'Yerel saatinizi girin. Bu sürüm ve form bilgileri kullanılır. Tekrarlar 24 veya 168 saat arayla çalışır.': 'Use local time. This version and the current form values will be used. Recurrences run every 24 or 168 hours.',
   'İmza alındı': 'Signature captured',

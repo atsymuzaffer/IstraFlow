@@ -1,3 +1,4 @@
+import {fromEnvironment,installEntra,cookieValue} from './entra.ts'
 import {uploadFile, readFileFor} from './formFiles.ts'
 import { board,saveBoard,runInput,runReport } from './boards.ts'
 import {leaveList,changeLeave} from './coverage.ts'
@@ -23,7 +24,7 @@ import { columns, connections, formOptions, listLookups, parseLookup, queryLooku
 import { findWorkflow } from './workflows.ts'
 import { Problem, readWorkspace } from './database.ts'
 
-export function createApp(db: DatabaseSync) {
+export function createApp(db: DatabaseSync, entra=fromEnvironment()) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -51,8 +52,11 @@ export function createApp(db: DatabaseSync) {
   const cookie = secure ? '__Host-istra' : 'istra'
   const options = { httpOnly: true, sameSite: 'strict' as const, secure, path: '/' }
   function token(req: express.Request) {
-    return (req.headers.cookie ?? '').split(/;\s*/).find(c => c.startsWith(cookie + '='))?.slice(cookie.length + 1) ?? ''
+    const value=cookieValue(req.headers.cookie,cookie)
+    if(value.startsWith('sso.') && (!entra || !value.startsWith(entra.sessionPrefix))) return ''
+    return value
   }
+  installEntra(app,db,entra,secure,cookie)
 
   // Bound password derivation work even when many requests arrive concurrently.
   let running = 0
@@ -65,7 +69,7 @@ export function createApp(db: DatabaseSync) {
     attempts.set(ip, [...recent, now])
     running++
     try {
-      const session = await signIn(db, req.body)
+      const session = await signIn(db, req.body, entra?.users)
       db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(token(req)))
       res.cookie(cookie, session, { ...options, maxAge: lifetime }).sendStatus(204)
     } finally {

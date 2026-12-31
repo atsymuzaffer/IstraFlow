@@ -4,6 +4,7 @@ All notable changes to IstraFlow are documented in this file. The project uses c
 
 ## Unreleased
 
+- Add optional [Microsoft Entra sign-in](docs/team.md#microsoft-entra-sign-in) for mapped team accounts with an allowed group.
 - Add English form, column and decision captions with preview and fallback to the original wording.
 - View pending work in a personal Kanban board or deadline calendar and claim eligible shared tasks by dragging or using the keyboard.
 - Capture barcodes, QR codes, handwritten marks and PDF or image attachments on team forms.

@@ -9,13 +9,26 @@ import { inputClass } from '../ui/controls'
 
 export function TeamGate({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<'activate' | 'loading' | 'login' | 'ready'>('loading')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() =>
+    new URL(location.href).searchParams.get('sso') === 'failed'
+      ? t('Microsoft ile giriş tamamlanamadı. Hesap ve grup erişiminizi kontrol edin.')
+      : '',
+  )
+  const [entra,enableEntra]=useState(false)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let active = true
     const channel = new BroadcastChannel('istra-session')
     channel.onmessage = () => location.reload()
+    const url=new URL(location.href)
+    const sso=url.searchParams.get('sso')
+    if(sso){
+      url.searchParams.delete('sso')
+      history.replaceState(history.state,'',url)
+      if(sso==='ok')channel.postMessage('login')
+    }
+    api('entra').then(data=>{if(active)enableEntra(!!data?.enabled)}).catch(()=>{})
     refresh().then(ok => {
       if (!active) return
       if (!ok) return setStatus('login')
@@ -30,6 +43,18 @@ export function TeamGate({ children }: { children: ReactNode }) {
     })
     return () => { active = false; channel.close() }
   }, [])
+
+  async function microsoft(){
+    setBusy(true)
+    setError('')
+    try{
+      const {url}=await api('entra/start',{lang:english?'en':'tr'})
+      location.assign(url)
+    }catch{
+      setError(t('Giriş yapılamadı.'))
+      setBusy(false)
+    }
+  }
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -58,6 +83,7 @@ export function TeamGate({ children }: { children: ReactNode }) {
           </a>
         </div>
         <h1 className="text-xl font-semibold">{status === 'activate' ? 'Yeni parola belirleyin' : t('Ekibinize giriş yapın')}</h1>
+        {status==='login' && entra && <Button size="lg" disabled={busy} onClick={microsoft}>{t('Microsoft ile giriş yap')}</Button>}
         {status !== 'activate' && <>
         <label className="flex flex-col gap-1.5 text-xs text-(--fg-2)">
           {t('Kullanıcı adı')}

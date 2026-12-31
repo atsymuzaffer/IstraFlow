@@ -1187,3 +1187,33 @@ free-form messages or the entire management interface.
 Compare the [designer](screenshots/team/caption-designer.png),
 [English request form](screenshots/team/caption-form.png) and
 [approval actions](screenshots/team/caption-approval.png) for the same sample workflow.
+
+## Microsoft Entra sign-in
+
+The [Microsoft login button](screenshots/team/entra.png) is optional for the single-process Team server. The public demo does not connect to a directory.
+
+1. Keep a tested, unmapped local administrator for recovery. Create the staff accounts and assign their roles in IstraFlow. Copy each local ID from the user details panel.
+2. Register a single-tenant Web application in Microsoft Entra ID. Use the exact redirect URI `https://team.example.org/api/entra/callback`, replacing the host with your own. Configure the ID token to include security group object IDs in `groups`. The server requests `openid profile`.
+3. Store a file such as `/etc/istraflow/istra-entra.json` outside the repository, readable only by the service. Replace all example IDs. Use the directory tenant ID, application client ID, local IstraFlow user ID, directory user object ID and allowed group object IDs respectively.
+
+```json
+{
+  "tenantId": "11111111-1111-4111-8111-111111111111",
+  "clientId": "22222222-2222-4222-8222-222222222222",
+  "origin": "https://team.example.org",
+  "mappings": [{
+    "userId": "33333333-3333-4333-8333-333333333333",
+    "objectId": "44444444-4444-4444-8444-444444444444",
+    "groups": ["55555555-5555-4555-8555-555555555555"]
+  }]
+}
+```
+
+4. Serve the app at the root of the HTTPS origin without a trailing slash. Redact callback query strings from access logs. Set `ISTRA_SECURE=1`, point `ISTRA_ENTRA_CONFIG` at the file and inject the client secret **value** as `ISTRA_ENTRA_SECRET` using the server's secret store. Never put it in the JSON, browser settings or source control. Restart the server.
+5. Test a permitted user and a user outside the allowed groups. Verify the task list and admin screens match local permissions. Existing local password activation prompts still apply. Test the emergency administrator separately.
+
+Each active account must match one unique directory user and at least one listed group. Missing or oversized group claims are denied. There is no Graph lookup, automatic provisioning or role import. Mapped users cannot sign in with local passwords. Unmapped users retain local sign-in.
+
+Login attempts expire after five minutes. Sessions last one hour and require a new login after a server restart. Group membership is checked at sign-in. Disable the local account for immediate revocation. Signing out of IstraFlow leaves the Microsoft session intact.
+
+Restart after changes. Removing a mapping restores local password access, so disable departing users first. To revert to local sign-in, remove both Entra variables and restart after reviewing local passwords. Keep secure cookies enabled.

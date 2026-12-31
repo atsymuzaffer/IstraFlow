@@ -35,3 +35,35 @@ test('version, publish, copy and archive preserve historical graphs and hide dra
   assert.throws(() => run({ action: 'publish', workflowId: copy.id }), { status: 422 })
   assert.equal(run({ action: 'archive', workflowId: copy.id }).state.workflows[2].lifecycle, 'archived')
 })
+
+test('retargeting is atomic and preserves the condition branch and published version', (t) => {
+  const db = openDatabase(':memory:')
+  t.after(() => db.close())
+  const actor = { id: 'editor', name: 'Editor', role: 'Admin' }
+  db.prepare("INSERT INTO users VALUES (?,?,?,?, '', x'00')").run(actor.id, actor.id, actor.name, actor.role)
+  const run = (command: object) =>
+    dispatch(db, actor, { command, userId: actor.id, revision: readWorkspace(db).revision })
+  const published = readWorkspace(db).state.workflows[0]
+  const draft = run({ action: 'version', workflowId: published.id }).state.workflows[1]
+  const edge = draft.edges.find((e) => e.label === 'otherwise')!
+  const move = {
+    action: 'retargetWorkflowEdge',
+    workflowId: draft.id,
+    edgeId: edge.id,
+    targetNodeId: 'n-end',
+  }
+  const before = readWorkspace(db).revision
+  for (const targetNodeId of ['n-condition', 'n-start', 'n-approval-manager', 'missing']) {
+    assert.throws(() => run({ ...move, targetNodeId }))
+  }
+  assert.throws(() => run({ ...move, workflowId: published.id }), { status: 403 })
+  assert.equal(readWorkspace(db).revision, before)
+  run(move)
+  const after = readWorkspace(db)
+  assert.equal(after.revision, before + 1)
+  assert.deepEqual(after.state.workflows[0], published)
+  assert.deepEqual(
+    after.state.workflows[1].edges.find((e) => e.id === edge.id),
+    { ...edge, targetNodeId: 'n-end' },
+  )
+})

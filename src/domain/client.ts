@@ -119,6 +119,7 @@ export const actions = {
   moveWorkflowNode: edit('moveWorkflowNode', workflowService.moveWorkflowNode),
   configureWorkflowNode: edit('configureWorkflowNode', workflowService.configureWorkflowNode),
   addWorkflowEdge: edit('addWorkflowEdge', workflowService.addWorkflowEdge),
+  retargetWorkflowEdge: edit('retargetWorkflowEdge', workflowService.retargetWorkflowEdge),
   removeWorkflowEdge: edit('removeWorkflowEdge', workflowService.removeWorkflowEdge),
   submitRequest: intent('submitRequest', workflowService.submitRequest),
   approve: intent('approve', workflowService.approve),

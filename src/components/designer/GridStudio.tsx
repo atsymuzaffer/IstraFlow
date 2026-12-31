@@ -1,7 +1,9 @@
+import { EnglishInput } from './EnglishInput'
 import { useState } from 'react'
 import { Plus, ArrowUp, ArrowDown, Trash2 } from 'lucide-react'
 import { columnTypes, numeric, locked, type GridColumn } from '../../domain/grid'
-import type { FormField } from '../../domain/types'
+import { AccessEditor } from './FormBehavior'
+import type { FormField, Role } from '../../domain/types'
 import type { SavedLookup } from '../../domain/lookup'
 import { Button } from '../ui/Button'
 import { inputClass } from '../ui/controls'
@@ -18,10 +20,14 @@ const labels = {
 }
 const label = 'grid gap-1 text-xs text-(--fg-2)'
 export function GridStudio({
+  nested = false,
   field,
+  roles,
   sources,
   patch,
 }: {
+  nested?: boolean
+  roles:Role[]
   field: FormField
   sources: SavedLookup[]
   patch: (update: Partial<FormField>) => void
@@ -53,16 +59,25 @@ export function GridStudio({
   return (
     <section className="grid min-w-0 gap-3 border-t border-(--border) pt-3">
       <div className="flex items-center justify-between">
-        <b>Sütunlar</b>
+        <b>{nested?'Alt tablo sütunları':'Sütunlar'}</b>
         <Button size="sm" disabled={cols.length >= 20} onClick={add}>
           <Plus size={14} />
           Sütun ekle
         </Button>
       </div>
+      {!nested && <details className="space-y-2 rounded-lg border border-(--border) p-3">
+        <summary className="cursor-pointer font-medium">Tablo araçları</summary>
+        {([['add','Satır ekle'],['copy','Satır kopyala'],['delete','Satır sil'],['import','Excel yükle'],['export','Excel indir']] as const).map(([key,text])=>
+          <label key={key} className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={field.tools?.[key]!==false}
+              onChange={e=>patch({tools:{...field.tools,[key]:e.target.checked}})}/>{text}
+          </label>)}
+        <p className="text-xs text-(--fg-2)">Satır ekleme ve silme kapalıysa yalnız SQL listesindeki satırlar kullanılabilir. Veri koruması için ayrıca alan izinlerini ayarlayın.</p>
+      </details>}
       {col && (
         <>
           <select
-            aria-label="Sütun seç"
+            aria-label={nested?'Alt sütun seç':'Sütun seç'}
             className={inputClass()}
             value={i}
             onChange={(e) => set(Number(e.target.value))}
@@ -114,6 +129,7 @@ export function GridStudio({
               />
             </label>
           </div>
+          <EnglishInput label={nested?'İngilizce alt sütun':'İngilizce sütun'} max={200} fallback={col.label} value={col.labelEn} change={labelEn=>change({labelEn})}/>
           <label className={label}>
             Sütun türü
             <select
@@ -123,17 +139,19 @@ export function GridStudio({
                 const type = e.target.value as GridColumn['type']
                 change({
                   type,
+                  children: undefined,
+                  check: undefined,
                   formula: undefined,
                   choices: undefined,
                   bind: undefined,
                   rowFilter: undefined,
-                  review: false,
+                  review: nested ? undefined : false,
                   sum: type === 'formula',
                   required: type === 'lookup' || type === 'formula' ? true : col.required,
                 })
               }}
             >
-              {columnTypes.map((type) => (
+              {columnTypes.filter(t=>!nested || (t!=='lookup'&&t!=='detail')).map((type) => (
                 <option
                   key={type}
                   value={type}
@@ -144,6 +162,20 @@ export function GridStudio({
               ))}
             </select>
           </label>
+          {col.type === 'detail' && !nested && (
+            <fieldset className="min-w-0 space-y-2 rounded-lg border border-(--border) p-3">
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={!!col.children} onChange={e=>change({children:e.target.checked?[
+                  {type:'text',key:'part',label:'Parça',required:true},
+                  {type:'number',key:'count',label:'Adet',sum:true,required:true}
+                ]:undefined})}/> Özel alt tablo
+              </label>
+              <p className="text-xs text-(--fg-2)">Alt satırlar bu sütunun görüntüleme ve düzenleme izinlerini kullanır.</p>
+              {col.children && <GridStudio nested key={i} roles={roles} sources={[]}
+                field={{type:'grid', key:col.key,label:col.label,required:false,grid:col.children}}
+                patch={v=>change({children:v.grid})}/>}
+            </fieldset>
+          )}
           {col.type === 'lookup' && (
             <label className={label}>
               Tablo veri kaynağı
@@ -259,6 +291,13 @@ export function GridStudio({
               </select>
             </label>
           )}
+          <label className={label}>Sütun genişliği
+            <select className={inputClass()} value={col.width??'normal'} onChange={e=>change({width:e.target.value as GridColumn['width']})}>
+              <option value="compact">Dar</option><option value="normal">Normal</option><option value="wide">Geniş</option>
+            </select>
+          </label>
+          {!nested && <AccessEditor item={col} patch={change} roles={roles} column/>}
+          {!nested && numeric(col) && <GridRule column={col} columns={cols} change={change}/>}
           {numeric(col) && (
             <label>
               <input
@@ -279,7 +318,7 @@ export function GridStudio({
               Hücre zorunlu
             </label>
           )}
-          {!locked(col) && col.type !== 'lookup' && (
+          {!nested && !locked(col) && col.type !== 'lookup' && (
             <label>
               <input
                 type="checkbox"
@@ -296,4 +335,43 @@ export function GridStudio({
       )}
     </section>
   )
+}
+
+function GridRule({column,columns,change}:{column:GridColumn;columns:GridColumn[];change:(delta:Partial<GridColumn>)=>void}){
+  const rule=column.check
+  return <div className="grid gap-2 rounded-lg border border-(--border) p-3 text-xs">
+    <label className="flex items-center gap-2">
+      <input type="checkbox" checked={!!rule} onChange={e=>change({check:e.target.checked?{
+        operator:'gt',limit:'0',effect:'warn',message:'Değeri kontrol edin.'
+      }:undefined})}/> Hücre kuralı
+    </label>
+    {rule && <>
+      <select className={inputClass()} aria-label="Hücre karşılaştırması" value={rule.operator}
+        onChange={e=>change({check:{...rule,operator:e.target.value as typeof rule.operator}})}>
+        <option value="gt">Büyükse</option><option value="gte">Büyük veya eşitse</option>
+        <option value="lt">Küçükse</option><option value="lte">Küçük veya eşitse</option>
+      </select>
+      <select className={inputClass()} aria-label="Karşılaştırma sütunu" value={rule.other??''}
+        onChange={e=>change({check:{...rule,other:e.target.value||undefined}})}>
+        <option value="">Sabit sayı</option>
+        {columns.filter(c=>c!==column && numeric(c)).map(c=><option value={c.key} key={c.key}>{c.label}</option>)}
+      </select>
+      {!rule.other && <input className={inputClass()} aria-label="Hücre sınırı" value={rule.limit??''}
+        onChange={e=>change({check:{...rule,limit:e.target.value}})}/>}
+      <select className={inputClass()} aria-label="Hücre işlemi" value={rule.effect}
+        onChange={e=>change({check:{...rule,effect:e.target.value as typeof rule.effect,reason:undefined}})}>
+        <option value="warn">Satırı vurgula</option><option value="block">Gönderimi durdur</option>
+        <option value="require">Gerekçe iste</option>
+      </select>
+      {rule.effect==='require' && <select className={inputClass()} aria-label="Gerekçe sütunu" value={rule.reason??''}
+        onChange={e=>change({check:{...rule,reason:e.target.value||undefined}})}>
+        <option value="">Metin sütunu seçin</option>
+        {columns.filter(c=>c.type==='text'&&!c.bind).map(c=><option key={c.key} value={c.key}>{c.label}</option>)}
+      </select>}
+      <label className={label}>Satır uyarısı
+        <input className={inputClass()} maxLength={200} value={rule.message}
+          onChange={e=>change({check:{...rule,message:e.target.value}})}/>
+      </label>
+    </>}
+  </div>
 }

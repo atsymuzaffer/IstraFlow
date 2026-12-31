@@ -273,7 +273,7 @@ The designer canvas is the centerpiece — node design carries the brand.
 
 The team studio uses a 12-track canvas with 12px gaps. Field widths snap to
 3–12 tracks. A new row, tab or named section starts at the left guide.
-Below 480px of available **form** width, fields stack in reading order. The
+Below 480px of available **form** width, fields stack in reading order by default. The
 phone (360px), tablet (720px) and desktop (896px) preview frames are maximum
 widths, constrained by the available workspace. The designer uses the same
 tracks and shows a ruler above the cards. A selected card has an accent
@@ -281,3 +281,83 @@ border and a 32px keyboard-operable resize target at the right edge. A drag
 previews width directly, without animation. Selection must also have a text
 or icon cue. The toolbox and object list share one rail. Property controls
 remain in a separate scrollable inspector on desktop.
+
+## 16. Connection and form controls
+
+Keep the handle circle at 8px. Give it a transparent 32px hit target at
+normal zoom. While dragging an output over another card, highlight that
+card's input with the accent focus ring. A labeled connection button opens a native dialog with standard
+inputs and one primary action. Show existing destinations before replacement.
+Below 1024px, place the connection button above the horizontal zoom strip on
+the left. Keep the mini-map on the right, clear of the wrapping node rail.
+
+Use compact, collapsible toolbox sections with 14px icons and 32px minimum
+control heights. Keep the search field above the scrolling list.
+
+Row templates use the same 12 tracks and accent focus rings as the canvas.
+Tablet overrides apply at 480–767px of available form width. Below 480px
+a field stacks unless the designer explicitly requests half width. Editor
+cards represent the base layout when there is room. Use standard secondary
+and selected states for choice buttons, tags and the rating editor.
+
+## 17. Team editing and operations
+
+Use compact secondary controls with icons and accessible names in the existing
+workflow header. Rehearsal highlights the active step with an accent border
+and a text counter. Management views use the current header, collapsible
+sections, indented tree rows and scrollable tables. Use 12px gaps in a
+two-column dashboard, stacking on narrow screens. Provide keyboard alternatives
+for reordering. Keep external destinations and permission boundaries explicit.
+
+## 18. Form capture and printable documents
+
+Keep the existing 12-track form layout, toolbox icons and inspector controls.
+Use a bordered surface for pointer capture with a 400 by 144 logical drawing
+area, normalized to the control width. Use compact buttons for camera, file
+and drawing actions. The print editor uses the existing two-pane dialog
+pattern with a toolbar and keyboard alternatives to drag and drop. The page
+preview and print output use dark ink on a light sheet, A4 by default with
+a 14 mm margin, and a two-column grid that stacks on phones. Keep wide
+pivot tables in a scrollable region. Show the source limit and clearly
+identify totals.
+
+## 19. Personal work views
+
+Use compact pressed buttons for list, board and calendar. Stack four bordered
+lanes on phones. Use the task card treatment, visible counts, a grip on
+claimable cards and a keyboard claim action. Use a Monday-first calendar
+with seven equal columns, accent selection, a today outline and textual
+day totals. Keep the agenda beside the month on desktop and below on phones.
+
+## 20. English captions
+
+Group optional translations under a compact disclosure in the existing inspector.
+Use ordinary labeled inputs, the source text as a fallback hint and the existing
+12px secondary text treatment. Keep the original identifiers out of the translation controls.
+
+## 21. Corporate sign-in
+
+Present Microsoft sign-in as a full-width secondary button in the existing Team
+login card when configured. Keep local credentials and language selection
+available. Show a generic inline alert for failures. Provide the read-only
+local identifier in the staff editor for matching accounts.
+
+## 22. ERP purchase orders
+
+Reuse the HTTP target selector. Show the fixed order fields as checked, locked
+choices and explain missing fields inline. Use the request timeline for the
+order reference and the existing failure alert for reconciliation instructions.
+
+## 23. Mail review
+
+Use the Work Center panel and standard buttons for pending email drafts.
+Keep sender and subject readable at phone widths. Show plain text in the
+normal editable request form and mark the sender as unverified. Require
+confirmation before discarding a draft.
+
+## 24. Process packages
+
+Open the package dialog from the Team workflow toolbar. Use the existing
+modal, controls and buttons. Stack source labels and local selectors on
+small screens and explain missing options in text. Never combine import
+with publication.

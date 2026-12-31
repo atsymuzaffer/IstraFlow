@@ -1,3 +1,6 @@
+import { validSpan } from './layout.ts'
+import { supportsWidget } from './widgets.ts'
+import { eventIssue } from './formEvents.ts'
 import { structuredFieldIssue, validMask } from './structuredInput.ts'
 import { insertStep } from './placement.ts'
 import { gridIssue, numeric } from './grid.ts'
@@ -100,6 +103,7 @@ export interface ConfigurationIssue {
 }
 
 export interface SubmitRequestInput {
+  mailId?: string
   submissionId?: string
   correctionId?: string
   sourceId?: string
@@ -109,6 +113,7 @@ export interface SubmitRequestInput {
 }
 
 export interface DecisionInput {
+  code?:string
   executionId: string
   actor: Persona
   comment?: string
@@ -168,6 +173,7 @@ export type ConfigureWorkflowNodeInput =
       rule: ConditionRule
       branches: ConditionBranchConfiguration[]
     })
+  | (ConfigureWorkflowNodeBase & { type:'automation';config:import('./automation.ts').Automation })
   | (ConfigureWorkflowNodeBase & { type:'timer'; minutes:number })
   | (ConfigureWorkflowNodeBase & { type:'notify'; message:string })
   | (ConfigureWorkflowNodeBase & { type: 'sql' } & import('./mutation.ts').Mutation)
@@ -205,6 +211,7 @@ export interface WorkflowService {
   moveWorkflowNode(input: MoveWorkflowNodeInput): WorkflowNode
   removeWorkflowNode(input: RemoveWorkflowNodeInput): void
   addWorkflowEdge(input: AddWorkflowEdgeInput): Edge
+  retargetWorkflowEdge(input: RemoveWorkflowEdgeInput & { targetNodeId: string }): Edge
   removeWorkflowEdge(input: RemoveWorkflowEdgeInput): void
 
   // --- Workflow node configuration ---
@@ -245,7 +252,7 @@ const FORM_FIELD_TYPES = new Set<string>(FIELD_TYPES)
 const REQUEST_STATUSES = new Set(['in-progress', 'approved', 'rejected', 'failed', 'cancelled'])
 const EXECUTION_STATUSES = new Set(['running', 'approved', 'rejected', 'failed', 'cancelled'])
 const HISTORY_EVENT_TYPES = new Set([
-  'returned','corrected',
+  'automated','returned','corrected',
   'timer-fired',
   'sql-written',
   'attached',
@@ -291,7 +298,11 @@ function isFormField(value: unknown): boolean {
     (value.type !== 'grid' || (Array.isArray(value.grid) && value.grid.every(isRecord))) &&
     (value.type !== 'lookup' || typeof value.lookupId === 'string') &&
     ((value.type !== 'select' && value.type !== 'radio' && value.type !== 'multi') || (Array.isArray(value.choices) && value.choices.every(item => typeof item === 'string'))) &&
-    (value.span === undefined || (typeof value.span === 'number' && Number.isInteger(value.span) && value.span>=3 && value.span<=12)) &&
+    (value.span === undefined || validSpan(value.span)) &&
+    (value.tabletSpan === undefined || validSpan(value.tabletSpan)) &&
+    (value.phoneSpan === undefined || value.phoneSpan === 6 || value.phoneSpan === 12) &&
+    (value.framed === undefined || typeof value.framed === 'boolean') &&
+    (value.widget === undefined || supportsWidget(value.type, value.widget)) &&
     (value.newRow === undefined || typeof value.newRow === 'boolean') &&
     (value.help === undefined || typeof value.help === 'string') &&
     (value.placeholder === undefined || typeof value.placeholder === 'string') &&
@@ -340,6 +351,8 @@ function isWorkflowNode(value: unknown): boolean {
           value.config.group.rules.length <= 9 && value.config.group.rules.every(isRule)
         ))
       )
+    case 'automation':
+      return isRecord(value.config) && ['fork','read','route','set','http'].includes(String(value.config.kind))
     case 'timer':
       return isRecord(value.config) && typeof value.config.minutes==='number' &&
         Number.isInteger(value.config.minutes) && value.config.minutes>=1 && value.config.minutes<=525600
@@ -507,6 +520,8 @@ function createGraphNode(type: NodeType, position: Position): WorkflowNode {
         position,
         config: { rule: { field: 'total', operator: 'gte', value: 0 } },
       }
+    case 'automation':
+      return {id,type,label:'Süreç işlemi',position,config:{kind:'fork',branches:[]}}
     case 'timer':
       return { id, type, label: 'Zamanlayıcı', position, config: { minutes: 60 } }
     case 'notify':
@@ -618,6 +633,13 @@ function analyzeFormFields(input: FormConfigurationInput): {
       type: field.type,
       required: field.required === true,
     }
+    if(field.labelEn?.trim()) normalized.labelEn=field.labelEn.trim()
+    if(field.helpEn?.trim()) normalized.helpEn=field.helpEn.trim()
+    if(field.placeholderEn?.trim()) normalized.placeholderEn=field.placeholderEn.trim()
+    if (field.viewRoles) normalized.viewRoles = [...field.viewRoles]
+    if (field.editRoles) normalized.editRoles = [...field.editRoles]
+    if (field.events?.length) normalized.events = structuredClone(field.events)
+    if (field.tools && field.type==='grid') normalized.tools={...field.tools}
     if (field.tab?.trim()) normalized.tab = field.tab.trim()
     if (field.fill) {
       const source = input.fields.find(f=>f.key.trim()===field.fill?.from)
@@ -626,7 +648,7 @@ function analyzeFormFields(input: FormConfigurationInput): {
       }
       normalized.fill={...field.fill}
     }
-    const issue=structuredFieldIssue(input.fields,field)
+    const issue=structuredFieldIssue(input.fields,field) ?? eventIssue(input.fields,field)
     if (issue) issues.push({target:'form-field-type',index,message:issue})
     if (field.mask) normalized.mask=field.mask
     if (field.dateFrom) normalized.dateFrom=field.dateFrom
@@ -635,6 +657,10 @@ function analyzeFormFields(input: FormConfigurationInput): {
         issues.push({target:'form-field-type',index,message:'Alan genişliği 3 ile 12 sütun arasında olmalı.'})
       normalized.span=field.span
     } else if (field.half) normalized.half=true
+    if (field.tabletSpan !== undefined) normalized.tabletSpan = field.tabletSpan
+    if (field.phoneSpan !== undefined) normalized.phoneSpan = field.phoneSpan
+    if (field.framed) normalized.framed = true
+    if (field.widget) normalized.widget = field.widget
     if (field.newRow) normalized.newRow=true
     if (field.help?.trim()) normalized.help=field.help.trim()
     if (field.placeholder?.trim()) normalized.placeholder=field.placeholder.trim()
@@ -960,7 +986,7 @@ function analyzeNodeConfiguration(
       issues.push({target:'node',message:'En fazla 500 karakterlik bir bildirim girin.'})
     }
     configuration = { ...input, label, message:input.message.trim() }
-  } else if (input.type === 'sql') {
+  } else if (input.type === 'sql' || input.type==='automation') {
     configuration = { ...input, label }
   } else if (input.type === 'approval') {
     configuration = {
@@ -968,7 +994,8 @@ function analyzeNodeConfiguration(
       nodeId: input.nodeId,
       type: 'approval',
       label,
-      role: input.role,
+      role: input.role, actions:input.actions,
+      approveEn:input.approveEn,rejectEn:input.rejectEn,returnEn:input.returnLabel?.trim()?input.returnEn:undefined,
       returnLabel: input.returnLabel?.trim() || undefined, firstResponse:input.firstResponse,
       routing:input.routing, quorum:input.quorum,
       approveLabel: input.approveLabel?.trim() || undefined,
@@ -1222,6 +1249,25 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
       }))
       return edge
     },
+    retargetWorkflowEdge(input) {
+      const workflow = workflowOrThrow(input.workflowId)
+      const edge = workflow.edges.find(e => e.id === input.edgeId)
+      if (!edge) throw new Error('Bağlantı bulunamadı.')
+      const target = workflow.nodes.find(n => n.id === input.targetNodeId)
+      if (!target || target.type === 'start' || target.id === edge.sourceNodeId) {
+        throw new Error('Bağlantı için farklı bir hedef seçin.')
+      }
+      if (workflow.edges.some(e => e.sourceNodeId === edge.sourceNodeId && e.targetNodeId === target.id)) {
+        throw new Error('Bu iki düğüm arasında zaten bir bağlantı var.')
+      }
+      // Decisions and failure routes refer to the edge ID. Update only the destination.
+      const updated = { ...edge, targetNodeId: target.id }
+      commitWorkflow(input.workflowId, current => ({
+        ...current,
+        edges: current.edges.map(e => e.id === edge.id ? updated : e),
+      }))
+      return updated
+    },
     removeWorkflowEdge(input) {
       const workflow = workflowOrThrow(input.workflowId)
       if (!workflow.edges.some((edge) => edge.id === input.edgeId)) return
@@ -1267,6 +1313,10 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
             }
             return configured
           }
+          if(configuration.type==='automation' && candidate.type==='automation'){
+            configured={...candidate,label:configuration.label,config:structuredClone(configuration.config)}
+            return configured
+          }
           if (configuration.type === 'timer' && candidate.type === 'timer') {
             configured = { ...candidate, label: configuration.label, config: { minutes: configuration.minutes } }
             return configured
@@ -1284,7 +1334,8 @@ export function createWorkflowService(storage: StorageLike | null, initialState?
             configured = {
               ...candidate,
               label: configuration.label,
-              config: { role: configuration.role, returnLabel:configuration.returnLabel, firstResponse:configuration.firstResponse,
+              config: { role: configuration.role,actions:configuration.actions,
+                approveEn:configuration.approveEn,rejectEn:configuration.rejectEn,returnEn:configuration.returnEn, returnLabel:configuration.returnLabel, firstResponse:configuration.firstResponse,
                 routing:configuration.routing, quorum:configuration.quorum, approveLabel: configuration.approveLabel, rejectLabel: configuration.rejectLabel,
                 editable: configuration.editable, supervisor: configuration.supervisor, parallel: configuration.parallel, deadline: configuration.deadline, reminder: configuration.reminder },
             }

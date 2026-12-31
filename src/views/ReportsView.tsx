@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PerformanceCharts, type Performance } from '../components/reports/PerformanceCharts'
+import { BoardDesigner } from '../components/reports/BoardDesigner'
 import { WriteJournal } from '../components/reports/WriteJournal'
 import { Download } from 'lucide-react'
 import { api } from '../domain/client'
@@ -30,6 +31,7 @@ interface Report {
 export function ReportsView() {
   const { persona } = useSelectedPersona()
   const [data, set] = useState<Report>()
+  const [designing, design] = useState(false)
   const [journal, showJournal] = useState(false)
   const canReview = permitted(persona, 'write') && permitted(persona, 'reports')
   const [round, reload] = useState(0)
@@ -64,7 +66,7 @@ export function ReportsView() {
             <Button size="sm" onClick={() => reload(round + 1)}>
               Yenile
             </Button>
-            {!journal && permitted(persona, 'export') && (
+            {!designing && !journal && permitted(persona, 'export') && (
               <a href="/api/reports.csv" download className="flex items-center gap-1 text-xs">
                 <Download size={14} />
                 CSV
@@ -75,20 +77,36 @@ export function ReportsView() {
       />
       <div className="flex-1 space-y-6 overflow-auto p-5">
         {error && <p role="alert">{error}</p>}
-        {canReview && (
-          <div role="group" aria-label="Rapor seçimi" className="flex flex-wrap gap-1">
-            <Button
-              variant={journal ? 'ghost' : 'secondary'}
-              aria-pressed={!journal}
-              onClick={() => showJournal(false)}
-            >
-              Süreç özeti
-            </Button>
+        <div role="group" aria-label="Rapor seçimi" className="flex flex-wrap gap-1">
+          <Button
+            variant={journal || designing ? 'ghost' : 'secondary'}
+            aria-pressed={!journal && !designing}
+            onClick={() => {
+              design(false)
+              showJournal(false)
+            }}
+          >
+            Süreç özeti
+          </Button>
+          <Button
+            variant={designing ? 'secondary' : 'ghost'}
+            aria-pressed={designing}
+            onClick={() => {
+              design(true)
+              showJournal(false)
+            }}
+          >
+            Pano ve SQL raporları
+          </Button>
+          {canReview && (
             <Button
               aria-label="SQL işlemleri"
               variant={journal ? 'secondary' : 'ghost'}
               aria-pressed={journal}
-              onClick={() => showJournal(true)}
+              onClick={() => {
+                design(false)
+                showJournal(true)
+              }}
             >
               SQL işlemleri
               {!!data?.openWrites && (
@@ -97,9 +115,11 @@ export function ReportsView() {
                 </span>
               )}
             </Button>
-          </div>
-        )}
-        {canReview && persona && journal ? (
+          )}
+        </div>
+        {designing ? (
+          <BoardDesigner key={persona?.id + '-' + round} canExport={permitted(persona, 'export')} />
+        ) : canReview && persona && journal ? (
           <WriteJournal userId={persona.id} round={round} onUpdate={() => reload((value) => value + 1)} />
         ) : !data ? (
           !error && <p>Rapor yükleniyor…</p>

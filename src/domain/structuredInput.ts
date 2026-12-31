@@ -1,3 +1,5 @@
+import { validSpan } from './layout.ts'
+import { widgetIssue } from './widgets.ts'
 import type { FormField, FormValues } from './types.ts'
 
 export const phoneMask = '(###) ### ## ##'
@@ -20,6 +22,14 @@ export function formatMasked(mask: string, input: string) {
 }
 
 export function structuredFieldIssue(fields: FormField[], field: FormField) {
+  if (
+    (field.tabletSpan !== undefined && !validSpan(field.tabletSpan)) ||
+    (field.phoneSpan !== undefined && field.phoneSpan !== 6 && field.phoneSpan !== 12)
+  ) {
+    return 'Cihaz için geçerli bir sütun genişliği seçin.'
+  }
+  const issue = widgetIssue(field)
+  if (issue) return issue
   if (field.mask !== undefined && (field.type !== 'text' || field.fill || !validMask(field.mask))) {
     return 'Metin alanı için geçerli bir rakam maskesi girin.'
   }

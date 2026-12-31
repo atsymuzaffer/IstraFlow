@@ -2,6 +2,31 @@
 
 All notable changes to IstraFlow are documented in this file. The project uses conventional commits during development and semantic versioning for public releases.
 
+## Unreleased
+
+- Transfer [process packages](docs/team.md#process-packages) between Team installations with explicit role and resource mapping before draft creation.
+- Review [incoming email drafts](docs/team.md#incoming-email-review) in the Team work center with duplicate protection and authenticated submission (schema 13).
+- Send approved single-item purchases to a [configured ERP receiver](docs/team.md#erp-purchase-order-pilot) with a durable request key and order reference (Team schema 12).
+- Add optional [Microsoft Entra sign-in](docs/team.md#microsoft-entra-sign-in) for mapped team accounts with an allowed group.
+- Add English form, column and decision captions with preview and fallback to the original wording.
+- View pending work in a personal Kanban board or deadline calendar and claim eligible shared tasks by dragging or using the keyboard.
+- Capture barcodes, QR codes, handwritten marks and PDF or image attachments on team forms.
+- Design custom child tables and printable A4 layouts with saved request snapshots.
+- Bind runtime SQL report parameters and export two-axis pivot tables with totals.
+- Upgrade the team database to [schema 11](docs/team.md#form-capture-documents-and-pivot-reports) for form attachments.
+
+- Align and duplicate workflow steps, undo saved edits and rehearse alternative routes.
+- Schedule process starts and send selected fields to approved REST and webhook destinations.
+- Manage the staff hierarchy, permission matrix and leave coverage for assigned approvals.
+- Save personal dashboards, group approved SQL data and download Excel or PDF reports.
+- Upgrade the team database to schema 10. See [the upgrade and operations guide](docs/team.md#studio-tools-and-team-operations).
+
+- Configure role-based form and table access, form events, row checks and personal activity history.
+- Add custom approval actions, typed variables, saved SQL reads and multi-way decisions.
+- Launch connected requests in parallel, track their progress and wait for required branches before writing to an external system.
+
+See the [connected processes walkthrough](docs/team.md#connected-processes-in-the-team-pilot) for the team pilot.
+
 ## [1.1.0] - 2026-12-27
 
 IstraFlow now includes a self-hosted team pilot alongside the standalone browser demo.

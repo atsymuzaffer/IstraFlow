@@ -1,0 +1,77 @@
+.document-sheet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  align-items: start;
+  gap: 16px 24px;
+  margin: auto;
+  padding: min(5vw, 14mm);
+  width: min(100%, 210mm);
+  min-height: 60vh;
+  background: white;
+  color: #18181b;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font:
+    12px/1.5 Arial,
+    sans-serif;
+}
+.document-sheet > * {
+  grid-column: span 2;
+  min-width: 0;
+}
+.document-sheet .half {
+  grid-column: span 1;
+}
+.document-sheet h1 {
+  font-weight: bold;
+  font-size: 22px;
+}
+.document-sheet h2 {
+  font-weight: bold;
+  font-size: 16px;
+}
+.document-sheet table {
+  table-layout: fixed;
+  width: 100%;
+  margin-top: 5px;
+  border-collapse: collapse;
+}
+.document-sheet th,
+.document-sheet td {
+  padding: 4px;
+  border: 1px solid #aaa;
+  text-align: left;
+  vertical-align: top;
+}
+.document-sheet tr,
+.document-sheet svg {
+  break-inside: avoid;
+}
+.print-copy {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  html:has(.print-copy),
+  body:has(.print-copy) {
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+  body:has(.print-copy) > :not(.print-copy),
+  dialog:has(.document-sheet)::backdrop {
+    display: none !important;
+  }
+  .print-copy {
+    display: block;
+  }
+  .print-copy .document-sheet {
+    padding: 0;
+    min-height: 0;
+    width: 100%;
+  }
+}

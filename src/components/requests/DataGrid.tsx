@@ -2,6 +2,7 @@ import { Fragment, useState, useRef } from 'react'
 import { Plus, Trash2, ArrowDown, ArrowUp, Copy } from 'lucide-react'
 import type { LookupOption } from '../../domain/lookup'
 import {
+  rowChecks,
   gridText,
   rowOptions,
   editCell,
@@ -22,6 +23,7 @@ import { readLines } from '../../domain/fields'
 import { formatFormFieldValue } from '../../lib/formFields'
 
 type Props = {
+  tools?: import('../../domain/types').FormField['tools']
   label: string
   columns: GridColumn[]
   text: string
@@ -29,6 +31,9 @@ type Props = {
   onChange?: (text: string) => void
   review?: boolean
   importOptions?: (text: string) => Promise<LookupOption[]>
+}
+function detailCount(text:string){
+  try{return rowsOf(text).length}catch{return '?'}
 }
 const totals = (cols: GridColumn[], rows: Row[]) =>
   cols
@@ -39,7 +44,7 @@ const totals = (cols: GridColumn[], rows: Row[]) =>
         {sumColumn(rows, c.key)?.toLocaleString('tr', { minimumFractionDigits: 2 }) ?? '—'}
       </span>
     ))
-export function DataGrid({ label, columns, text, options, onChange, review, importOptions }: Props) {
+export function DataGrid({ tools, label, columns, text, options, onChange, review, importOptions }: Props) {
   const [search, filter] = useState('')
   const [group, groupBy] = useState('')
   const [sort, order] = useState({ key: '', reverse: false })
@@ -48,6 +53,9 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
   const [busy, wait] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const editing = !!onChange && !review
+  const copy = editing && tools?.add!==false && tools?.copy!==false
+  const remove = editing && tools?.delete!==false
+  const allowImport = editing && tools?.import!==false && tools?.add!==false && tools?.delete!==false && !columns.some(c=>c.readOnly && !locked(c))
   let rows: Row[]
   try {
     rows = rowsOf(text)
@@ -68,13 +76,13 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
     }
   }
   function change(index: number, c: GridColumn, value: string) {
-    if (!onChange || locked(c) || (review && !c.review)) return
+    if (!onChange || c.readOnly || locked(c) || (review && !c.review)) return
     const updated = editCell(columns, rows[index], c, value, review ? undefined : options)
     save(rows.map((row, i) => (i === index ? updated : row)))
   }
   function cell(c: GridColumn, r: Row, i: number) {
     const value = r[c.key] ?? ''
-    const disabled = !onChange || locked(c) || (review && (!c.review || c.type === 'lookup'))
+    const disabled = !onChange || c.readOnly || locked(c) || (review && (!c.review || c.type === 'lookup'))
     const name = c.label + ' ' + (i + 1)
     if (c.type === 'detail') {
       const id = i + '-' + c.key
@@ -85,7 +93,7 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
           aria-expanded={id === expanded}
           onClick={() => expand(expanded === id ? '' : id)}
         >
-          Detay ({readLines(value).length})
+          Detay ({c.children ? detailCount(value) : readLines(value).length})
         </Button>
       )
     }
@@ -95,7 +103,8 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
           {c.type === 'checkbox' ? (value ? 'Evet' : 'Hayır') : value || '—'}
         </span>
       )
-    const props = { 'aria-label': name, value, className: inputClass() + ' min-w-28' }
+    const size = c.width==='wide'?' min-w-52':c.width==='compact'?' min-w-20':' min-w-28'
+    const props = { 'aria-label': name, value, className: inputClass() + size }
     if (c.type === 'checkbox')
       return (
         <input
@@ -210,11 +219,12 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
               </option>
             ))}
         </select>
-        <Button size="sm" onClick={() => transfer()}>
+        {tools?.export!==false && <Button size="sm" onClick={() => transfer()}>
           Excel indir
-        </Button>
+        </Button>}
         {editing && (
           <>
+            {allowImport && <>
             <input
               type="file"
               ref={input}
@@ -230,7 +240,8 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
             <Button size="sm" onClick={() => input.current?.click()}>
               Excel yükle
             </Button>
-            {key && !key.rowFilter && (
+            </>}
+            {key && !key.rowFilter && !key.readOnly && (
               <Button
                 size="sm"
                 disabled={!options?.length || options.length > rowLimit}
@@ -264,7 +275,7 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
               {columns.map((c) => (
                 <th
                   key={c.key}
-                  className={'p-2 ' + (numeric(c) ? 'text-right' : '')}
+                  className={(c.width==='wide'?'min-w-52 ':c.width==='compact'?'min-w-20 ':'')+('p-2 ' + (numeric(c) ? 'text-right' : ''))}
                   aria-sort={sort.key === c.key ? (sort.reverse ? 'descending' : 'ascending') : 'none'}
                 >
                   <button
@@ -283,7 +294,7 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
                   </button>
                 </th>
               ))}
-              {editing && <th className="p-2">İşlem</th>}
+              {(copy || remove) && <th className="p-2">İşlem</th>}
             </tr>
           </thead>
           <tbody>
@@ -309,19 +320,22 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
                     </th>
                   </tr>
                 )}
-                {items.map(({ r, i }) => (
+                {items.map(({ r, i }) => {
+                  const checks=rowChecks(columns,r)
+                  const blocking=checks.some(c=>c.blocking)
+                  return (
                   <Fragment key={i}>
-                    <tr className="border-t border-(--border)">
+                    <tr className={'border-t border-(--border) '+(blocking?'bg-(--rejected)/10':checks.length?'bg-(--pending)/10':'')}>
                       <td className="p-2 text-(--fg-2)">{i + 1}</td>
                       {columns.map((c) => (
                         <td key={c.key} className={'p-2 ' + (numeric(c) ? 'text-right tabular-nums' : '')}>
                           {cell(c, r, i)}
                         </td>
                       ))}
-                      {editing && (
+                      {(copy || remove) && (
                         <td className="p-2">
                           <div className="flex">
-                            <Button
+                            {copy && <Button
                               variant="ghost"
                               size="sm"
                               aria-label={i + 1 + '. satırı kopyala'}
@@ -329,8 +343,8 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
                               onClick={() => save([...rows, { ...r }])}
                             >
                               <Copy size={14} />
-                            </Button>
-                            <Button
+                            </Button>}
+                            {remove && <Button
                               variant="ghost"
                               size="sm"
                               aria-label={i + 1 + '. satırı sil'}
@@ -340,17 +354,26 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
                               }}
                             >
                               <Trash2 size={14} />
-                            </Button>
+                            </Button>}
                           </div>
                         </td>
                       )}
                     </tr>
+                    {checks.length>0 && <tr><td colSpan={columns.length+2} className="p-2">
+                      <div role="status" className={blocking?'text-(--rejected)':'text-(--pending)'}>
+                        {i+1}. satır / {checks.map(check=>check.message).join(' ')}
+                      </div>
+                    </td></tr>}
                     {columns
                       .filter((c) => c.type === 'detail' && expanded === i + '-' + c.key)
                       .map((c) => (
                         <tr key={c.key}>
                           <td colSpan={columns.length + 2} className="p-3">
-                            {editing || (review && c.review) ? (
+                            {c.children ? (
+                              <DataGrid label={c.label + ' / ' + (i+1) + '. satır'} columns={c.children}
+                                text={r[c.key] ?? ''} tools={{export:tools?.export,import:tools?.import}}
+                                onChange={onChange && !c.readOnly && (editing || (review && c.review)) ? v=>change(i,c,v) : undefined}/>
+                            ) : onChange && !c.readOnly && (editing || (review && c.review)) ? (
                               <LineEditor value={r[c.key] ?? ''} onChange={(v) => change(i, c, v)} />
                             ) : (
                               formatFormFieldValue(
@@ -362,14 +385,14 @@ export function DataGrid({ label, columns, text, options, onChange, review, impo
                         </tr>
                       ))}
                   </Fragment>
-                ))}
+                )})}
               </Fragment>
             ))}
           </tbody>
         </table>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        {editing && (
+        {editing && tools?.add!==false && (
           <Button
             size="sm"
             disabled={rows.length >= rowLimit}

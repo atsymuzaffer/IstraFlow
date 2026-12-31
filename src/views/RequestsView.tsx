@@ -1,4 +1,5 @@
-import { hasRole, inAudience } from '../domain/access'
+import { processCatalog } from '../lib/processCatalog'
+import { hasRole, isActive } from '../domain/access'
 import { countLabel, t } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ClipboardList, Plus } from 'lucide-react'
@@ -27,21 +28,49 @@ const FILTERS: { id: StatusFilter; label: string }[] = [
   ...STATUS_FILTERS.map((id) => ({ id: id as StatusFilter, label: requestStatusLabel(id) })),
 ]
 
+// A direct launch gets the full workspace. Keep all fields and submission
+// identifiers local to this launch, even if the same process is reopened.
+export function RequestsView() {
+  const { workflows } = useDomainState()
+  const { persona } = useSelectedPersona()
+  const launch = useUiStore(s => s.launch)
+  const setView = useUiStore(s => s.setView)
+  const openRequest = useUiStore(s => s.openRequest)
+  if (!team || !launch || !hasRole(persona, 'Requester')) return <RequestBrowser />
+  return (
+    <>
+      <ViewHeader title={t('Süreç başlat')} />
+      <div key={launch.sequence} className="min-h-0 flex-1 overflow-auto">
+        <div className="mx-auto max-w-6xl">
+          <NewRequestPanel
+            initialId={launch.id}
+            initialDraft={launch.draftValues}
+            mail={launch.mail}
+            workflows={processCatalog(workflows, persona)}
+            actor={persona}
+            onCancel={() => setView(launch.mail ? 'home' : 'requests')}
+            onCreated={openRequest}
+          />
+        </div>
+      </div>
+    </>
+  )
+}
+
 /**
  * Requests view — master–detail per DESIGN.md §9: 320px list column
  * (--bg-sidebar) + detail pane. "Yeni Talep" opens the creation flow as a
  * dedicated panel state (not a modal). The detail pane renders the service
  * read model exposed by the service; no workflow rules live in this view.
  */
-export function RequestsView() {
+function RequestBrowser() {
   const state = useDomainState()
   const { requests, workflows } = state
   const { persona } = useSelectedPersona()
-  const canSubmit = !team || hasRole(persona, 'Requester')
+  const active = team ? processCatalog(workflows, persona) : workflows.filter(isActive)
+  const canSubmit = !team || active.length > 0
   const [query, search] = useState('')
-  const initialDraft = useUiStore(s => s.draftValues)
-  const launch = useUiStore(s=>s.launchId)
-  const [mode, setMode] = useState<'browse' | 'new' | Request>(launch!==null && canSubmit ? 'new' : 'browse')
+  const [mode, setMode] = useState<'browse' | 'new' | Request>('browse')
   const [filter, setFilter] = useState<StatusFilter>('all')
   const selectedRequestId = useUiStore((s) => s.selectedRequestId)
   const setSelectedRequestId = useUiStore((s) => s.setSelectedRequestId)
@@ -80,12 +109,16 @@ export function RequestsView() {
   const source = typeof mode === 'object' ? mode : undefined
   const workflowId = source?.workflowId ?? selected?.workflowId
   const family = workflows.find(w => w.id === workflowId)?.familyId ?? workflowId
-  const active = workflows.filter(w => (!team || inAudience(persona,w)) && (!w.lifecycle || w.lifecycle === 'active'))
   const related = active.filter(w => (w.familyId ?? w.id) === family)
   const correcting = source && state.executions.some(e=>e.requestId===source.id && e.returned && e.status==='running')
   const returned = selectedDetail?.execution?.returned && selectedDetail.execution.status==='running'
   const available = correcting ? workflows.filter(w=>w.id===source.workflowId) : source ? related : active
-  const retryable = selected && !selectedDetail?.history.some(h=>h.type==='sql-written' || (h.type==='failed' && selectedDetail.currentNode?.type==='sql')) && ['cancelled','rejected','failed'].includes(selected.status)
+  const execution=selectedDetail?.execution
+  const canCancel = !!execution && !state.executions.some(e => e.parent?.executionId === execution.id)
+    && !selectedDetail?.history.some(h => execution.workflowSnapshot.nodes.some(n =>
+      n.id === h.nodeId && (n.type === 'sql' || (n.type === 'automation' && n.config.kind === 'http')),
+    ))
+  const retryable = selected && canCancel && !execution?.parent && ['cancelled','rejected','failed'].includes(selected.status)
     && related.length === 1 && !requests.some(r => r.sourceId === selected.id)
   const workflow = available.length === 1 ? available[0] : undefined
 
@@ -171,7 +204,6 @@ export function RequestsView() {
                   workflowName={workflowName(request.workflowId)}
                   selected={mode === 'browse' && selected?.id === request.id}
                   onSelect={() => {
-                    useUiStore.setState({launchId:null,draftValues:undefined})
                     setSelectedRequestId(request.id)
                     setMode('browse')
                     setMobileDetailOpen(true)
@@ -200,17 +232,15 @@ export function RequestsView() {
           )}
           <div className="min-h-0 flex-1 overflow-auto">
             {mode !== 'browse' ? (
-              <NewRequestPanel initialId={launch || undefined} initialDraft={initialDraft}
+              <NewRequestPanel
                 source={source} correcting={correcting}
                 workflows={available}
                 actor={persona}
                 onCancel={() => {
-                  useUiStore.setState({launchId:null,draftValues:undefined})
                   setMode('browse')
                   setMobileDetailOpen(false)
                 }}
                 onCreated={(id) => {
-                  useUiStore.setState({launchId:null,draftValues:undefined})
                   search('')
                   setFilter('all')
                   setSelectedRequestId(id)
@@ -221,7 +251,7 @@ export function RequestsView() {
             ) : selectedDetail ? (
               <>
                 {team && persona && (
-                  <RequestActions key={selected.id} request={selected}
+                  <RequestActions canCancel={canCancel} key={selected.id} request={selected}
                     owner={selected.ownerId === persona.id}
                     assigned={workflowService.listPendingApprovals(persona.role, persona.id).some(p => p.requestId === selected.id)}
                     returned={returned}
@@ -231,7 +261,11 @@ export function RequestsView() {
                     } : undefined}
                   />
                 )}
-                <RequestDetail detail={selectedDetail} personas={state.personas} />
+                <RequestDetail detail={selectedDetail} personas={state.personas} openLinked={id=>{
+                  search('')
+                  setFilter('all')
+                  setSelectedRequestId(id)
+                }} />
               </>
             ) : filterEmpty ? (
               <EmptyState

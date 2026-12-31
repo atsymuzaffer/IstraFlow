@@ -1,0 +1,17 @@
+name: Feature request
+description: Describe a workflow that IstraFlow could support better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which role and workflow are affected?
+      description: Explain the current limitation with a fictional example.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should change and how could we verify it?
+    validations:
+      required: true

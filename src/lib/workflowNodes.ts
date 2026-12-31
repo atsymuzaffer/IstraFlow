@@ -1,3 +1,4 @@
+import { automationLabels, exceptions, exceptionKeys } from '../domain/automation'
 import { formFieldsOf, toNumber } from '../domain/engine'
 import type { ConditionNode, Edge, Workflow, WorkflowNode } from '../domain/types'
 import { formatNumericValue, isMonetaryFieldKey } from './formFields'
@@ -5,7 +6,7 @@ import { t } from './i18n'
 import { roleLabel } from './trLabels'
 
 const NODE_TYPE_LABELS: Record<WorkflowNode['type'], string> = {
-  timer: 'Zamanlayıcı', notify: 'Bildirim',
+  automation:'Süreç işlemi', timer: 'Zamanlayıcı', notify: 'Bildirim',
   sql: 'SQL değiştirici', start: t('Başlangıç düğümü'),
   form: t('Form düğümü'),
   condition: t('Koşul düğümü'),
@@ -14,7 +15,7 @@ const NODE_TYPE_LABELS: Record<WorkflowNode['type'], string> = {
 }
 
 const NODE_TYPE_SHORT_LABELS: Record<WorkflowNode['type'], string> = {
-  timer: 'Zamanlayıcı', notify: 'Bildirim',
+  automation:'Süreç işlemi', timer: 'Zamanlayıcı', notify: 'Bildirim',
   sql: 'SQL', start: t('Başlangıç'),
   form: 'Form',
   condition: t('Koşul'),
@@ -82,6 +83,7 @@ export function conditionRuleSummary(
 /** One-line configuration summary shown inside canvas nodes. */
 export function nodeConfigSummary(node: WorkflowNode, workflow?: Workflow): string {
   switch (node.type) {
+    case 'automation':return node.config.kind==='fork'?node.config.branches.length+' bağlı iş':automationLabels[node.config.kind]
     case 'timer': return node.config.minutes+' dakika bekle'
     case 'notify': return 'Başvurana bildir'
     case 'sql': return node.config.connection || 'Bağlantı seçin'
@@ -109,6 +111,18 @@ export function conditionBranchLabel(
   edge: Edge,
   sourceNode: WorkflowNode | undefined,
 ): string | undefined {
+  if (sourceNode?.type === 'automation') {
+    const c = sourceNode.config
+    if (c.kind === 'fork' && c.review && Object.values(c.review).some(Boolean)) {
+      return exceptionKeys.filter(k=>c.review?.[k]===edge.id).map(k=>exceptions[k]).join(' / ') || 'Başarılı'
+    }
+    if(c.kind==='http')return c.error===edge.id?'Hata':'Başarılı'
+    if (c.kind === 'route') return c.routes.find(r => r.edgeId === edge.id)?.value || 'Varsayılan'
+    if (c.kind === 'read') {
+      if (c.empty === edge.id) return c.error === edge.id ? 'Boş veya hata' : 'Kayıt yok'
+      return c.error === edge.id ? 'Hata' : 'Başarılı'
+    }
+  }
   if (sourceNode?.type !== 'condition' || !edge.label?.trim()) return undefined
   const value = conditionValueText(sourceNode.config.rule)
   const operator = sourceNode.config.rule.operator

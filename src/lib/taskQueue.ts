@@ -59,6 +59,7 @@ export function queuePage<T extends QueueEntry>(entries: T[], filter: QueueFilte
   const page = Math.min(last, Math.max(0, filter.page ?? target))
   const start = page * pageSize
   return {
+    matches: results,
     rows: results.slice(start, start + pageSize),
     total,
     start,

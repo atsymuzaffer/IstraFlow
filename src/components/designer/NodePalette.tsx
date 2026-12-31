@@ -23,7 +23,7 @@ export function NodePalette({ onAddNode, workflow, selectedEdge }: NodePalettePr
   const [edge, choose] = useState('')
   const labelOf = (id: string) => workflow.nodes.find((n) => n.id === id)?.label || id
   const { persona } = useSelectedPersona()
-  const types: NodeType[] = team ? [...NODE_TYPES, 'timer', 'notify'] : NODE_TYPES
+  const types: NodeType[] = team ? [...NODE_TYPES, 'automation', 'timer', 'notify'] : NODE_TYPES
   if (team && permitted(persona, 'write') && permitted(persona, 'sources')) types.push('sql')
   return (
     <div className="workflow-node-rail" role="group" aria-label="Düğüm paleti">
@@ -42,7 +42,7 @@ export function NodePalette({ onAddNode, workflow, selectedEdge }: NodePalettePr
           {edge && (
             <section
               aria-label="Araya adım ekle"
-              className="absolute left-14 top-0 max-h-[calc(100dvh-13rem)] w-80 space-y-3 overflow-auto rounded-lg border border-(--border) bg-(--bg-sidebar) p-4 shadow-float"
+              className="absolute left-14 top-0 max-[1023px]:top-auto max-[1023px]:bottom-full max-[1023px]:left-1/2 max-[1023px]:-translate-x-1/2 max-[1023px]:max-w-[90vw] max-h-[calc(100dvh-13rem)] w-80 space-y-3 overflow-auto rounded-lg border border-(--border) bg-(--bg-sidebar) p-4 shadow-float"
               onKeyDown={(e) => {
                 if (e.key === 'Escape') choose('')
               }}
@@ -71,7 +71,7 @@ export function NodePalette({ onAddNode, workflow, selectedEdge }: NodePalettePr
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {types
-                  .filter((type) => ['approval', 'timer', 'notify', 'sql'].includes(type))
+                  .filter((type) => ['approval', 'timer', 'notify', 'sql','automation'].includes(type))
                   .map((type) => {
                     const Icon = NODE_TYPE_ICONS[type]
                     return (

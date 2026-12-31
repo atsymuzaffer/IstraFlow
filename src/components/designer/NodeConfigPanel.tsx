@@ -1,6 +1,9 @@
+import { EnglishInput } from './EnglishInput'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { FormStudio } from './FormStudio'
+import { AutomationEditor, ActionEditor } from './AutomationEditor'
+import type { Automation } from '../../domain/automation'
 import { SqlEditor } from './SqlEditor'
 import {orderColumns} from '../../domain/grid'
 import { renameDependencies } from '../../domain/fields'
@@ -56,6 +59,7 @@ type ComputedRule = NonNullable<FormField['computed']>
 
 type PanelDraft =
   | { type: 'start' | 'end'; label: string }
+  | { type:'automation'; label:string; config:Automation }
   | { type:'timer'; label:string; minutes:number }
   | { type:'notify'; label:string; message:string }
   | { type:'sql'; label:string; connection:string; statement:string; each?:string }
@@ -148,6 +152,7 @@ function createDraft(node: WorkflowNode, workflow: Workflow): PanelDraft {
         extra: node.config.group?.rules ?? [],
         branches: conditionBranchDrafts(workflow, node.id),
       }
+    case 'automation': return { type:'automation', label, config:node.config }
     case 'timer': return { type:'timer', label, ...node.config }
     case 'notify': return { type:'notify', label, ...node.config }
     case 'sql': return { type:'sql', label, ...node.config }
@@ -180,9 +185,12 @@ function configurationFromDraft(
         fields: draft.fields.map((field) => ({
           key: field.key,
           label: field.label,
+          labelEn:field.labelEn,helpEn:field.helpEn,placeholderEn:field.placeholderEn,
           type: field.type,
           required: field.required,
+          widget:field.widget, tabletSpan:field.tabletSpan, phoneSpan:field.phoneSpan, framed:field.framed,
           mask:field.mask, dateFrom:field.dateFrom, span:field.span, newRow:field.newRow, help:field.help, placeholder:field.placeholder, requiredIf:field.requiredIf,
+          viewRoles:field.viewRoles, editRoles:field.editRoles, events:field.events, tools:field.tools,
           grid:field.grid, tab:field.tab, fill:field.fill, requiredAbove:field.requiredAbove, section:field.section, half:field.half, money:field.money, visibleIf:field.visibleIf, reviewIf:field.reviewIf,
           lookupId: field.lookupId,
           choices: field.choices,
@@ -200,6 +208,7 @@ function configurationFromDraft(
           label: branch.label,
         })),
       }
+    case 'automation':
     case 'timer':
     case 'notify':
     case 'sql':
@@ -570,6 +579,7 @@ export function NodeConfigPanel({
     <aside
       ref={panelRef}
       tabIndex={-1}
+      data-dirty={dirty || undefined}
       aria-label="Düğüm yapılandırması"
       className={studio || draft.type==='sql'?'workflow-node-inspector absolute inset-0 z-40 flex flex-col bg-(--bg-sidebar)':"workflow-node-inspector panel-enter absolute inset-y-0 right-0 z-40 flex w-[320px] flex-col border-l border-(--border) bg-(--bg-sidebar) shadow-float max-[1279px]:w-[300px]"}
       onKeyDown={(event) => {
@@ -640,7 +650,7 @@ export function NodeConfigPanel({
               <InlineIssue id={`${nameInputId}-error`} issue={labelIssue} />
             </Control>
 
-            {studio && draft.type==='form' && <FormStudio fields={draft.fields} update={fields=>setDraft({...draft,fields})}/>}
+            {studio && draft.type==='form' && <FormStudio roles={roles} fields={draft.fields} update={fields=>setDraft({...draft,fields})}/>}
             {studio && validationIssues.map((issue,i)=><p role="alert" key={i} className="text-xs text-(--rejected)">{issue.message}</p>)}
             {!studio && draft.type === 'form' && (
               <section aria-labelledby={`${idPrefix}-form-fields`}>
@@ -716,7 +726,7 @@ export function NodeConfigPanel({
                               value={field.type}
                               onChange={(value) =>
                                 updateFormField(field.draftId, {
-                                  type: value as FormFieldType, dateFrom:undefined, mask:undefined, grid:value==='grid'?orderColumns():undefined,lookupId:undefined, choices:undefined, computed:undefined, fill:undefined, reviewIf:undefined, visibleIf:undefined, requiredIf:undefined, requiredAbove:undefined,
+                                  type: value as FormFieldType, widget:undefined, dateFrom:undefined, mask:undefined, grid:value==='grid'?orderColumns():undefined,lookupId:undefined, choices:undefined, computed:undefined, fill:undefined, reviewIf:undefined, visibleIf:undefined, requiredIf:undefined, requiredAbove:undefined,
                                 })
                               }
                               invalid={Boolean(typeIssue)}
@@ -966,6 +976,8 @@ export function NodeConfigPanel({
               </>
             )}
 
+            {draft.type==='automation' && <AutomationEditor workflow={workflow} nodeId={node.id}
+              config={draft.config} change={config=>setDraft({...draft,config})}/>}
             {draft.type==='timer' && <>
               <label className="grid gap-2 text-xs text-(--fg-2)">Bekleme süresi (dakika)
                 <input className={inputClass()} type="number" min={1} max={525600}
@@ -1009,7 +1021,15 @@ export function NodeConfigPanel({
                 <label>Kabul düğmesi<input maxLength={48} className={inputClass()} placeholder="Onayla" value={draft.approveLabel??''} onChange={e=>setDraft({...draft,approveLabel:e.target.value})}/></label>
                 <label>Ret düğmesi<input maxLength={48} className={inputClass()} placeholder="Reddet" value={draft.rejectLabel??''} onChange={e=>setDraft({...draft,rejectLabel:e.target.value})}/></label>
                 <label>İade düğmesi (isteğe bağlı)<input maxLength={48} className={inputClass()} placeholder="Düzeltmeye gönder" value={draft.returnLabel??''} onChange={e=>setDraft({...draft,returnLabel:e.target.value})}/></label>
+                <details className="space-y-2">
+                  <summary className="cursor-pointer">İngilizce karar adları</summary>
+                  <EnglishInput label="İngilizce kabul" fallback={draft.approveLabel||'Approve'} value={draft.approveEn} change={approveEn=>setDraft({...draft,approveEn})}/>
+                  <EnglishInput label="İngilizce ret" fallback={draft.rejectLabel||'Reject'} value={draft.rejectEn} change={rejectEn=>setDraft({...draft,rejectEn})}/>
+                  {draft.returnLabel?.trim()&&<EnglishInput label="İngilizce iade" fallback={draft.returnLabel} value={draft.returnEn} change={returnEn=>setDraft({...draft,returnEn})}/>}
+                </details>
                 <p>Ret ve iade gerekçesi zorunludur.</p>
+                {!draft.parallel?.length && <ActionEditor fields={formFieldsOf(workflow)}
+                  actions={draft.actions??[]} change={actions=>setDraft({...draft,actions})}/>}
                 <label>İşlem süresi (saat)<input type="number" min={1} max={8760} className={inputClass()} placeholder="24" value={draft.deadline??''} onChange={e=>setDraft({...draft,deadline:e.target.value ? Number(e.target.value):undefined})}/></label>
                 <label>Kaç dakika önce hatırlatılsın?
                   <input type="number" className={inputClass()} min={0} max={(draft.deadline??24)*60-1}
@@ -1030,7 +1050,7 @@ export function NodeConfigPanel({
                 {draft.routing && <p>En az kişisel işi olan uygun kullanıcıya atanır. Eşleşme yoksa rol havuzuna düşer.</p>}
                 <fieldset className="grid gap-2"><legend>Paralel onay rolleri</legend>
                   {approvalRoles.filter(r=>r.name!==draft.role).map(r=><label key={r.id}>
-                    <input type="checkbox" disabled={draft.supervisor || !!draft.routing || !!draft.editable?.length} checked={!!draft.parallel?.includes(r.name)} onChange={e=>setDraft({...draft,quorum:undefined,parallel:e.target.checked?[...draft.parallel??[],r.name]:draft.parallel?.filter(v=>v!==r.name)})}/> {roleLabel(r.name)}
+                    <input type="checkbox" disabled={draft.supervisor || !!draft.routing || !!draft.editable?.length || !!draft.actions?.length} checked={!!draft.parallel?.includes(r.name)} onChange={e=>setDraft({...draft,quorum:undefined,parallel:e.target.checked?[...draft.parallel??[],r.name]:draft.parallel?.filter(v=>v!==r.name)})}/> {roleLabel(r.name)}
                   </label>)}
                   {!!draft.parallel?.length && <select className={inputClass()} aria-label="Onay kuralı" value={draft.firstResponse?'one':draft.quorum ?? 'all'}
                     onChange={e=>setDraft({...draft,firstResponse:e.target.value==='one',quorum:Number(e.target.value)||undefined})}>

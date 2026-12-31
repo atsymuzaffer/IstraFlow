@@ -36,19 +36,23 @@ export function digest(token: string) {
   return createHash('sha256').update(token).digest('hex')
 }
 
-export async function signIn(db: DatabaseSync, input: unknown) {
+export async function signIn(db: DatabaseSync, input: unknown, external?: ReadonlySet<string>) {
   const parsed = credentials.safeParse(input)
   if (!parsed.success) throw new Problem(401, 'Kullanıcı adı veya parola hatalı.')
   const { login, password } = parsed.data
   const user = db.prepare('SELECT id,salt,hash FROM users WHERE login=?').get(login)
   const hash = await derive(password, String(user?.salt ?? 'missing-account'))
-  if (!user || !timingSafeEqual(hash, user.hash as Uint8Array) ||
+  if (!user || external?.has(String(user.id)) || !timingSafeEqual(hash, user.hash as Uint8Array) ||
     !db.prepare('SELECT 1 FROM users LEFT JOIN staff ON users.id=staff.user_id WHERE id=? AND hash=? AND coalesce(active,1)=1').get(user.id, hash)) {
     throw new Problem(401, 'Kullanıcı adı veya parola hatalı.')
   }
-  const token = randomBytes(32).toString('hex')
+  return issueSession(db,String(user.id),lifetime)
+}
+
+export function issueSession(db:DatabaseSync,userId:string,duration:number,prefix=''){
+  const token = prefix + randomBytes(32).toString('hex')
   db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now())
-  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token), user.id, Date.now() + lifetime)
+  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token), userId, Date.now() + duration)
   return token
 }
 

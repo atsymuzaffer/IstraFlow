@@ -30,6 +30,14 @@ export function inAudience(actor: Persona | undefined, w: Workflow) {
   )
 }
 
+export function isActive(workflow: Workflow) {
+  return !workflow.lifecycle || workflow.lifecycle === 'active'
+}
+
+export function canStartProcess(actor: Persona | undefined, workflow: Workflow) {
+  return hasRole(actor, 'Requester') && isActive(workflow) && inAudience(actor, workflow)
+}
+
 export interface Staff extends Persona {
   login: string
   branch: string

@@ -15,6 +15,7 @@ COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/dist-team dist-team
 COPY --from=build /app/server server
 COPY --from=build /app/src/domain src/domain
+COPY --from=build /app/src/lib/workbook.ts src/lib/workbook.ts
 COPY package.json LICENSE THIRD_PARTY_NOTICES.md ./
 RUN chmod -R a+rX server src dist-team package.json LICENSE THIRD_PARTY_NOTICES.md
 USER node

@@ -1,3 +1,6 @@
+import { translatedFields } from '../../domain/captions'
+import { english } from '../../lib/i18n'
+import { EnglishInput } from './EnglishInput'
 import { useEffect, useState } from 'react'
 import {
   ArrowDown,
@@ -16,7 +19,8 @@ import {
 } from 'lucide-react'
 import type { StudioTool } from './studioFields'
 import { StructuredProperties } from './StructuredProperties'
-import type { FormField } from '../../domain/types'
+import { AccessEditor, EventEditor } from './FormBehavior'
+import type { FormField, Role } from '../../domain/types'
 import { computedFormFieldValue, isRequired, validateFormValues } from '../../domain/engine'
 import { FieldRuleEditor } from './FieldRuleEditor'
 import { GridStudio } from './GridStudio'
@@ -32,6 +36,7 @@ import { inputClass, textareaClass } from '../ui/controls'
 import { FormLayout } from '../requests/FormLayout'
 import { StudioCanvas } from './StudioCanvas'
 import { StudioPalette } from './StudioPalette'
+import { WidgetOptions } from './WidgetOptions'
 import { WidthControl } from './FieldWidth'
 import { useStudioFields } from './useStudioFields'
 
@@ -61,16 +66,28 @@ const tools: Record<StudioTool, string> = {
   lookup: 'SQL listesi',
   lines: 'Detay tablosu',
   grid: 'Veri tablosu',
+  search: 'Aramalı liste',
+  tags: 'Etiket seçimi',
+  buttons: 'Seçim düğmeleri',
+  switch: 'Açma kapama anahtarı',
+  rating: 'Yıldız puanı',
+  range: 'Yüzde kaydırıcısı',
+  stepper: 'Artırmalı sayı',
+  scan: 'Barkod ve QR okuyucu',
+  attachment: 'Dosya ve PDF',
+  signature: 'El imzası',
 }
 
-export function FormStudio({ fields, update }: { fields: Field[]; update: (fields: Field[]) => void }) {
+export function FormStudio({ fields, update, roles }: { roles:Role[]; fields: Field[]; update: (fields: Field[]) => void }) {
   const [preview, toggle] = useState(false)
   const [device, resize] = useState<(typeof devices)[number]['name']>('desktop')
   const [values, fill] = useState<Record<string, string>>({})
   const [errors, validate] = useState<Record<string, string>>()
   const [sources, list] = useState<SavedLookup[]>([])
   const [tab, selectTab] = useState('')
-  const pages = formPages(fields, values, tab)
+  const [previewEn,setPreviewEn]=useState(english)
+  const shown=translatedFields(fields,preview && previewEn)
+  const pages = formPages(shown, values, tab)
   const [message, notify] = useState('')
   const studio = useStudioFields(
     fields,
@@ -200,15 +217,19 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
             devices.find((d) => d.name === device)?.size
           }
         >
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={previewEn} onChange={e=>{setPreviewEn(e.target.checked);validate(undefined)}}/>
+            İngilizce önizleme
+          </label>
           <FormTabs names={pages.names} current={pages.current} choose={selectTab} />
           <FormLayout
-            fields={fields.filter((f) => pages.items.includes(f))}
+            fields={shown.filter((f) => pages.items.includes(f))}
             identity={(f) => f.draftId}
             errors={errors}
           >
             {(f) => (
               <FieldControl
-                fields={fields}
+                fields={shown}
                 field={{ ...f, required: isRequired(f, fields, values) }}
                 value={values[f.key] ?? ''}
                 error={errors?.[f.key]}
@@ -225,7 +246,7 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
           )}
           <Button
             onClick={() => {
-              const issues = validateFormValues(fields, values)
+              const issues = validateFormValues(shown, values)
               validate(issues)
               const invalid = fields.find((f) => issues[f.key])
               if (invalid) selectTab(invalid.tab || 'Genel')
@@ -306,6 +327,14 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                       onChange={(e) => patch({ label: e.target.value })}
                     />
                   </label>
+                  <details className="space-y-2 text-xs text-(--fg-2)">
+                    <summary className="cursor-pointer">İngilizce metinler</summary>
+                    <EnglishInput label="İngilizce etiket" max={200} fallback={field.label} value={field.labelEn} change={labelEn=>patch({labelEn})}/>
+                    <EnglishInput label="İngilizce yardım" max={300} fallback={field.help} value={field.helpEn} change={helpEn=>patch({helpEn})}/>
+                    <EnglishInput label="İngilizce yer tutucu" max={200} fallback={field.placeholder} value={field.placeholderEn} change={placeholderEn=>patch({placeholderEn})}/>
+                    <p>Boş bırakılan metinler için varsayılan dil kullanılır.</p>
+                  </details>
+                  <WidgetOptions field={field} tools={tools} patch={patch} changeType={studio.changeType}/>
                   <label className={label}>
                     Değişken adı
                     <input
@@ -324,6 +353,8 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                       onChange={(e) => patch({ tab: e.target.value })}
                     />
                   </label>
+                  <AccessEditor item={field} patch={patch} roles={roles}/>
+                  <EventEditor field={field} fields={fields} patch={patch}/>
                   <StructuredProperties field={field} fields={fields} patch={patch} />
                   {!field.mask &&
                     !field.computed &&
@@ -451,9 +482,9 @@ export function FormStudio({ fields, update }: { fields: Field[]; update: (field
                     />
                   )}
                   {field.type === 'grid' && (
-                    <GridStudio key={field.draftId} field={field} sources={sources} patch={patch} />
+                    <GridStudio roles={roles} key={field.draftId} field={field} sources={sources} patch={patch} />
                   )}
-                  {field.type === 'number' && (
+                  {field.type === 'number' && !['range','rating'].includes(field.widget??'') && (
                     <>
                       <label>
                         <input

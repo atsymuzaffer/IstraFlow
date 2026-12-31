@@ -5,7 +5,7 @@
  * consume these types; a real backend can replace the service later (ADR-0001).
  */
 
-export type NodeType = 'start' | 'form' | 'condition' | 'approval' | 'end' | 'sql' | 'timer' | 'notify'
+export type NodeType = 'start' | 'form' | 'condition' | 'approval' | 'end' | 'sql' | 'timer' | 'notify' | 'automation'
 
 export interface Position {
   x: number
@@ -44,7 +44,27 @@ export interface FieldCondition {
   value: string
 }
 
-export interface FormField {
+export interface FieldAccess {
+  viewRoles?: string[]
+  editRoles?: string[]
+}
+
+export interface FormEvent {
+  when: 'open' | 'change' | 'button' | 'submit'
+  action: 'message' | 'clear' | 'load' | 'block'
+  source?: string
+  condition?: FieldCondition
+  message?: string
+  captionEn?: string
+  caption?: string
+}
+
+export interface FormField extends FieldAccess {
+  labelEn?: string
+  helpEn?: string
+  placeholderEn?: string
+  events?: FormEvent[]
+  tools?: Partial<Record<'add' | 'copy' | 'delete' | 'import' | 'export', boolean>>
   grid?: import('./grid.ts').GridColumn[]
   tab?: string
   fill?: { from: string; column: string }
@@ -52,6 +72,10 @@ export interface FormField {
   /** Legacy flag for forms created before the responsive grid. */
   half?: boolean
   span?: number
+  tabletSpan?: number
+  phoneSpan?: 6 | 12
+  framed?: boolean
+  widget?: import('./widgets.ts').Widget
   newRow?: boolean
   help?: string
   placeholder?: string
@@ -105,6 +129,10 @@ export interface ConditionNode extends NodeBase {
 }
 
 export interface ApprovalConfig {
+  approveEn?: string
+  rejectEn?: string
+  returnEn?: string
+  actions?:import('./automation.ts').ReviewAction[]
   role: string
   returnLabel?: string
   approveLabel?: string
@@ -140,7 +168,13 @@ export interface NotificationNode extends NodeBase {
   config: { message: string }
 }
 
+export interface AutomationNode extends NodeBase {
+  type:'automation'
+  config:import('./automation.ts').Automation
+}
+
 export type WorkflowNode =
+  | AutomationNode
   | TimerNode
   | NotificationNode
   | SqlNode
@@ -162,6 +196,8 @@ export interface Edge {
 }
 
 export interface Workflow {
+  printLayout?: import('./print.ts').PrintLayout
+  folder?: string
   audience?: {roles:string[];branch:string;department:string}
   lifecycle?: 'active' | 'draft' | 'archived'
   familyId?: string
@@ -200,11 +236,15 @@ export type ExecutionStatus = 'running' | 'approved' | 'rejected' | 'failed' | '
 
 /** Immutable copy of the workflow graph taken at submission time. */
 export interface WorkflowSnapshot {
+  printLayout?: import('./print.ts').PrintLayout
   nodes: WorkflowNode[]
   edges: Edge[]
 }
 
 export interface Execution {
+  parent?: {executionId:string;nodeId:string;name:string;wait:boolean}
+  variables?:Record<string,import('./automation.ts').Variable>
+  coverage?: {node:string; plan:string; recipient:string; person:string; ends:number}
   delegateId?: string
   returned?: boolean
   votes?: {role:string;actor:string}[]
@@ -237,6 +277,7 @@ export interface Persona {
 }
 
 export type HistoryEventType =
+  | 'automated'
   | 'returned'
   | 'corrected'
   | 'timer-fired'

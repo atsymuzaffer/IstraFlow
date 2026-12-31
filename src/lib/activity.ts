@@ -31,7 +31,7 @@ export function searchHistory(state: AppState, query: string) {
     if (!request) return []
     const title = requestTitle(request)
     const text = [title, request.id, requestStatusLabel(request.status), event.actor,
-      event.data?.comment, event.data?.recipient, event.data?.name, event.at]
+      event.data?.actionLabel, event.data?.outcome, event.data?.comment, event.data?.recipient, event.data?.name, event.at]
       .join(' ').toLocaleLowerCase('tr')
     return terms.every(term => text.includes(term)) ? [{ request, event, title }] : []
   })

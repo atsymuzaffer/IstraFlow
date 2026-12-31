@@ -9,6 +9,10 @@ export function checkResubmission(state: AppState, actor: Persona, sourceId: str
   const source = state.requests.find(r => r.id === sourceId && r.ownerId === actor.id)
   if (!source) throw new Problem(403, 'Bu talebi yeniden gönderemezsiniz.')
   const original = state.executions.find(e=>e.requestId===sourceId)
+  if (original && (original.parent || state.executions.some(e=>e.parent?.executionId===original.id)))
+    throw new Problem(422,'Bağlı talebi tekrar göndermeden önce yöneticinize başvurun.')
+  if (original && state.historyEvents.some(e=>e.executionId===original.id &&
+    original.workflowSnapshot.nodes.some(n=>n.id===e.nodeId && n.type==='automation'&&n.config.kind==='http')))throw new Problem(422,'HTTP işlemi olan talebi yeniden göndermeden önce yöneticinize başvurun.')
   if (original && state.historyEvents.some(e=>e.executionId===original.id &&
     original.workflowSnapshot.nodes.some(n=>n.id===e.nodeId && n.type==='sql'))) {
     throw new Problem(422,'SQL işlemi bulunan başvuruyu tekrar göndermeden önce yöneticinize başvurun.')
@@ -38,6 +42,9 @@ export function updateRequest(db: DatabaseSync, state: AppState, actor: Persona,
   const allowed = input.action === 'delegate' || input.action === 'claim' ? assigned : owner || (input.action === 'comment' && assigned)
   if (!request || !execution || !allowed) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
   if (execution.status !== 'running') throw new Problem(422, 'Talep zaten sonuçlandı.')
+  if(input.action==='cancel' && db.prepare('SELECT 1 FROM deliveries WHERE execution=?').get(execution.id))throw new Problem(422,'HTTP işlemi başlatılmış talep geri çekilemez.')
+  if (input.action==='cancel' && state.executions.some(e=>e.parent?.executionId===execution.id))
+    throw new Problem(422,'Bağlı iş başlatıldıktan sonra talep geri çekilemez.')
   if (input.action==='cancel' && state.historyEvents.some(e=>e.executionId===execution.id &&
     execution.workflowSnapshot.nodes.some(n=>n.id===e.nodeId && n.type==='sql'))) {
     throw new Problem(422,'SQL adımına ulaşılan talep geri çekilemez.')

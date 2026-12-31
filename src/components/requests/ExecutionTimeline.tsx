@@ -1,3 +1,4 @@
+import { displayFields } from '../../lib/displayFields'
 import { english, t } from '../../lib/i18n'
 import type {
   ConditionOperator,
@@ -6,7 +7,7 @@ import type {
   Persona,
   WorkflowNode,
 } from '../../domain/types'
-import { formFieldsOf, nodeById, toNumber } from '../../domain/engine'
+import { nodeById, toNumber } from '../../domain/engine'
 import { formatDateTime, formatTryDetail } from '../../lib/format'
 import {
   formatNumericValue,
@@ -16,7 +17,7 @@ import { nodeDisplayLabel } from '../../lib/workflowNodes'
 import { roleLabel } from '../../lib/trLabels'
 
 const NODE_DOT_VARS: Record<WorkflowNode['type'], string> = {
-  timer:'var(--node-condition)', notify:'var(--node-form)',
+  automation:'var(--node-approval)', timer:'var(--node-condition)', notify:'var(--node-form)',
   sql:'var(--node-form)', start: 'var(--node-start)',
   form: 'var(--node-form)',
   condition: 'var(--node-condition)',
@@ -63,7 +64,7 @@ function conditionExplanation(event: HistoryEvent, execution: Execution): string
   const node = nodeById(execution.workflowSnapshot, event.nodeId ?? null)
   if (!node || node.type !== 'condition') return null
 
-  const fields = formFieldsOf(execution.workflowSnapshot)
+  const fields = displayFields(execution.workflowSnapshot)
   const field = fields.find((candidate) => candidate.key === node.config.rule.field)
   const fieldLabel = field?.label ?? node.config.rule.field
   const monetary = isMonetaryFieldKey(node.config.rule.field)
@@ -107,13 +108,16 @@ function conditionExplanation(event: HistoryEvent, execution: Execution): string
 function eventTitle(event: HistoryEvent, execution: Execution): string {
   const label = nodeLabel(execution, event.nodeId)
   const step = nodeById(execution.workflowSnapshot, event.nodeId ?? null)
+  if (step?.type==='automation' && event.type==='rejected') return label+' / Bağlı iş reddedildi'
   if (step?.type==='approval') {
+    if(event.type==='approved' && event.data?.actionLabel)return label+' / '+event.data.actionLabel
     if (event.type==='approved' && step.config.approveLabel) return label+' / '+step.config.approveLabel+' (onaylandı)'
     if (event.type==='rejected' && step.config.rejectLabel) return label+' / '+step.config.rejectLabel+' (reddedildi)'
     if (event.type==='node-entered' && step.config.quorum) return label+' / '+(1+(step.config.parallel?.length??0))+' rolden '+step.config.quorum+' onay gerekli'
     if (event.type==='node-entered' && (step.config.approveLabel || step.config.rejectLabel || step.config.parallel?.length)) return label+' / '+[step.config.role,...step.config.parallel??[]].map(roleLabel).join(', ')
   }
   switch (event.type) {
+    case 'automated':return label+' / '+event.data?.outcome
     case 'returned': return 'Düzeltme için başvurana iade edildi'
     case 'corrected': return 'Başvuru düzeltildi ve süreç yeniden başladı'
     case 'timer-fired': return label+' süresi doldu'
@@ -135,6 +139,7 @@ function eventTitle(event: HistoryEvent, execution: Execution): string {
       if (!node) return 'Akış ilerledi'
       if (node.type === 'timer') return label+' / '+node.config.minutes+' dakikalık bekleme başladı'
       if (node.type === 'notify') return 'Başvurana bildirim — '+node.config.message
+      if (node.type === 'automation') return label + ' işlemi başladı'
       if (node.type === 'sql') return label+' adımına geçildi'
       if (node.type === 'start') return t('Akış başlatıldı')
       if (node.type === 'form') return t('Form bilgileri işlendi')

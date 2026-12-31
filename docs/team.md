@@ -25,6 +25,31 @@ TLS at a trusted reverse proxy and set ISTRA_SECURE=1 to require HTTPS cookies.
 Sessions expire after eight hours. The in-process login limit applies to the
 connecting address, shared by all clients behind a proxy.
 
+## User portal and management
+
+Staff sign in to **İş merkezim**. Open **Süreçler** in the sidebar, expand a
+folder and select the process name. On phones use the bottom **Süreçler**
+button. On tablets use the folder tree icon. Searching opens matching branches
+temporarily. Clearing search restores the previous folder selection.
+
+The selected form opens in the workspace. Use **Taslağı kaydet** to save work
+and **Taslağa dön** in the work center to resume it. Opening a form creates no
+request. Select **Talebi Oluştur** to submit, then track progress in **Talepler**.
+The work center also offers pins, pending reviews and personal history.
+
+Accounts with management permissions land on their first authorized tool.
+**Kullanıcı portalı** switches to everyday work. **Yönetim alanı** returns to
+the management tools. Admins also need the Requester role to start a process.
+
+In **Akış Tasarımı**, open **Başlatma yetkisi** on a draft. Set **Katalog klasörü**
+to a path such as `Bilgi Teknolojileri / Servisler`. Empty paths use the
+department or the general folder. Choose the branch, department and additional
+roles, save and publish. Folder names only group entries. Start rights apply
+to each published process separately. Review access and personal history do
+not confer start rights. Refresh an open portal after a publication.
+
+[Desktop portal](screenshots/team/portal.png) · [Start form](screenshots/team/portal-form.png) · [Phone menu](screenshots/team/portal-mobile.png) · [Management](screenshots/team/portal-management.png)
+
 ## API
 
 POST JSON with X-Istra set to 1 to /api/login (login, password) or /api/logout
@@ -50,10 +75,121 @@ new submissions. Requests retain the original workflow ID and graph snapshot.
 Each family has at most one open draft. Archived versions remain available for
 inspection and as sources for new versions.
 
+### Connect or redirect steps
+
+In **Akış Tasarımı**, open a draft and choose **Düğümleri bağla**. Select
+a source, an output branch when applicable, and a target. Choose **Bağla**.
+Selecting a connection on the canvas first preselects that output. The
+[connection editor](screenshots/team/connect-condition.png) lists destinations
+by name. It excludes the start, the source itself and existing connections
+from that source.
+
+You can also drag from a right output onto the destination card or its left
+input, or click the two ports in sequence. If a single output already has
+a destination, the editor shows it first. **Hedefi değiştir** keeps the connection ID and condition branch.
+Escape cancels the change. **Bağlantıyı kaldır** keeps both nodes. Recheck
+the graph after removing a link, especially if a decision uses that link.
+
+## Connected processes in the team pilot
+
+An automation step (**Süreç işlemi**) can start separate requests, store a typed
+value, read a saved SQL list or choose a route. Add it to an existing connection
+using **Araya adım ekle**. For multiple exits, choose **Yeni bağlantı** in
+**Düğümleri bağla** for each destination or drag from the output handle.
+The standalone demo has no server worker for these operations.
+
+### Walkthrough with purchasing, warehouse and production
+
+1. Publish two processes called **Depo kontrolü** and **Fabrika planlama**.
+   The general template gives both a required subject field. Choose the
+   appropriate approval role for each. The original applicant must have
+   permission to start both processes.
+2. Create a purchasing draft. Select **İnceleme** and add a custom action
+   (**Özel işlem ekle**) called **Üretime aktar**. Choose a stable code such as
+   `release`, require a reason and save. Standard approval remains available.
+3. To send only this action to production, insert **Süreç işlemi** after the
+   review and select **Çoklu karar**. Connect one exit to the process group
+   described below and a separate exit to a normal review or end step.
+   Choose the prior decision as the source, select **Üretime aktar** on the
+   group exit and leave the other exit blank as the default. Without a
+   decision step, all accepting buttons follow the same outgoing connection.
+4. On the group step choose **Bağlı süreç başlat** and add two branches
+   with **Kol ekle**. Choose each published version, give it a distinct name
+   and check the mappings. Required fields with matching keys and types are
+   suggested automatically. The values come from the latest validated form.
+   Leave **Tamamlanmasını bekle** checked for both. Set a 24-hour timeout.
+   Connect the success exit to the next step.
+5. Use **Akışı dene** to try a decision. The preview leaves the workspace
+   untouched. It models successful required branches, skips writes and stops
+   before an external read. It does not authorize actions or verify reasons.
+6. Publish and submit as a requester. Complete the purchasing review with
+   **Üretime aktar** and a reason. In **Talepler**, open the parent request
+   and inspect **Akış yolu** and **Bağlı talepler**. Follow each link to see
+   the corresponding decisions. Refresh when updates are announced. The
+   parent advances once both required branches approve, in either order.
+
+![Two open branches awaiting approval in a purchasing request](screenshots/team/linked-requests.png)
+
+[Designer](screenshots/team/linked-designer.png) /
+[Preview](screenshots/team/linked-preview.png) /
+[Mobile history](screenshots/team/linked-mobile.png)
+
+### Rules for operators and designers
+
+- A single-role approval accepts up to ten extra actions. A required extra
+  role is checked in addition to the active assignment. The server validates
+  reasons and required fields after applying permitted edits. Changing a
+  caption preserves routing. Changing a code requires updating its routes.
+- **Değişken ata** snapshots a normalized form value as text, number, date,
+  Boolean or table. Values are scoped to one execution and cleared on
+  correction. A child receives only explicitly mapped inputs. Its status
+  controls the join. Child edits never overwrite the parent form.
+- **SQL verisi oku** requires source permission in the designer. It runs an
+  immutable saved list with the original applicant's current user, branch,
+  department and form selection filters. A scalar must have one row within
+  the saved limit. The count is the number of rows returned within that
+  limit. A table has `value`, `label` and the configured extra columns,
+  subject to the usual 100-row and 48,000-character grid limits. An empty
+  result and a failed read have separate optional exits. Either stops the
+  process by default. Raw SQL results stay on the server unless deliberately
+  mapped into a child form. Review the receiving audience before mapping.
+- **Çoklu karar** compares a scalar field, variable or decision code to
+  distinct exact values. Leave one exit blank for unmatched values. Dates
+  use YYYY-MM-DD, numbers use a decimal point and Booleans use `true` or
+  `false`. Every incoming path must first assign the selected variable.
+- A group can have up to 12 branches. A request tree can have 32 descendants
+  and six levels below the root. Versions are pinned. If a target is retired
+  before launch, republish the parent with a valid target. The whole group
+  fails to start if a target is unavailable or unauthorized, a mapping is
+  invalid or a required value is missing. Private fields and partially
+  visible tables cannot be forwarded. Child entry forms with SQL lookups
+  or autofill are currently unsupported. Use a separate read step to supply those values.
+- An unchecked branch runs independently. A required branch rejection,
+  cancellation, failure or timeout stops the normal path. Under **Sorun
+  yaşanırsa**, each outcome can instead open a separate human approval.
+  Other children keep their own lifecycles. Late completions never reopen a
+  resolved join. The timeout runs from group entry and is checked on
+  transitions and by the 15-second worker.
+- Linked requests retain separate IDs, snapshots and timelines. A link
+  never grants access. After launch the parent cannot be withdrawn or
+  returned for correction. Linked requests cannot use one-click
+  resubmission. To review a failure, inspect the affected child's history
+  with an authorized account.
+- For an ERP write after the join, put **SQL değiştirici** on the success
+  exit, bind `@_requestId` and enforce uniqueness at the target. The journal
+  claims each execution and step once. Recovery checks resume waiting
+  groups but never replay parked SQL writes. Inspect uncertain outcomes
+  using the [write journal](#sql-write-journal-and-operator-reviews).
+
+Run `node --test server/processes.test.ts` for the integration cases.
+After `npm run team:build`, run `node scripts/verify-processes.mjs` for
+the two-child browser example. It uses temporary accounts and a disposable
+workspace. This check also runs under `npm run verify:team`.
+
 ## Request operations
 
 Owners and current approvers can add comments from the request detail while a
-request runs. Owners can withdraw a running request. A rejected, withdrawn or
+request runs. Owners can withdraw a running request before SQL writes or child launches. A rejected, withdrawn or
 failed request can be edited and submitted once more as a new request linked
 to the original. The new form uses the current published version in the same
 family. The original history is immutable. A withdrawn request cannot be approved.
@@ -228,6 +364,42 @@ logic, not an access boundary. Detail rows contain a description, positive
 integer quantity and unit price with up to two decimal places. Totals are
 computed in cents. Detail and multi-select values use JSON strings, subject
 to the 4096-character per-field limit. The total is a display value.
+
+### Arrange a responsive row
+
+Open [**Satır şablonları**](screenshots/team/row-templates.png) in **Form tasarla**.
+Pick a pattern such as **4 + 8**. Choose **Yeni satır ekle** to add two text
+fields after the selection, then set **Alan türü** on each. To arrange existing
+fields, select the first and Shift-click the last, or use **Birden fazla seç**.
+Choose **Seçime uygula**. The number of adjacent fields must match the pattern
+and they must share a tab and section. **Geri al** reverses the whole edit.
+
+Use **Alan genişliği** for the base size. **Tablet genişliği** overrides it
+between 480 and 767 pixels of available form width. Below 480 pixels fields
+stack unless **Telefon genişliği** is set to 6 / 12. A narrow side panel can
+therefore use the phone layout even on a desktop. **Kart içinde göster**
+adds a border and padding. Check the three sizes with **Formu dene**.
+
+### Choose an input control
+
+**Araç ara** searches all five toolbox groups, including collapsed groups.
+Add a control by clicking or dragging. For compatible existing fields,
+**Giriş görünümü** changes the editor while keeping the underlying type.
+
+| Control | Stored value |
+| --- | --- |
+| Aramalı liste | Single option or SQL lookup key. Enter selects the only matching result. |
+| Etiket seçimi | Multiple choices, encoded as a JSON array string. |
+| Seçim düğmeleri | One radio choice. |
+| Açma kapama anahtarı | Checkbox value `yes` when on. |
+| Yıldız puanı | Integer from 1 to 5. |
+| Yüzde kaydırıcısı | Integer from 0 to 100. |
+| Artırmalı sayı | Nonnegative number with controls to add or subtract one. |
+
+See the same example in the [desktop portal](screenshots/team/widget-form.png)
+and [phone layout](screenshots/team/widget-phone.png). Search filters the
+options already loaded for that field. It never sends the search phrase
+to the database. SQL lists retain the saved lookup permissions and limits.
 
 ## Reports and recovery
 
@@ -674,7 +846,7 @@ tasks. No form values or individual names are included. The CSV columns
 are unchanged.
 
 **Upgrade**. Stop the service and make a verified, private backup before
-opening an existing workspace with schema 9. The upgrade adds a mail delivery
+upgrading a workspace to schema 10. The schema 9 migration adds a mail delivery
 journal even when mail is disabled. Older servers cannot open this database.
 Restore the earlier backup if rolling back. Keep mail disabled during recovery
 until the restore boundary has been checked for possible duplicate messages.
@@ -761,3 +933,440 @@ column disappeared, the editor preserves its name, disables preview and
 save, and marks the missing selection. Replace the missing mapping or
 remove an obsolete extra column explicitly. This does not change any
 previously published workflow.
+
+## Studio tools and team operations
+
+Use the team build and a dedicated database. Back up the database before
+starting the updated service. Schema 10 adds draft history, outbound delivery
+receipts, scheduled forms, leave plans and personal dashboards. A server with
+an older schema requires the corresponding backup. Active plans contain form
+values and dashboards store filter text. Protect these files as company data.
+
+### Draft editing and rehearsal
+
+In **Akış Tasarımı**, choose a draft. The layout tool arranges steps in
+columns. Select a step other than Start and use the copy and paste buttons
+or Ctrl/Cmd+C and Ctrl/Cmd+V. Paste duplicates the selected source step as
+currently saved in this draft, with new identifiers and no edges. Reconnect
+the copy and check its conditions, variable references and data mappings.
+Apply local edits in the inspector before using these tools.
+
+Ctrl/Cmd+Z undoes a saved draft edit. Ctrl/Cmd+Shift+Z or Ctrl+Y redoes it.
+History retains the last 25 changes by the latest editor. A divergent edit
+drops redo history. A different editor's change or publication closes the
+previous history. **Akışı dene** evaluates the saved graph with sample inputs.
+After the first run, changing input updates the path. Step through it or play
+the sequence. Select alternative exits to check failure handling. A rehearsal
+does not submit requests, send messages or contact SQL or HTTP services.
+Reads pause at the query unless a configured alternative is selected.
+[View a rehearsal](screenshots/team/rehearsal.png).
+
+### Outbound REST and webhooks
+
+An operator can set `ISTRA_HTTP_CONFIG` to the absolute path of a protected
+JSON file outside the repository and web root. For containers mount the
+file read-only and use its container path. With no file there are no targets.
+The following example uses non-routable sample destinations.
+
+```json
+[
+  {
+    "id": "production_event",
+    "url": "https://events.example.invalid/production",
+    "method": "POST",
+    "webhook": true,
+    "bearerVariable": "PRODUCTION_EVENT_TOKEN",
+    "fields": ["subject"]
+  },
+  {
+    "id": "inventory_update",
+    "url": "https://inventory.example.invalid/requests",
+    "method": "PATCH",
+    "fields": ["subject", "quantity"]
+  }
+]
+```
+
+Provide the optional bearer credential through the named server environment
+variable. Keep endpoint IDs stable and unique. Existing versions resolve IDs
+against the current file at run time. Give a changed destination a new ID.
+Only authorize trusted HTTPS endpoints. GET sends selected fields as query
+parameters, which can appear in access logs. POST, PUT, PATCH and DELETE send
+a JSON object. A webhook uses POST with `event` set to `workflow.step`,
+`requestId`, `entry` and a `data` object containing the selected values.
+
+A designer needs design, data sources and write privileges. Add a process
+operation, select **REST API / Webhook**, choose an alias and select permitted
+form keys. Restricted fields cannot be published for delivery. The server
+uses the latest saved form values. It follows the normal exit for HTTP 2xx.
+Connect a second exit and select it in **Hata olursa** to route failures for
+review. With no failure exit the request fails. Response bodies are discarded.
+The worker blocks redirects and times out after 10 seconds. Each step entry
+has a durable claim and an `Idempotency-Key` header. An interrupted attempt
+with unknown outcome is never retried automatically. Check the receiver
+before any manual recovery. A failure branch should lead to review when a
+call might already have changed external data.
+
+### ERP purchase order pilot
+
+Back up the stopped Team database before upgrading. Opening it upgrades schema
+11 to 12 and adds a nullable order reference to `deliveries`. Restore the backup
+with the previous release if reverting. Reconcile orders created after the backup
+with the receiving system before restarting work.
+
+Use the HTTP configuration above and add this object to its array. Store the
+token in the service environment. Keep it out of the JSON and browser. Only
+grant the token permission to create orders on the intended system.
+
+```json
+{
+  "id": "purchase_orders",
+  "operation": "purchaseOrder",
+  "url": "https://erp.example.invalid/orders",
+  "method": "POST",
+  "bearerVariable": "ERP_ORDER_TOKEN",
+  "fields": ["product", "quantity", "unitPrice"]
+}
+```
+
+In a draft of the purchase workflow, insert a process operation on the link
+from the final approval to the end. Select **REST API / Webhook**, then
+**ERP siparişi / purchase_orders**. The three fields are locked. Use required,
+unrestricted fields named `product` (text), `quantity` and `unitPrice` (numbers).
+Each branch that should send an order needs its own step. In the sample workflow
+these are the low-value manager exit and the high-value finance exit. A branch
+without the step finishes without sending anything.
+
+The receiver must support this contract or use an adapter. Configure the currency
+and supplier on the receiving side for this single-item pilot. Use a sandbox first.
+
+- Accept an authenticated HTTPS POST with JSON such as
+  `{"requestId":"example-123","product":"Kablo","quantity":2,"unitPrice":3}`.
+  The approved product must contain 1–256 characters, quantity must be a positive
+  integer and unit price must be positive and at most 1 trillion.
+- Enforce uniqueness on the `Idempotency-Key` header (`purchase-<requestId>`)
+  in the ERP transaction too. Never use another generic endpoint for the same order.
+- Confirm creation with HTTP 200 or 201 and an `X-Order-Id` response header such
+  as `PO-42`. Use 1–64 ASCII letters, digits, dots, underscores or hyphens, starting
+  with a letter or digit. Send only a reference safe for request participants.
+  Response bodies are ignored.
+- Inspect the request history for the reference. For a timeout (10 seconds),
+  pending response, missing reference or other failure, the workflow stops.
+  Check the ERP using the request ID before taking manual action. A new request
+  gets a new key. The original delivery is never automatically resent.
+
+The SQLite journal records the key, execution, node, start time, delivery status,
+HTTP code and confirmed reference. A crashed worker leaves a claim which becomes
+uncertain on processing after 60 seconds. Never delete a claim to force a retry.
+Run `node --test server/operations.test.ts` for the offline receiver checks.
+
+### Scheduled starts
+
+Open a published form in the user portal, enter the values and enable
+**Zamanlayarak başlat**. The browser converts local time to an instant.
+Choose one run, every 24 hours or every 168 hours. The first run must be in
+the next two years. Each owner can have 50 active plans. The server checks
+every 15 seconds, coalesces missed runs into one and keeps the original UTC
+cadence. A plan targets its original version. At each run it rechecks the
+owner, audience, form rules and SQL options. If validation fails it stops
+the plan. Review or cancel plans under **İş merkezim → Zamanlanmış süreçlerim**.
+Cancelling a plan leaves requests already opened in place.
+
+[View a scheduled start](screenshots/team/plan-request.png)
+
+### Organization and leave
+
+With account management permission, use **Kullanıcılar** to search the
+organization tree, open accounts, edit one row in the permission matrix
+or schedule coverage. The existing account protections apply and a permission
+change closes the affected user's sessions. Use the account editor to change
+the primary manager, transfer work or change administrator status.
+
+Leave dates include the last day in Türkiye time. Choose two active users
+with a shared approval role. Coverage applies only to individually assigned
+tasks of that role, including new assignments during the period. Shared
+queues, parallel approvals, original deadlines and the ban on self-approval
+remain in force. Overlapping leave and onward coverage are blocked. Ending
+or cancelling a plan returns unfinished covered tasks to the original
+eligible assignee. History records each change.
+
+[View the permission matrix](screenshots/team/role-matrix.png) ·
+[View a leave plan](screenshots/team/absence.png)
+
+### Personal dashboards and SQL reports
+
+Open **Şirket raporları → Pano ve SQL raporları**. Each reporting account
+can save up to 12 cards and reorder them by drag handle or arrow button.
+**Yeni rapor** offers a table, KPI or bar chart. Choose columns in order,
+a text filter, source ordering and optionally a group and count, sum or
+average. Calculations ignore empty numeric cells and round to four decimals.
+The process summary has one row per process version.
+
+SQL reports require the data sources permission as well. Use an existing
+read-only SQL list with explicit exposed columns. The server applies its
+profile filters and row limit first. Report filters, ordering and aggregates
+operate on those returned rows, up to 500. Lists that need a parent selection
+are excluded. A report on a limited list cannot establish a full-database
+total. For full totals expose a suitable aggregate view through the SQL
+configuration. Preview the report, then save it to the personal board.
+The export permission adds Excel and PDF to each card. Downloads run the
+query again and may include newer data. Excel treats user text as literal
+strings. PDF includes Turkish glyphs, repeated column headings and row numbers.
+
+[View a webhook step](screenshots/team/webhook-step.png) ·
+[View the report editor](screenshots/team/report-editor.png) ·
+[View the personal board](screenshots/team/personal-board.png)
+
+Run `npm test`, `npm run team:build` and `npm run verify:team`. The dedicated
+browser checks in `scripts/verify-operations.mjs` use a temporary workspace
+and the built-in stock list. Server tests use a simulated HTTP receiver.
+
+## Form capture, documents and pivot reports
+
+**Upgrade to schema 11.** Stop the team server and take a private, verified
+backup before upgrading. Run `npm ci` with Node 24 and rebuild the team client.
+Opening the database adds a table for binary form uploads and an owner index.
+Backups contain uploaded documents and signature strokes. Keep them private.
+Restore the earlier backup to roll back the schema.
+
+### Collect a service record
+
+1. In a draft form, add **Barkod ve QR okuyucu**, **Dosya ve PDF** or
+   **El imzası** under **Saha ve belge**. Mark fields as required where needed.
+   Authorize approval edits on the relevant step.
+2. Scan with the camera on HTTPS or localhost, select a PNG, JPEG or WebP
+   image up to 10 MiB, use a keyboard scanner or enter the code manually.
+   Decoding runs locally. Only the resulting single line of text is saved.
+3. Choose one PDF, PNG or JPEG per attachment field, up to 1 MiB. The form
+   designer uses a temporary local preview. A real form uploads immediately,
+   before submission. The server checks extension, file signature, size and
+   owner, with a limit of 60 uploads per account per hour. Uploads remain in
+   the database even if the form is abandoned or the file is replaced.
+   Plan storage and retention accordingly. Use a malware scanning process
+   before accepting untrusted uploads. File type checks alone cannot establish
+   that an attachment is safe.
+4. The uploader and users who can see the corresponding attachment in a
+   request can preview or download it. The PDF viewer renders one page at
+   a time. Use unencrypted PDFs. The handwritten mark stores bounded drawing
+   coordinates. It provides a visual acknowledgment and offers no identity
+   verification or qualified electronic signature.
+5. In a grid, change a column to **Alt tablo** and enable **Özel alt tablo**.
+   Configure up to 20 child columns using text, numbers, dates, checkboxes,
+   choices and formulas. Child rows inherit the parent detail column's access.
+   Each child grid supports 100 rows within 16,000 characters and the whole
+   parent grid must fit in 48,000 characters. Existing fixed line items remain
+   available with the option disabled.
+
+### Design and print a document
+
+In the draft toolbar, choose **Belge tasarla**. Drag fields, headings, text,
+dividers and request information onto the page or select an item to append
+it. Use the arrows to reorder blocks. Check **Yarım** on adjacent blocks to
+place them side by side. Preview and save up to 60 blocks before publishing.
+Remove references to deleted fields before publishing again.
+
+Each submission keeps its layout with the workflow snapshot. Open **Belge
+önizle** from the request or approval and use **Yazdır / PDF** for an A4 copy
+of saved values. Save pending edits before printing. The copy shows visible
+fields, signatures, detail rows and an attachment indicator. Download the
+original attachment separately. A workflow without a custom layout uses
+all visible fields in form order.
+
+### Run a parameterized pivot
+
+Under **Şirket raporları → Pano ve SQL raporları**, create a report on a saved
+independent SQL list. Existing report, source and export permissions apply.
+Each report accepts up to four parameters on exposed columns. Give each one
+a label and comparison, then set a default or require a value at run time.
+User values are bound alongside the source's profile constraints before
+its row limit. Database type and collation determine comparisons. The ordinary
+contains filter and aggregation apply to the returned sample. Runtime values
+stay in the current card until it is reloaded. Only configured defaults persist.
+
+Choose **Pivot tablo**, two different axes and a count, sum or average.
+The table supports up to 20 distinct column values. Narrow the query if
+there are more. Row, column and overall averages use the underlying numeric
+values. The Excel and PDF actions re-run the authorized query with the applied
+parameters, so later source changes may affect downloads.
+
+See the [layout editor](screenshots/team/document-layout.png),
+[completed service form](screenshots/team/document-preview.png) and
+[stock pivot](screenshots/team/pivot-table.png) with synthetic data.
+Run `CHROMIUM_PATH=/usr/bin/chromium node scripts/verify-documents.mjs`
+after the team build to replay this example in a temporary workspace.
+
+## Personal Kanban and deadline calendar
+
+Open **İş merkezim** and choose **Liste**, **Kanban** or **Takvim** under
+**Bekleyen işlerim**. The same queue, process and search filters apply across
+views. The board and calendar use all matches across list pages. Access stays
+scoped to the current account.
+
+- **Kanban** groups shared, assigned, overdue and returned tasks. Drag the
+  handle of a shared task to **Bana atanan** or select **Üstlen**. The server
+  rechecks the active assignment, role and deadline. Parallel approvals and
+  expired tasks cannot be claimed. A claim preserves the original due time
+  and writes a history event. Open **İşleme al** to make a decision.
+- **Takvim** counts approvals on their local due date. The number beside the
+  month counts work due that month. Choose a day to open its agenda or use
+  **Son tarihe git** to jump across months. Returned requests have no approval
+  deadline and appear separately for their owner. Switching views, selecting
+  a day and navigating months leave the workflow untouched.
+
+Examples with a synthetic request include the [personal board](screenshots/team/work-board.png),
+[monthly agenda](screenshots/team/work-calendar.png) and [mobile calendar](screenshots/team/calendar-mobile.png).
+
+## English workflow captions
+
+The Team designer supports optional English captions for each workflow version.
+Open **Form tasarla**, select a field and expand **İngilizce metinler**. Enter
+a label, help text or placeholder. Use **Formu dene** and switch **İngilizce
+önizleme** on to compare the form without changing the test values. Set column
+headings in the grid editor, including child columns. Button events have their
+own English caption.
+
+In an approval node expand **İngilizce karar adları**. A return translation
+only appears when the original return action is enabled. Each custom action
+has its own English caption. Give each decision a distinct name in both
+languages. Save and publish the draft to apply it to new submissions.
+
+Choose **English (preview)** on the sign-in screen or open the team URL with
+`?lang=en`. Missing captions use the original wording. Standard approve and
+reject actions use their built-in defaults. Existing workflow snapshots,
+choice values, identifiers, permissions and audit records keep their original
+meaning. The English preview does not translate user-entered values,
+free-form messages or the entire management interface.
+
+Compare the [designer](screenshots/team/caption-designer.png),
+[English request form](screenshots/team/caption-form.png) and
+[approval actions](screenshots/team/caption-approval.png) for the same sample workflow.
+
+## Microsoft Entra sign-in
+
+The [Microsoft login button](screenshots/team/entra.png) is optional for the single-process Team server. The public demo does not connect to a directory.
+
+1. Keep a tested, unmapped local administrator for recovery. Create the staff accounts and assign their roles in IstraFlow. Copy each local ID from the user details panel.
+2. Register a single-tenant Web application in Microsoft Entra ID. Use the exact redirect URI `https://team.example.org/api/entra/callback`, replacing the host with your own. Configure the ID token to include security group object IDs in `groups`. The server requests `openid profile`.
+3. Store a file such as `/etc/istraflow/istra-entra.json` outside the repository, readable only by the service. Replace all example IDs. Use the directory tenant ID, application client ID, local IstraFlow user ID, directory user object ID and allowed group object IDs respectively.
+
+```json
+{
+  "tenantId": "11111111-1111-4111-8111-111111111111",
+  "clientId": "22222222-2222-4222-8222-222222222222",
+  "origin": "https://team.example.org",
+  "mappings": [{
+    "userId": "33333333-3333-4333-8333-333333333333",
+    "objectId": "44444444-4444-4444-8444-444444444444",
+    "groups": ["55555555-5555-4555-8555-555555555555"]
+  }]
+}
+```
+
+4. Serve the app at the root of the HTTPS origin without a trailing slash. Redact callback query strings from access logs. Set `ISTRA_SECURE=1`, point `ISTRA_ENTRA_CONFIG` at the file and inject the client secret **value** as `ISTRA_ENTRA_SECRET` using the server's secret store. Never put it in the JSON, browser settings or source control. Restart the server.
+5. Test a permitted user and a user outside the allowed groups. Verify the task list and admin screens match local permissions. Existing local password activation prompts still apply. Test the emergency administrator separately.
+
+Each active account must match one unique directory user and at least one listed group. Missing or oversized group claims are denied. There is no Graph lookup, automatic provisioning or role import. Mapped users cannot sign in with local passwords. Unmapped users retain local sign-in.
+
+Login attempts expire after five minutes. Sessions last one hour and require a new login after a server restart. Group membership is checked at sign-in. Disable the local account for immediate revocation. Signing out of IstraFlow leaves the Microsoft session intact.
+
+Restart after changes. Removing a mapping restores local password access, so disable departing users first. To revert to local sign-in, remove both Entra variables and restart after reviewing local passwords. Keep secure cookies enabled.
+
+## Incoming email review
+
+Phase 11 uses one trusted mailbox relay per Team instance. The relay reads
+the mailbox and calls a webhook. IstraFlow does not poll IMAP, download
+attachments or interpret email as a decision. Outbound SMTP is independent.
+
+1. Back up the stopped database before opening it with this release. Schema
+   13 adds the incoming mail queue. Restore the backup to revert.
+2. Publish a general process with an approval step. Keep the editable text
+   field `subject` and textarea `description`. Choose a requester allowed to
+   start it. Copy their ID from user details. To locate the published version
+   ID, run this from the project directory on the upgraded server with the
+   same `ISTRA_DB` setting as the Team service.
+
+   ```sh
+   node --input-type=module -e "import {openDatabase,readWorkspace} from './server/database.ts'; const db=openDatabase(); console.table(readWorkspace(db).state.workflows.filter(w=>!w.lifecycle||w.lifecycle==='active').map(({name,id})=>({name,id}))); db.close()"
+   ```
+
+3. Set all four service variables and restart. Omit all four to disable new
+   deliveries. Review pending drafts before retiring the workflow or changing
+   the assigned user. Drafts stay bound to their original user and version.
+
+   | Variable | Value |
+   | --- | --- |
+   | `ISTRA_INBOX_ADDRESS` | Monitored mailbox, e.g. review@example.org |
+   | `ISTRA_INBOX_USER` | IstraFlow requester UUID |
+   | `ISTRA_INBOX_WORKFLOW` | Published workflow version ID |
+   | `ISTRA_INBOX_TOKEN` | Unique high-entropy secret, 32–256 printable ASCII characters without spaces |
+
+4. In a trusted relay such as Power Automate, trigger on new messages in the
+   monitored inbox, convert HTML to plain text and POST the following JSON
+   to `https://team.example.org/api/mail/incoming`. Set `Content-Type` to
+   `application/json`, `X-Istra` to `1` and `Authorization` to `Bearer <token>`.
+   Use the actual monitored mailbox for `to` and a stable Internet Message-ID
+   for retries. Build a JSON object with the relay's serializer. Keep the secret
+   in a secret store, mask relay logs and restrict the route to the relay at
+   the HTTPS proxy. Apply rate limits and spam filtering before forwarding.
+
+   ```json
+   {
+     "to": "review@example.org",
+     "from": "sender@example.org",
+     "messageId": "<123@example.org>",
+     "subject": "Maintenance request",
+     "text": "Please inspect the conveyor."
+   }
+   ```
+
+The relay receives HTTP 204 for accepted and repeated deliveries. A 401 indicates
+invalid authentication, 403 can indicate an inactive requester or missing header,
+404 indicates disabled intake and 422 indicates invalid fields or workflow setup.
+Use bare addresses, a single-line subject of 1–200 characters, a Message-ID of
+1–512 printable ASCII characters without spaces and plain text up to 8,000
+characters. Route unsupported mail to manual review. Do not forward extra fields.
+
+The signed-in requester sees up to 50 oldest eligible drafts in **İş merkezim**
+under [E-posta taslakları](screenshots/team/mail-review.png). The list refreshes on focus and every minute.
+Choose **İletiyi incele**, verify the sender independently and edit the form.
+Closing the form keeps the original message. **Talebi Oluştur** submits through
+the regular workflow. **Kaldır** then **Taslağı sil** discards the draft.
+Both actions clear the queue copy of sender, subject and text. The database keeps
+a mailbox/message digest, routing IDs, timestamps and any linked request ID.
+Submitted form values remain in the request. Apply appropriate backup retention.
+
+Run `node --test server/incoming.test.ts` and, after building Team,
+`node scripts/verify-incoming.mjs` to exercise the flow without a real mailbox.
+
+## Process packages
+
+Transfer one workflow definition between Team installations. Open **Akış
+tasarımı** and choose **Süreç paketi** in the toolbar.
+[View the mapping dialog](screenshots/team/packages.png).
+
+1. Select a configured workflow and click **Paketi indir**. Export requires
+   design and export permissions. SQL lookups require source access. SQL writes
+   and HTTP operations also require write access.
+2. Inspect the JSON before sharing. It includes the graph, layout, field rules,
+   translations, role names, audience restrictions, printable template and
+   configured statements. It excludes accounts, requests, attachments,
+   execution history, lookup definitions and server connection settings.
+   Remove sensitive literals from user-authored text, labels or rules before
+   exporting. The file is neither encrypted nor signed.
+3. On the destination, provision the needed roles, saved lists, writable
+   connections, HTTP aliases and child workflows first. Import child processes
+   separately and publish them before mapping parent branches.
+4. Choose **Paket yükle**. Supply a unique process name and explicitly select
+   each local equivalent, even when names match. Preview does not change the
+   workspace. If a choice is missing, provision it and load the file again.
+   The server checks mappings and permissions again when saving.
+5. Choose **Taslak olarak içe aktar**. This creates an independent version 1
+   draft and an audit entry. Existing versions remain unchanged. Check the
+   audience, branch and department strings, form visibility, SQL, target
+   aliases and child mappings. Test the routes before an authorized publisher
+   selects **Yayımla**. Import alone never runs a workflow.
+
+Version 1 accepts up to 200 KB of JSON, 200 nodes and 500 edges. Complete any
+unfinished node settings and resolve workflow errors before transfer.
+Run `node --test server/packages.test.ts` for cross-database checks and
+`node scripts/verify-packages.mjs` after a Team build for the browser flow.

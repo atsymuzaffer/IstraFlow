@@ -1,21 +1,32 @@
+import { exportPackage, loadPackage } from './packages.ts'
+import { mailbox, receive, pendingMail, closeMail } from './incoming.ts'
+import {fromEnvironment,installEntra,cookieValue} from './entra.ts'
+import {uploadFile, readFileFor} from './formFiles.ts'
+import { board,saveBoard,runInput,runReport } from './boards.ts'
+import {leaveList,changeLeave} from './coverage.ts'
+import {changeSchedule,mySchedules} from './schedules.ts'
+import { publicEndpoints } from './delivery.ts'
+import { formFieldsOf } from '../src/domain/engine.ts'
+import { visibleFields, projectValues } from '../src/domain/formAccess.ts'
 import { tableUsage } from './usage.ts'
 import { inspectReviewedTarget, reviewWrite, writeJournal } from './writeReviews.ts'
 import { workspaceView, currentView } from './workspaceView.ts'
 import { notifications } from './notifications.ts'
 import { report, csvReport } from './reports.ts'
 import { z } from 'zod'
-import { inspectWrite, runWrites } from './mutation.ts'
-import { permitted, hasRole, inAudience } from '../src/domain/access.ts'
+import { driveProcesses } from './processes.ts'
+import { inspectWrite } from './mutation.ts'
+import { permitted, hasRole, inAudience, isActive, canStartProcess } from '../src/domain/access.ts'
 import { activate, auditLog, directory, updateStaff } from './staff.ts'
 import express from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { currentUser, digest, lifetime, signIn } from './auth.ts'
 import { dispatch, findReplay, visibleState } from './commands.ts'
 import { columns, connections, formOptions, listLookups, parseLookup, queryLookup, saveLookup } from './lookup.ts'
-import { findWorkflow, isActive } from './workflows.ts'
+import { findWorkflow } from './workflows.ts'
 import { Problem, readWorkspace } from './database.ts'
 
-export function createApp(db: DatabaseSync) {
+export function createApp(db: DatabaseSync, entra=fromEnvironment()) {
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -33,7 +44,7 @@ export function createApp(db: DatabaseSync) {
     }
     next()
   })
-  app.use('/api/files', (req, _res, next) => {
+  app.use(['/api/files','/api/form-files'], (req, _res, next) => {
     currentUser(db, token(req))
     next()
   }, express.json({ limit: '1400kb', inflate: false }))
@@ -43,8 +54,27 @@ export function createApp(db: DatabaseSync) {
   const cookie = secure ? '__Host-istra' : 'istra'
   const options = { httpOnly: true, sameSite: 'strict' as const, secure, path: '/' }
   function token(req: express.Request) {
-    return (req.headers.cookie ?? '').split(/;\s*/).find(c => c.startsWith(cookie + '='))?.slice(cookie.length + 1) ?? ''
+    const value=cookieValue(req.headers.cookie,cookie)
+    if(value.startsWith('sso.') && (!entra || !value.startsWith(entra.sessionPrefix))) return ''
+    return value
   }
+  installEntra(app,db,entra,secure,cookie)
+  app.get('/api/packages/:id',(req,res)=>res.json(exportPackage(db,currentUser(db,token(req)),req.params.id)))
+  app.post('/api/packages/preview',(req,res)=>res.json(loadPackage(db,currentUser(db,token(req)),req.body,false)))
+  app.post('/api/packages/import',(req,res)=>res.json(loadPackage(db,currentUser(db,token(req)),req.body,true)))
+  const inbox = mailbox()
+  app.post('/api/mail/incoming', (req,res) => {
+    receive(db,inbox,req.get('Authorization'),req.body)
+    res.sendStatus(204)
+  })
+  app.get('/api/mail', (req,res) => res.json(pendingMail(db,currentUser(db,token(req)))))
+  app.get('/api/mail/:id', (req,res) => res.json(pendingMail(db,currentUser(db,token(req)),req.params.id)[0]))
+  app.post('/api/mail/:id/discard', (req,res) => {
+    const actor=currentUser(db,token(req))
+    pendingMail(db,actor,req.params.id)
+    closeMail(db,actor,req.params.id)
+    res.sendStatus(204)
+  })
 
   // Bound password derivation work even when many requests arrive concurrently.
   let running = 0
@@ -57,7 +87,7 @@ export function createApp(db: DatabaseSync) {
     attempts.set(ip, [...recent, now])
     running++
     try {
-      const session = await signIn(db, req.body)
+      const session = await signIn(db, req.body, entra?.users)
       db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(token(req)))
       res.cookie(cookie, session, { ...options, maxAge: lifetime }).sendStatus(204)
     } finally {
@@ -68,11 +98,32 @@ export function createApp(db: DatabaseSync) {
     db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(token(req)))
     res.clearCookie(cookie, options).sendStatus(204)
   })
+  app.get('/api/leave',(req,res)=>res.json(leaveList(db,currentUser(db,token(req)))))
+  app.post('/api/leave',(req,res)=>res.json(changeLeave(db,currentUser(db,token(req)),req.body)))
   app.get('/api/staff', (req,res) => res.json(directory(db,currentUser(db, token(req)))))
   app.post('/api/staff', async (req,res) => res.json(await updateStaff(db, () => currentUser(db, token(req)), req.body)))
   app.post('/api/activate', async (req,res) => {
     await activate(db, () => currentUser(db, token(req), true), req.body)
     res.clearCookie(cookie, options).sendStatus(204)
+  })
+  app.get('/api/board',(req,res)=>res.json(board(db,currentUser(db,token(req)))))
+  app.post('/api/board',(req,res)=>res.json(saveBoard(db,currentUser(db,token(req)),req.body)))
+  app.post('/api/board/run',async(req,res)=>{
+    const actor=currentUser(db,token(req))
+    const input=runInput.safeParse(req.body)
+    if(!input.success)throw new Problem(400,'Geçersiz rapor.')
+    const {spec,format}=input.data
+    if(format!=='json'&&!permitted(actor,'export'))throw new Problem(403,'Rapor indirme yetkiniz yok.')
+    const table=await runReport(db,actor,spec)
+    function recheck(){
+      if(JSON.stringify(currentUser(db,token(req)))!==JSON.stringify(actor))throw new Problem(403,'Oturum değişti.')
+    }
+    recheck()
+    if(format==='json')return res.json(table)
+    const {excel,pdf}=await import('./boardExport.ts')
+    const bytes=format==='pdf'?await pdf(spec.title,table):excel(table)
+    recheck()
+    res.attachment('IstraFlow.'+format).send(bytes)
   })
   app.get('/api/reports', (req,res)=>res.json(report(db,currentUser(db,token(req)))))
   app.get('/api/reports/writes', (req, res) => {
@@ -100,6 +151,13 @@ export function createApp(db: DatabaseSync) {
     const actor = currentUser(db, token(req))
     res.json(workspaceView(db,actor,req.query.watch))
   })
+  app.post('/api/form-files',(req,res)=>res.json(uploadFile(db,currentUser(db,token(req)),req.body)))
+  app.get('/api/form-files/:id',(req,res)=>{
+    const actor=currentUser(db,token(req))
+    const file=readFileFor(db,actor,req.params.id,()=>visibleState(readWorkspace(db).state,actor))
+    if(req.query.info==='1')return res.json({name:file.name,type:file.type})
+    res.attachment(file.name).type(file.type).send(file.bytes)
+  })
   app.get('/api/files/:id', (req, res) => {
     const actor = currentUser(db, token(req))
     const state = visibleState(readWorkspace(db).state, actor)
@@ -119,6 +177,10 @@ export function createApp(db: DatabaseSync) {
     if (!permitted(actor, 'sources')) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
     return actor
   }
+  app.get('/api/studio/endpoints',(req,res)=>{
+    writeDesigner(req)
+    res.json(publicEndpoints())
+  })
   app.get('/api/studio/sources', (req, res) => {
     admin(req)
     res.json({ connections: connections(), lookups: listLookups(db) })
@@ -172,7 +234,7 @@ export function createApp(db: DatabaseSync) {
     res.status(201).json(saveLookup(db, admin(req), definition))
   })
 
-  async function loadOptions(req: express.Request, id: string, input:unknown={}) {
+  async function loadOptions(req: express.Request, id: string, input:unknown={}, clientView=true) {
     const actor = currentUser(db, token(req))
     if (!hasRole(actor, 'Requester')) throw new Problem(403, 'Bu işlem için yetkiniz yok.')
     const {state}=readWorkspace(db)
@@ -181,14 +243,19 @@ export function createApp(db: DatabaseSync) {
     const correction=state.requests.some(r=>r.ownerId===actor.id && r.workflowId===id &&
       state.executions.some(e=>e.requestId===r.id && e.returned && e.status==='running'))
     if (!isActive(workflow) && !correction) throw new Problem(409, 'Bu sürüm artık yayında değil. Güncel sürümle yeni bir talep başlatın.')
-    const result=await formOptions(db,actor,workflow, input && typeof input==='object' ? input as Record<string,unknown> : {})
+    const result=await formOptions(db,actor,workflow, input && typeof input==='object' ? input as Record<string,unknown> : {},clientView)
     if (JSON.stringify(currentUser(db,token(req)))!==JSON.stringify(actor)) throw new Problem(403,'Oturum değişti.')
     return result
   }
+  app.get('/api/schedules',(req,res)=>res.json(mySchedules(db,currentUser(db,token(req)))))
+  app.post('/api/schedules',async(req,res)=>{
+    await changeSchedule(db,()=>currentUser(db,token(req)),req.body)
+    res.json({saved:true})
+  })
   app.get('/api/catalog', (req, res) => {
     const actor = currentUser(db, token(req))
     if (!hasRole(actor, 'Requester')) throw new Problem(403, 'Yetkiniz yok.')
-    const available = readWorkspace(db).state.workflows.filter(w => isActive(w) && inAudience(actor, w))
+    const available = readWorkspace(db).state.workflows.filter(w => canStartProcess(actor, w))
     const families = new Set(db.prepare('SELECT family FROM pins WHERE user_id=?').all(actor.id).map(r => r.family))
     const draftTimes = new Map(db.prepare('SELECT workflow,updated FROM drafts WHERE user_id=?').all(actor.id)
       .map(r => [r.workflow, r.updated]))
@@ -200,7 +267,7 @@ export function createApp(db: DatabaseSync) {
   app.post('/api/catalog/:id', (req, res) => {
     const actor = currentUser(db, token(req))
     const workflow = findWorkflow(readWorkspace(db).state, req.params.id)
-    if (!hasRole(actor, 'Requester') || !isActive(workflow) || !inAudience(actor, workflow)) {
+    if (!canStartProcess(actor, workflow)) {
       throw new Problem(403, 'Yetkiniz yok.')
     }
     if (typeof req.body?.pinned !== 'boolean') throw new Problem(400, 'Geçersiz seçim.')
@@ -213,14 +280,15 @@ export function createApp(db: DatabaseSync) {
     const actor=currentUser(db,token(req))
     if (!hasRole(actor,'Requester') || !inAudience(actor,findWorkflow(readWorkspace(db).state,req.params.id))) throw new Problem(403,'Yetkiniz yok.')
     const row=db.prepare('SELECT content FROM drafts WHERE user_id=? AND workflow=?').get(actor.id,req.params.id)
-    res.json({values:row ? JSON.parse(String(row.content)) : null})
+    const fields=visibleFields(formFieldsOf(findWorkflow(readWorkspace(db).state,req.params.id)),actor)
+    res.json({values:row ? projectValues(fields,JSON.parse(String(row.content))) : null})
   }).post((req,res)=>{
     const actor=currentUser(db,token(req))
     const workflow=findWorkflow(readWorkspace(db).state,req.params.id)
-    if (!hasRole(actor,'Requester') || !isActive(workflow) || !inAudience(actor,workflow)) throw new Problem(403,'Yetkiniz yok.')
+    if (!canStartProcess(actor, workflow)) throw new Problem(403,'Yetkiniz yok.')
     const values=req.body?.values
     if (!values || Array.isArray(values) || typeof values!=='object' || !Object.values(values).every(v=>typeof v==='string')) throw new Problem(400,'Formu kontrol edin.')
-    db.prepare('INSERT OR REPLACE INTO drafts VALUES (?,?,?,?)').run(actor.id,req.params.id,JSON.stringify(values),new Date().toISOString())
+    db.prepare('INSERT OR REPLACE INTO drafts VALUES (?,?,?,?)').run(actor.id,req.params.id,JSON.stringify(projectValues(visibleFields(formFieldsOf(workflow),actor),values)),new Date().toISOString())
     res.sendStatus(204)
   })
   app.post('/api/options/:id', async (req,res)=>{
@@ -247,19 +315,17 @@ export function createApp(db: DatabaseSync) {
       if(prior)return res.json(prior)
     }
     const values = command?.action === 'submitRequest' && typeof command.workflowId === 'string'
-      ? await loadOptions(req, command.workflowId, command.formData) : undefined
+      ? await loadOptions(req, command.workflowId, command.formData, false) : undefined
     // Recheck session and workspace revision after all external I/O.
     const actor=currentUser(db,token(req))
-    const outcome=dispatch(db, actor, req.body, values)
-    if(outcome.replayed)return res.json(outcome)
-    const submitted=command.action==='submitRequest'
-    const exec=outcome.state.executions.find(e=>submitted ? e.requestId===outcome.result?.id : command.action==='approve' && e.id===command.executionId)
-    if (exec?.status==='running' && exec.workflowSnapshot.nodes.some(n=>n.id===exec.currentNodeId && n.type==='sql')) {
-      await runWrites(db,actor,exec.id)
+    const {drive,...outcome}=dispatch(db, actor, req.body, values)
+    if (drive) {
+      await driveProcesses(db,actor,drive.id)
       const updated=readWorkspace(db)
       const view=visibleState(updated.state,currentUser(db,token(req)))
-      return res.json({revision:updated.revision,state:view,result:submitted
-        ? view.requests.find(r=>r.id===exec.requestId) : view.executions.find(e=>e.id===exec.id)})
+      const requestCommand=command.action==='submitRequest' || command.action==='cancel'
+      return res.json({revision:updated.revision,state:view,result:requestCommand
+        ? view.requests.find(r=>r.id===drive.requestId) : view.executions.find(e=>e.id===drive.id)})
     }
     res.json(outcome)
   })

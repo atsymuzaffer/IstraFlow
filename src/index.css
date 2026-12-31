@@ -132,6 +132,7 @@
 .workflow-node-accent-condition {
   --node-accent: var(--node-condition);
 }
+.workflow-node-accent-automation { --node-accent: var(--node-approval); }
 .workflow-node-accent-timer { --node-accent: var(--node-condition); }
 .workflow-node-accent-notify,
 .workflow-node-accent-sql { --node-accent: var(--node-form); }
@@ -364,6 +365,25 @@
   border: 1.5px solid var(--border);
 }
 
+/* Enlarge the pointer area without moving edge anchors or merging the two
+   condition ports. Keep it stable when the visible circle scales on hover. */
+.workflow-react-flow .workflow-handle.connectable::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  cursor: crosshair;
+}
+.workflow-react-flow .workflow-handle.connectable:is(:hover, .connectingto)::before {
+  transform: translate(-50%, -50%) scale(0.666667);
+}
+
+.workflow-react-flow:has(.source.connectingfrom)
+  .react-flow__node:hover:not(:has(.connectingfrom, .source:hover))
+  .react-flow__handle-left.workflow-handle,
 .workflow-react-flow .react-flow__handle-left.workflow-handle:hover,
 .workflow-react-flow .react-flow__handle-left.workflow-handle.connectingto {
   border-color: var(--accent);
@@ -714,11 +734,40 @@
     border-left: 0;
   }
 
+  .workflow-designer-canvas:has(.workflow-node-rail) {
+    --workflow-minimap-bottom: 112px;
+  }
+
+  .workflow-designer-canvas:has(.workflow-node-rail) .workflow-canvas-controls {
+    position: relative;
+    bottom: calc(var(--workflow-minimap-bottom) - 12px);
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .workflow-canvas-controls button {
+    width: 32px;
+    height: 32px;
+  }
+
+  .workflow-designer-canvas:has(.workflow-node-rail) .workflow-canvas-control-separator {
+    width: 1px;
+    height: 32px;
+  }
+
+  .workflow-canvas-zoom {
+    width: 34px;
+  }
+
   .workflow-node-rail {
     top: auto;
     bottom: 12px;
     left: 50%;
     flex-direction: row;
+    max-width: calc(100% - 16px);
+    flex-wrap: wrap;
+    justify-content: center;
+    width: max-content;
     transform: translateX(-50%);
   }
 
@@ -858,9 +907,14 @@
 .form-cell[data-new-row] {
   grid-column-start: 1;
 }
+@container form-layout (480px <= width < 768px) {
+  .form-cell {
+    grid-column-end: span var(--tablet-tracks);
+  }
+}
 @container form-layout (width < 480px) {
   .form-cell {
-    grid-column: 1 / -1;
+    grid-column-end: span var(--phone-tracks);
   }
   .form-resize {
     display: none;

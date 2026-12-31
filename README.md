@@ -10,6 +10,16 @@ IstraFlow lets teams design a form, route a request through conditional approval
 
 ![A purchase request branches by amount into manager and finance reviews](docs/screenshots/team/designer.png)
 
+The [team pilot](docs/team.md#form-capture-documents-and-pivot-reports) supports barcode and QR capture, handwritten marks, PDF previews, nested grids, printable documents and parameterized pivot reports.
+
+Move forms, rules and approval flows between installations using [Team process packages](docs/team.md#process-packages).
+
+The [mailbox relay](docs/team.md#incoming-email-review) turns incoming messages into private drafts for review before submission.
+
+Team workflows can [send approved purchase orders to an ERP](docs/team.md#erp-purchase-order-pilot) and record the returned order number.
+
+Administrators can enable [Microsoft Entra sign-in](docs/team.md#microsoft-entra-sign-in) for selected team accounts.
+
 ## Choose a starting point
 
 | | Browser demo | Team pilot |
@@ -27,6 +37,10 @@ The hosted demo uses sample data. To try it, open **Talepler → Yeni Talep**, s
 2. **Publish a version.** Test a route before publishing. Each submission keeps a snapshot of its workflow. Reuse a linear series of review, timer and notification steps from a published process.
 3. **Review the work.** Assign parallel reviews, require a quorum or accept the first response. Reviewers can edit permitted fields, return work for correction or reject with a reason.
 4. **Connect and monitor.** Configure SQL sources on the server, bind form fields to parameters, and review failed writes. Track pending work, overdue decisions and approval times. SMTP summaries are opt-in.
+
+[Studio and operations guide](docs/team.md#studio-tools-and-team-operations) · [Route rehearsal](docs/screenshots/team/rehearsal.png) · [SQL report editor](docs/screenshots/team/report-editor.png) · [Personal dashboard](docs/screenshots/team/personal-board.png)
+
+For a purchasing process that starts warehouse and production requests, see the [connected processes walkthrough](docs/team.md#connected-processes-in-the-team-pilot).
 
 ![Selecting two fields and setting their shared width in the form studio](docs/screenshots/team/studio-layout.png)
 

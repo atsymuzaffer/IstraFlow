@@ -6,8 +6,9 @@ import type { Request } from '../../domain/types'
 import { Button } from '../ui/Button'
 import { inputClass } from '../ui/controls'
 
-export function RequestActions({ request, owner, assigned, retry, returned }: {
+export function RequestActions({ request, owner, assigned, retry, returned, canCancel }: {
   request: Request
+  canCancel: boolean
   owner: boolean
   assigned: boolean
   returned?:boolean
@@ -76,7 +77,7 @@ export function RequestActions({ request, owner, assigned, retry, returned }: {
               </Button>
             </>
           )}
-          {owner && (
+          {owner && canCancel && (
             <Button variant="danger" disabled={busy} onClick={() => run('cancel')}>{t('Geri çek')}</Button>
           )}
         </>

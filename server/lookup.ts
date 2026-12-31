@@ -1,3 +1,5 @@
+import type { ReportParameter } from '../src/domain/board.ts'
+import { visibleFields } from '../src/domain/formAccess.ts'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -178,6 +180,7 @@ export function buildQuery(
   msSchema?: string,
   other: Column[] = [],
   selected?: Record<string, string>,
+  parameters: ReportParameter[] = [],
 ) {
   const ms = msSchema !== undefined
   const quote = (identifier: string) =>
@@ -231,6 +234,29 @@ export function buildQuery(
       where.push(ms ? `CHARINDEX(${param}, ${column}) > 0` : `instr(${column}, ${param}) > 0`)
     } else where.push(`${column} ${operators[filter.operator]} ${param}`)
   }
+  const compare = { eq: '=', gt: '>', gte: '>=', lt: '<', lte: '<=' }
+  for (const p of parameters) {
+    if (!p.value.trim()) {
+      if (p.required) throw new Problem(422, 'Zorunlu rapor parametrelerini doldurun.')
+      continue
+    }
+    const column =
+      p.column === '$value'
+        ? key
+        : p.column === '$label'
+          ? label
+          : lookup.extra?.includes(p.column)
+            ? col(p.column)
+            : null
+    if (!column) throw new Problem(422, 'Rapor parametresi için geçersiz sütun.')
+    const param = ms ? '@p' + values.length : '?'
+    values.push(p.value.trim())
+    if (p.operator === 'contains')
+      where.push(
+        ms ? 'CHARINDEX(' + param + ', ' + column + ') > 0' : 'instr(' + column + ', ' + param + ') > 0',
+      )
+    else where.push(column + ' ' + compare[p.operator] + ' ' + param)
+  }
   const projection = (lookup.extra ?? []).map((name, i) => ', ' + col(name) + ' AS x' + i).join('')
   const top = ms ? `TOP (${lookup.limit}) ` : ''
   const limit = ms ? '' : ` LIMIT ${lookup.limit}`
@@ -244,6 +270,7 @@ export async function queryLookup(
   lookup: Lookup,
   actor: Persona,
   selected?: Record<string, string>,
+  parameters?: ReportParameter[],
 ): Promise<LookupOption[]> {
   const src = resolve(lookup.connection, lookup.table)
   const schema = await columns(lookup.connection, lookup.table)
@@ -255,6 +282,7 @@ export async function queryLookup(
     src.driver === 'mssql' ? src.schema : undefined,
     other,
     selected,
+    parameters,
   )
   let rows: unknown[][]
   try {
@@ -336,7 +364,7 @@ export function saveLookup(db: DatabaseSync, actor: Persona, lookup: Lookup) {
   return { ...lookup, id }
 }
 
-function definitionById(db: DatabaseSync, id: string) {
+export function definitionById(db: DatabaseSync, id: string) {
   const row = db.prepare('SELECT definition FROM lookups WHERE id=?').get(id)
   if (!row) throw new Problem(422, 'Form veri kaynağı bulunamadı.')
   return parseLookup(JSON.parse(String(row.definition)))
@@ -392,15 +420,17 @@ export async function formOptions(
   actor: Persona,
   workflow: Workflow,
   input: Record<string, unknown> = {},
+  clientView = false,
 ) {
   const options = new Map<string, LookupOption[]>()
   const selected: Record<string, string> = Object.create(null)
   let remaining=16
-  const fields = formFieldsOf(workflow)
+  const fields = clientView ? visibleFields(formFieldsOf(workflow),actor) : formFieldsOf(workflow)
   for (const field of fields) {
     const value = typeof input[field.key] === 'string' ? String(input[field.key]).trim() : ''
     if ((field.type === 'select'||field.type==='radio') && field.choices?.includes(value)) selected[field.key] = value
     if (!field.lookupId || !['grid','lookup'].includes(field.type)) continue
+    if (clientView && field.type==='grid' && !field.grid?.some(c=>c.type==='lookup')) continue
     if (!options.has(field.lookupId)) {
       const def = definitionById(db, field.lookupId)
       const used = new Set(

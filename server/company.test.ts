@@ -263,6 +263,22 @@ test('backup and restore preserve history and revoke sessions without overwritin
   copy.close()
 })
 
+test('review access exposes the assigned process without granting portal start rights', async t => {
+  const { call, command } = await fixture(t)
+  const managerView = async () => {
+    const { state } = await (await call('Manager', 'state')).json() as { state: AppState }
+    return state.workflows.map(w => w.id)
+  }
+  assert.deepEqual(await managerView(), [])
+  const workflowId = 'wf-purchase-approval'
+  const submit = { action: 'submitRequest', workflowId, formData: { product: 'Pen', quantity: 1, unitPrice: 5 } }
+  assert.equal((await command('Requester', submit)).status, 200)
+  assert.deepEqual(await managerView(), [workflowId])
+  assert.equal((await call('Manager', 'catalog')).status, 403)
+  assert.equal((await call('Manager', 'options/' + workflowId)).status, 403)
+  assert.equal((await command('Manager', submit)).status, 403)
+})
+
 test('published audience rules protect the catalog, drafts, lists and submissions', async t => {
   const { db, call, command } = await fixture(t)
   const create = await command('Admin', { action:'createProcess', template:'general', name:'İzmir BT' })
@@ -478,7 +494,7 @@ test('upgrading an isolated schema v4 keeps requests, audit and drafts and opens
   for (let round = 0; round < 2; round++) {
     const reopened = openDatabase(path)
     try {
-      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 9)
+      assert.equal(reopened.prepare('PRAGMA user_version').get()?.user_version, 13)
       assert.deepEqual(readWorkspace(reopened), before)
       for (const table of ['audit','users','drafts']) {
         assert.equal(reopened.prepare('SELECT count(*) AS n FROM ' + table).get()?.n, 1)
@@ -1016,7 +1032,7 @@ test('schema 8 upgrades preserve read receipts and add an empty mail journal',t=
   old.close()
   const next=openDatabase(file)
   t.after(()=>next.close())
-  assert.equal(next.prepare('PRAGMA user_version').get()?.user_version,9)
+  assert.equal(next.prepare('PRAGMA user_version').get()?.user_version,13)
   assert.equal(next.prepare('SELECT notice FROM read_notices').get()?.notice,'last')
   assert.equal(next.prepare('SELECT count(*) n FROM mail_deliveries').get()?.n,0)
 })
@@ -1077,4 +1093,52 @@ test('linked dates and digit masks reject malformed submissions and retain leadi
   }
   assert.equal((await submit({startDate,endDate:startDate})).status,200)
   assert.equal(readWorkspace(db).state.requests[0].formData.code,'0012-0345')
+})
+
+test('responsive editors are typed and enforce rating and range limits before storage', async (t) => {
+  const { command, db } = await fixture(t)
+  const draft = await command('Admin', { action: 'createProcess', name: 'Feedback', template: 'general' })
+  const workflowId = ((await draft.json()) as { result: Workflow }).result.id
+  const save = (fields: object[]) =>
+    command('Admin', {
+      action: 'configureWorkflowNode',
+      config: { type: 'form', label: 'Details', workflowId, nodeId: 'form', fields },
+    })
+  const score = {
+    type: 'number',
+    required: true,
+    label: 'Score',
+    key: 'score',
+    widget: 'rating',
+    tabletSpan: 6,
+    phoneSpan: 12,
+    framed: true,
+  }
+  const progress = { ...score, key: 'progress', label: 'Progress', widget: 'range' }
+  for (const invalid of [{ tabletSpan: 13 }, { phoneSpan: 1 }, { widget: 'unknown' }]) {
+    assert.equal((await save([{ ...score, ...invalid }])).status, 400)
+  }
+  assert.equal((await save([{ ...score, type: 'text' }])).status, 422)
+  assert.equal((await save([score, progress])).status, 200)
+  assert.equal((await command('Admin', { action: 'publish', workflowId })).status, 200)
+  const submit = (score: number, progress: number) =>
+    command('Requester', {
+      action: 'submitRequest',
+      workflowId,
+      formData: { score, progress },
+    })
+  for (const [score, progress] of [
+    [0, 30],
+    [1.5, 100],
+    [6, 0],
+    [1, 101],
+    [2, 53.5],
+  ]) {
+    assert.equal((await submit(score, progress)).status, 422)
+  }
+  assert.equal(readWorkspace(db).state.requests.length, 0)
+  assert.equal((await submit(5, 0)).status, 200)
+  const form = readWorkspace(db).state.executions[0].workflowSnapshot.nodes.find((n) => n.type === 'form')
+  assert.ok(form?.type === 'form')
+  assert.deepEqual(form.config.fields[0], score)
 })

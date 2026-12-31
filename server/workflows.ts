@@ -3,10 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { validateWorkflow } from '../src/domain/engine.ts'
 import type { AppState, Workflow } from '../src/domain/types.ts'
 import { Problem } from './database.ts'
-
-export function isActive(workflow: Workflow) {
-  return !workflow.lifecycle || workflow.lifecycle === 'active'
-}
+import { isActive } from '../src/domain/access.ts'
 
 export function findWorkflow(state: AppState, id: string) {
   const workflow = state.workflows.find(w => w.id === id)
@@ -54,7 +51,7 @@ export function manageWorkflow(state: AppState, workflow: Workflow,
 export function createProcess(state: AppState, input: {
   name: string
   description?: string
-  template: 'general' | 'leave' | 'support' | 'expense' | 'order' | 'blank'
+  template: 'general' | 'maintenance' | 'leave' | 'support' | 'expense' | 'order' | 'blank'
 }) {
   const { name, description, template } = input
   if (state.workflows.some(w => w.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'))) {
@@ -64,6 +61,21 @@ export function createProcess(state: AppState, input: {
   const fields: import('../src/domain/types.ts').FormField[] = [
     { key: 'subject', label: 'Konu', type: 'text', required: true },
   ]
+  if (template === 'maintenance') fields.push(
+    {key:'machine',label:'Makine',type:'select',choices:['Hidrolik pres','CNC tezgâhı'],required:true,
+      events:[{when:'open',action:'message',message:'Örnek formda stok elle girilir. Canlı veri için bir SQL listesi bağlayın.'}]},
+    {key:'parts',label:'Malzeme ihtiyacı',required:true,type:'grid',
+      events:[{when:'change',source:'machine',action:'clear'}],
+      grid:[
+        {key:'part',label:'Malzeme',type:'text',required:true,width:'wide'},
+        {key:'stock',label:'Stok',type:'number',required:true,width:'compact'},
+        {key:'needed',label:'İstenen',type:'number',required:true,width:'compact',
+          check:{operator:'gt',other:'stock',effect:'require',reason:'reason',message:'Stok yetersiz.'}},
+        {key:'reason',label:'Gerekçe',type:'text',width:'wide'},
+        {key:'cost',label:'Birim maliyet',type:'number',viewRoles:['Manager'],editRoles:['Manager'],review:true},
+        {key:'amount',label:'Tutar',type:'formula',formula:'needed * cost',sum:true},
+      ]},
+  )
   if (template === 'leave') fields.push(
     { key: 'startDate', label: 'Başlangıç tarihi', type: 'date', required: true },
     { key: 'days', label: 'İzin süresi (gün)', type: 'number', required: true },
@@ -85,11 +97,12 @@ export function createProcess(state: AppState, input: {
   )
   if (template !== 'expense') fields.push({ key: 'description', label: 'Açıklama', type: 'textarea', required: false })
   const draft: Workflow = {
+    folder:template==='maintenance'?'Bakım':undefined,
     id, name, description, lifecycle: 'draft', version: 1, familyId: id, createdAt: new Date().toISOString(),
     nodes: template === 'blank' ? [] : [
       { id: 'start', type: 'start', position: { x: 20, y: 122 }, label: 'Başlangıç' },
       { id: 'form', type: 'form', position: { x: 200, y: 100 }, label: name, config: { fields } },
-      { id: 'approval', type: 'approval', position: { x: 500, y: 100 }, label: 'İnceleme', config: { role: 'Manager' } },
+      { id: 'approval', type: 'approval', position: { x: 500, y: 100 }, label: 'İnceleme', config: { role: 'Manager',editable:template==='maintenance'?['parts']:undefined } },
       { id: 'end', type: 'end', position: { x: 800, y: 122 }, label: 'Bitiş' },
     ],
     edges: template === 'blank' ? [] : [

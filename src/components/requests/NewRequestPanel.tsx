@@ -1,3 +1,11 @@
+import { displayFields } from '../../lib/displayFields'
+import { useUiStore } from '../../state/uiStore'
+import { visibleFields,canEdit } from '../../domain/formAccess'
+import { formEvents,loadRows } from '../../domain/formEvents'
+import { Scanner } from './Scanner'
+import { Signature } from './Signature'
+import { FileField } from './FileField'
+import { FieldWidget } from './FieldWidget'
 import { MaskedInput } from './MaskedInput'
 import { FormLayout } from './FormLayout'
 import {DataGrid} from './DataGrid'
@@ -8,12 +16,12 @@ import { fillForms } from '../../domain/lookup'
 import { formPages, selections } from '../../domain/fields'
 import { countLabel, t } from '../../lib/i18n'
 import type { LookupOption } from '../../domain/lookup'
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { AlertTriangle, Check, ClipboardList, Plus } from 'lucide-react'
 import type { FormField, FormValues, Persona, Request, Workflow } from '../../domain/types'
-import { formFieldsOf, isRequired } from '../../domain/engine'
-import { api, team, actions, workflowService } from '../../domain/client'
+import { isRequired, validateFormValues } from '../../domain/engine'
+import { api, refresh, team, actions, workflowService } from '../../domain/client'
 import type { ValidationIssue } from '../../domain/service'
 import { formatFormFieldValue } from '../../lib/formFields'
 import { formatTryDetail } from '../../lib/format'
@@ -27,6 +35,7 @@ type Step = 'pick' | 'form' | 'success'
 
 interface NewRequestPanelProps {
   correcting?: boolean
+  mail?: {id:string;sender:string}
   initialId?: string
   initialDraft?: Record<string,string>
   source?: Request
@@ -37,6 +46,7 @@ interface NewRequestPanelProps {
 }
 
 export function FieldControl({
+  upload,
   locked,
   importOptions,
   fields,
@@ -48,6 +58,7 @@ export function FieldControl({
   onChange,
 }: {
   field: FormField
+  upload?: boolean
   locked?: boolean
   importOptions?:(text:string)=>Promise<LookupOption[]>
   fields?: FormField[]
@@ -75,7 +86,7 @@ export function FieldControl({
   return (
     <div>
       <label
-        htmlFor={id}
+        htmlFor={field.widget === 'rating' || field.type === 'radio' ? undefined : id}
         className="mb-1.5 block text-xs font-medium text-(--fg-2)"
       >
         {field.label}{field.money?' (₺)':''}
@@ -93,8 +104,17 @@ export function FieldControl({
           value={computedValue != null ? formatFormFieldValue(field,computedValue) : ''}
           className={`${inputClass(false)} tabular-nums text-(--fg-2)`}
         />
+      ) : field.widget==='scan' ? (
+        <Scanner id={id} value={value} onChange={onChange} invalid={!!error}/>
+      ) : field.widget==='signature' ? (
+        <Signature id={id} label={field.label} value={value} onChange={onChange}/>
+      ) : field.widget==='attachment' ? (
+        <FileField id={id} value={value} onChange={onChange} upload={upload}/>
+      ) : field.widget ? (
+        <FieldWidget key={field.key} id={id} field={field} options={options} value={value}
+          onChange={onChange} invalid={!!error} describedBy={shared['aria-describedby']} />
       ) : field.type==='grid' ? (
-        <DataGrid importOptions={importOptions} columns={field.grid??[]} options={options} label={field.label} text={value} onChange={onChange}/>
+        <DataGrid tools={field.tools} importOptions={importOptions} columns={field.grid??[]} options={options} label={field.label} text={value} onChange={onChange}/>
       ) : field.type==='lines' ? (
         <LineEditor value={value} onChange={onChange}/>
       ) : field.type==='radio' ? (
@@ -195,14 +215,28 @@ function WorkflowValidationNotice({
  * submit → success feedback. All mutations go through the service layer.
  */
 export function NewRequestPanel({
-  source, initialId, initialDraft, correcting,
+  source, initialId, initialDraft, correcting, mail,
   workflows,
   actor,
   onCancel,
   onCreated,
 }: NewRequestPanelProps) {
   // A retry after a lost response keeps the same key for this open form.
-  const [submissionId] = useState(() => team && !source ? globalThis.crypto?.randomUUID?.() : undefined)
+  const [schedule,plan]=useState(false)
+  const [startAt,when]=useState('')
+  const [repeat,every]=useState(0)
+  const [scheduled,done]=useState(false)
+  const [submissionId] = useState(() => {
+    if (!team || source) return
+    if (mail) return mail.id
+    if (crypto.randomUUID) return crypto.randomUUID()
+    // randomUUID is unavailable on HTTP intranets. Keep the same retry ID there.
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    bytes[6] = (bytes[6] & 15) | 64
+    bytes[8] = (bytes[8] & 63) | 128
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+    return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')
+  })
   const [step, setStep] = useState<Step>(source || initialId ? 'form' : 'pick')
   const [workflowId, setWorkflowId] = useState<string | null>(
     initialId ?? workflows[0]?.id ?? null,
@@ -220,9 +254,23 @@ export function NewRequestPanel({
     () => workflows.find((w) => w.id === workflowId),
     [workflows, workflowId],
   )
+  const formTitle = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (initialId) formTitle.current?.focus({ preventScroll: true })
+  }, [initialId])
+  const [savedInputs, setSavedInputs] = useState(inputs)
+  const dirty = team && !!workflow && step === 'form' && inputs !== savedInputs
+  useEffect(() => {
+    if (!dirty) return
+    useUiStore.setState({ formDirty: true })
+    return () => { useUiStore.setState({ formDirty: false }) }
+  }, [dirty])
   const fields = useMemo(
-    () => (workflow ? formFieldsOf(workflow) : []),
-    [workflow],
+    () => {
+      if(!workflow)return []
+      const all=displayFields(workflow)
+      return actor && team ? visibleFields(all,actor) : all
+    },[workflow,actor],
   )
   const [selection, setSelection] = useState<{
     key: string
@@ -230,6 +278,13 @@ export function NewRequestPanel({
     error?: string
   }>()
   const [attempt,retry] = useState(0)
+  const [targets,load] = useState<string[]|null>(null)
+  const [notice,inform] = useState<string>()
+  const opening=formEvents(fields,'open',inputs)
+  const messages=notice??opening.filter(x=>x.event.action==='message').map(x=>x.event.message).join(' ')
+  const jobs=JSON.stringify((targets??opening.filter(x=>x.event.action==='load' && !inputs[x.field.key]).map(x=>x.field.key))
+    .flatMap(key=>fields.filter(f=>f.key===key && f.type==='grid' && !!f.lookupId && actor && canEdit(f,actor))))
+  const buttons=formEvents(fields,'button',inputs)
   const [draftMsg,notify] = useState('')
   const lookup = fields.some(f=>!!f.lookupId)
   const filters = JSON.stringify(Object.fromEntries(
@@ -263,32 +318,56 @@ export function NewRequestPanel({
     if (!lookup || !workflowId || step !== 'form') return
     let active = true
     api('options/' + encodeURIComponent(workflowId), { values: JSON.parse(filters) })
-      .then(data => { if (active) setSelection({ key: queryKey, data }) })
+      .then(data => {
+        if(!active)return
+        const loaded:Record<string,string>={}
+        for(const f of JSON.parse(jobs) as FormField[])loaded[f.key]=loadRows(f,data[f.lookupId!]??[])
+        if(Object.keys(loaded).length) {
+          setValues(prev=>({...prev,...loaded}))
+          inform(Object.values(loaded).some(Boolean)?'Veriler getirildi.':'Kayıt bulunamadı.')
+        }
+        setSelection({ key: queryKey, data })
+      })
       .catch(e => { if (active) setSelection({ key: queryKey, error: e.message }) })
     return () => { active = false }
-  }, [lookup, workflowId, step, filters, queryKey])
+  }, [lookup, workflowId, step, filters, queryKey,jobs])
 
-  function updateField(key: string, value: string) {
-    setSubmitError(null)
-    setValues(prev => {
-      if (prev[key] === value) return prev
-      const next = { ...prev, [key]: value }
-      const changed = new Set([key])
-      // Every parent precedes its children in a published form.
-      for (const field of fields) {
-        if (field.parents?.some(parent => changed.has(parent))) {
-          delete next[field.key]
-          changed.add(field.key)
-        }
+  function apply(next:Record<string,string>,jobs:ReturnType<typeof formEvents>,key?:string) {
+    const changed=new Set(key?[key]:[])
+    const targets:string[]=[]
+    const notices:string[]=[]
+    for(const f of fields){
+      const events=jobs.filter(job=>job.field.key===f.key).map(job=>job.event)
+      const refresh=events.some(e=>e.action==='load')
+      const reset=f.parents?.some(parent=>changed.has(parent)) ||
+        events.some(e=>e.action==='clear') || (refresh && !!f.grid)
+      if(reset && actor && canEdit(f,actor)){
+        if(f.grid && next[f.key] && !window.confirm(f.label+' satırları değiştirilecek. Devam edilsin mi?'))return
+        delete next[f.key]
+        changed.add(f.key)
       }
-      return next
-    })
+      if(refresh)targets.push(f.key)
+      for(const event of events)if(event.action==='message' && event.message)notices.push(event.message)
+    }
+    setSubmitError(null)
+    inform(notices.join(' '))
+    if(targets.length)retry(n=>n+1)
+    load(targets)
+    setValues(next)
+  }
+  function updateField(key: string, value: string) {
+    const next={...inputs,[key]:value}
+    apply(next,formEvents(fields,'change',next,key),key)
   }
   async function draft(save:boolean) {
     try {
       const data = await api('drafts/'+encodeURIComponent(workflowId??''), save ? {values}:undefined)
-      if (!save && data.values) setValues(data.values)
-      notify(save ? 'Taslak kaydedildi.' : data.values ? 'Taslak açıldı.' : 'Kayıtlı taslak yok.')
+      if (save) setSavedInputs(inputs)
+      else if (data.values) {
+        setValues(data.values)
+        setSavedInputs(data.values)
+      }
+      notify(save ? t('Taslak kaydedildi.') : data.values ? t('Taslak açıldı.') : t('Kayıtlı taslak yok.'))
     } catch(e) {notify((e as Error).message)}
   }
   const workflowIssues = useMemo(
@@ -305,7 +384,7 @@ export function NewRequestPanel({
   )
 
   function validate(): Record<string, string> {
-    return workflow ? workflowService.validateRequestFormValues(workflow.id, values) : {}
+    return workflow ? validateFormValues(fields, values) : {}
   }
 
   const errors = validationAttempt ? validate() : {}
@@ -317,6 +396,7 @@ export function NewRequestPanel({
     const invalid = fields.find(f=>found[f.key])
     if(invalid) selectTab(invalid.tab||'Genel')
     setSubmitError(null)
+    if(document.querySelector('[data-uploading]')){setSubmitError('Dosyanın yüklenmesini bekleyin.');return}
     if (Object.keys(found).length > 0 || !workflow) return
     if (!actor) {
       setSubmitError('Oturum açılmadığı için talep oluşturulamadı.')
@@ -326,7 +406,7 @@ export function NewRequestPanel({
 
     const formData: FormValues = {}
     for (const field of fields) {
-      if (field.computed) continue // engine derives it — never client-supplied
+      if (field.computed || (team && !canEdit(field,actor))) continue // engine derives it — never client-supplied
       const raw = (values[field.key] ?? '').trim()
       if (raw === '') continue
       formData[field.key] =
@@ -335,8 +415,18 @@ export function NewRequestPanel({
 
     try {
       setBusy(true)
+      if(schedule&&team&&!source){
+        const due=Date.parse(startAt)
+        if(!Number.isFinite(due)||due<=Date.now())throw new Error('Gelecek bir tarih ve saat seçin.')
+        await api('schedules',{id:submissionId,workflowId:workflow.id,formData,due,days:repeat})
+        setSavedInputs(inputs)
+        done(true)
+        void refresh().catch(()=>{})
+        return
+      }
       const request = await actions.submitRequest({
         submissionId,
+        mailId: mail?.id,
         correctionId: correcting ? source?.id : undefined,
         sourceId: correcting ? undefined : source?.id,
         workflowId: workflow.id,
@@ -354,6 +444,12 @@ export function NewRequestPanel({
     }
   }
 
+  if(scheduled)return <div className="mx-auto max-w-lg space-y-4 p-6">
+    <h2 className="text-base font-semibold">{t('Süreç planlandı')}</h2>
+    <p>{workflow?.name} / {new Date(startAt).toLocaleString('tr-TR')}</p>
+    <p className="text-(--fg-2)">{t('İş merkezim bölümündeki Zamanlanmış süreçlerim listesinden planı izleyebilir veya iptal edebilirsiniz.')}</p>
+    <Button onClick={onCancel}>{t('Kapat')}</Button>
+  </div>
   if (step === 'success' && createdId) {
     const request = workflowService
       .getState()
@@ -469,7 +565,7 @@ export function NewRequestPanel({
   return (
     <div className="flex flex-col gap-4 px-6 py-6">
       <div>
-        <h2 className="text-base font-semibold text-(--fg-1)">
+        <h2 ref={formTitle} tabIndex={-1} className="text-base font-semibold text-(--fg-1)">
           {workflow?.name ?? t('Yeni talep')}
         </h2>
         <p className="mt-1 text-[13px] text-(--fg-2)">
@@ -498,18 +594,23 @@ export function NewRequestPanel({
             blocking={false}
           />
         )}
-        {team && !source && <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={()=>draft(true)}>Taslağı kaydet</Button>
-          <Button variant="ghost" onClick={()=>draft(false)}>Taslağı aç</Button>
+        {mail && <p className="break-words rounded-md border border-(--border) p-3 text-sm text-(--fg-2)">
+          {t('Doğrulanmamış gönderen')} <bdi>{mail.sender}</bdi>. {t('Talebi oluşturmadan önce içeriği kontrol edin.')}
+        </p>}
+        {team && !source && !mail && <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={()=>draft(true)}>{t('Taslağı kaydet')}</Button>
+          <Button variant="ghost" onClick={()=>draft(false)}>{t('Taslağı aç')}</Button>
           <span role="status" className="text-xs text-(--fg-2)">{draftMsg}</span>
         </div>}
         {waiting && !lookupError && <p role="status" className="text-xs text-(--fg-2)">Seçenekler yükleniyor…</p>}
-        {lookup && lookupError && <p role="alert">{lookupError} <Button onClick={()=>retry(n=>n+1)}>Tekrar dene</Button></p>}
+        {lookup && lookupError && <p role="alert">{lookupError} <Button onClick={()=>retry(n=>n+1)}>{t('Tekrar dene')}</Button></p>}
         {lookup && !waiting && <div><Button size="sm" onClick={()=>retry(n=>n+1)}>SQL verilerini yenile</Button></div>}
+        {messages && <p className="rounded-lg bg-(--surface) p-3 text-(--fg-2)" role="status">{messages}</p>}
         <FormTabs names={pages.names} current={pages.current} choose={selectTab}/>
         <FormLayout fields={pages.items} errors={errors} validationAttempt={validationAttempt}>
         {field => <>
-          <FieldControl
+          <fieldset className="min-w-0" disabled={team && !!actor && !canEdit(field,actor)}>
+          <FieldControl upload={team}
             importOptions={field.grid?.some(c=>c.rowFilter) && field.lookupId && workflowId ? async text=>{
               const data=await api('options/'+encodeURIComponent(workflowId),{values:{...JSON.parse(filters),[field.key]:text}})
               return data[field.lookupId!]??[]
@@ -525,6 +626,10 @@ export function NewRequestPanel({
             }
             onChange={v => updateField(field.key, v)}
           />
+          {buttons.filter(b=>b.field.key===field.key).map((job,index)=>
+            <Button className="mt-2" key={index} size="sm" disabled={busy || waiting}
+              onClick={()=>apply({...inputs},[job])}>{job.event.caption}</Button>)}
+          </fieldset>
           {field.parents?.some(key => !values[key]) && (
             <p className="mt-1 text-xs text-(--fg-2)">
               Önce şu alanları seçin — {field.parents.filter(k => !values[k]).map(k => fields.find(f => f.key === k)?.label).join(', ')}
@@ -533,6 +638,13 @@ export function NewRequestPanel({
         </>}
         </FormLayout>
 
+        {team&&!source&&!mail&&<div className="space-y-3 rounded-lg border border-(--border) p-3">
+          <label className="flex items-center gap-2"><input type="checkbox" className="accent-(--accent)" checked={schedule} onChange={e=>plan(e.target.checked)}/>{t('Zamanlayarak başlat')}</label>
+          {schedule&&<><div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid min-w-0 gap-1">{t('Başlangıç zamanı')}<input className={inputClass()} type="datetime-local" value={startAt} onChange={e=>when(e.target.value)}/></label>
+            <label className="grid gap-1">{t('Tekrar')}<select className={inputClass()} value={repeat} onChange={e=>every(Number(e.target.value))}><option value="0">{t('Bir kez')}</option><option value="1">{t('Her gün')}</option><option value="7">{t('Her hafta')}</option></select></label>
+          </div><p className="text-xs text-(--fg-2)">{t('Yerel saatinizi girin. Bu sürüm ve form bilgileri kullanılır. Tekrarlar 24 veya 168 saat arayla çalışır.')}</p></>}
+        </div>}
         {submitError && (
           <p role="alert" className="text-[13px] text-(--rejected)">
             {submitError}
@@ -549,7 +661,7 @@ export function NewRequestPanel({
             disabled={busy || waiting || blockingWorkflowIssues.length > 0}
           >
             <Plus size={14} aria-hidden="true" />
-            {correcting?'Düzeltmeyi gönder':t('Talebi Oluştur')}
+            {schedule?t('Planı kaydet'):correcting?t('Düzeltmeyi gönder'):t('Talebi Oluştur')}
           </Button>
         </div>
       </form>

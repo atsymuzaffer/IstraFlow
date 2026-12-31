@@ -1007,6 +1007,59 @@ with unknown outcome is never retried automatically. Check the receiver
 before any manual recovery. A failure branch should lead to review when a
 call might already have changed external data.
 
+### ERP purchase order pilot
+
+Back up the stopped Team database before upgrading. Opening it upgrades schema
+11 to 12 and adds a nullable order reference to `deliveries`. Restore the backup
+with the previous release if reverting. Reconcile orders created after the backup
+with the receiving system before restarting work.
+
+Use the HTTP configuration above and add this object to its array. Store the
+token in the service environment. Keep it out of the JSON and browser. Only
+grant the token permission to create orders on the intended system.
+
+```json
+{
+  "id": "purchase_orders",
+  "operation": "purchaseOrder",
+  "url": "https://erp.example.invalid/orders",
+  "method": "POST",
+  "bearerVariable": "ERP_ORDER_TOKEN",
+  "fields": ["product", "quantity", "unitPrice"]
+}
+```
+
+In a draft of the purchase workflow, insert a process operation on the link
+from the final approval to the end. Select **REST API / Webhook**, then
+**ERP siparişi / purchase_orders**. The three fields are locked. Use required,
+unrestricted fields named `product` (text), `quantity` and `unitPrice` (numbers).
+Each branch that should send an order needs its own step. In the sample workflow
+these are the low-value manager exit and the high-value finance exit. A branch
+without the step finishes without sending anything.
+
+The receiver must support this contract or use an adapter. Configure the currency
+and supplier on the receiving side for this single-item pilot. Use a sandbox first.
+
+- Accept an authenticated HTTPS POST with JSON such as
+  `{"requestId":"example-123","product":"Kablo","quantity":2,"unitPrice":3}`.
+  The approved product must contain 1–256 characters, quantity must be a positive
+  integer and unit price must be positive and at most 1 trillion.
+- Enforce uniqueness on the `Idempotency-Key` header (`purchase-<requestId>`)
+  in the ERP transaction too. Never use another generic endpoint for the same order.
+- Confirm creation with HTTP 200 or 201 and an `X-Order-Id` response header such
+  as `PO-42`. Use 1–64 ASCII letters, digits, dots, underscores or hyphens, starting
+  with a letter or digit. Send only a reference safe for request participants.
+  Response bodies are ignored.
+- Inspect the request history for the reference. For a timeout (10 seconds),
+  pending response, missing reference or other failure, the workflow stops.
+  Check the ERP using the request ID before taking manual action. A new request
+  gets a new key. The original delivery is never automatically resent.
+
+The SQLite journal records the key, execution, node, start time, delivery status,
+HTTP code and confirmed reference. A crashed worker leaves a claim which becomes
+uncertain on processing after 60 seconds. Never delete a claim to force a retry.
+Run `node --test server/operations.test.ts` for the offline receiver checks.
+
 ### Scheduled starts
 
 Open a published form in the user portal, enter the values and enable

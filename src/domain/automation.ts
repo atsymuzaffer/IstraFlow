@@ -26,7 +26,7 @@ export const exceptions = {
 export type ExceptionKey = keyof typeof exceptions
 export const exceptionKeys = Object.keys(exceptions) as ExceptionKey[]
 export type Automation =
-  | { kind: 'http'; endpoint:string; fields:string[]; error?:string }
+  | { kind: 'http'; operation?: 'purchaseOrder'; endpoint:string; fields:string[]; error?:string }
   | { kind: 'fork'; branches: Branch[]; timeout?: number; review?: Partial<Record<ExceptionKey, string>> }
   | { kind: 'set'; name: string; source: string; dataType: DataType }
   | {
@@ -144,6 +144,8 @@ export function actionIssue(actions: ReviewAction[], fields: FormField[], parall
   }
 }
 
+export const orderFields = ['product', 'quantity', 'unitPrice']
+
 export function automationIssue(
   node: Extract<WorkflowNode, { type: 'automation' }>,
   graph: WorkflowSnapshot,
@@ -151,6 +153,18 @@ export function automationIssue(
 ) {
   const c = node.config
   if (c.kind==='http'){
+    if (c.operation === 'purchaseOrder') {
+      const inputs = graph.edges.filter(e => e.targetNodeId === node.id)
+      const source = graph.nodes.find(n => n.id === inputs[0]?.sourceNodeId)
+      const target = graph.nodes.find(n => n.id === outs[0]?.targetNodeId)
+      if (inputs.length !== 1 || source?.type !== 'approval' || target?.type !== 'end' || c.error)
+        return 'ERP siparişini doğrudan onay ve bitiş arasına yerleştirin.'
+      const fields = graph.nodes.flatMap(n => n.type === 'form' ? n.config.fields : [])
+      if (c.fields.length !== orderFields.length || orderFields.some(key =>
+        !c.fields.includes(key) || !fields.some(f => f.key === key && f.required &&
+          f.type === (key === 'product' ? 'text' : 'number'))))
+        return 'ERP için zorunlu ürün (product), adet (quantity) ve birim fiyat (unitPrice) alanlarını ekleyin.'
+    }
     if (!c.endpoint || new Set(c.fields).size!==c.fields.length ||
       c.fields.some(key=>!graph.nodes.some(n=>n.type==='form'&&n.config.fields.some(f=>f.key===key))))return 'Hedefi ve gönderilecek alanları kontrol edin.'
     if (outs.length!==1+Number(!!c.error) || (c.error&&!outs.some(e=>e.id===c.error)))return 'Başarı için bir çıkış ve isteğe bağlı ayrı bir hata yolu bağlayın.'

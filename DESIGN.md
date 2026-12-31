@@ -341,3 +341,9 @@ Present Microsoft sign-in as a full-width secondary button in the existing Team
 login card when configured. Keep local credentials and language selection
 available. Show a generic inline alert for failures. Provide the read-only
 local identifier in the staff editor for matching accounts.
+
+## 22. ERP purchase orders
+
+Reuse the HTTP target selector. Show the fixed order fields as checked, locked
+choices and explain missing fields inline. Use the request timeline for the
+order reference and the existing failure alert for reconciliation instructions.

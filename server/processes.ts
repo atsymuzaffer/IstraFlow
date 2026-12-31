@@ -392,6 +392,16 @@ export async function driveProcesses(
       try {
         switch (c.kind) {
           case 'http':{
+            if (c.operation === 'purchaseOrder') {
+              const receipt = response && 'receipt' in response && response.receipt
+              const invalid = response && 'invalid' in response && response.invalid
+              const status = response?.code ? ' (HTTP ' + response.code + ')' : ''
+              result = receipt ? { outcome: 'ERP siparişi oluşturuldu / ' + receipt }
+                : { stop: 'failed', outcome: invalid
+                  ? 'ERP siparişi gönderilmedi. Onayı, ürün adını, pozitif tam sayı adedi ve birim fiyatı kontrol edin.'
+                  : 'ERP siparişi doğrulanamadı' + status + '. Yeniden göndermeden ERP kayıtlarını kontrol edin. Talep ' + request.id }
+              break
+            }
             const outcome=response?.code?'HTTP '+response.code:'HTTP teslimi doğrulanamadı'
             if(response?.ok){
               const success=outgoingEdges(e.workflowSnapshot.edges,node.id).find(x=>x.id!==c.error)

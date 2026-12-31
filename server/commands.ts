@@ -88,7 +88,7 @@ const config = { ...node, label }
 const dataType=z.enum(['text','number','date','boolean','table'])
 const code=z.string().trim().min(1).max(48)
 const automation=z.discriminatedUnion('kind',[
-  z.object({kind:z.literal('http'), endpoint:code, fields:z.array(key).max(40),error:id.optional()}),
+  z.object({kind:z.literal('http'), operation:z.literal('purchaseOrder').optional(), endpoint:code, fields:z.array(key).max(40),error:id.optional()}),
   z.object({kind:z.literal('fork'),
     review:z.object({rejected:id.optional(),cancelled:id.optional(),failed:id.optional(),timeout:id.optional()}).optional(),
     timeout:z.int().min(1).max(8760).optional(),branches:z.array(z.object({

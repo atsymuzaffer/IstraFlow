@@ -26,6 +26,11 @@ writeFileSync(
       url: 'https://events.example.invalid/maintenance',
       fields: ['subject'],
     },
+    {
+      id: 'orders', operation: 'purchaseOrder', method: 'POST',
+      url: 'https://erp.example.invalid/orders', bearerVariable: 'ISTRA_TEST_ERP',
+      fields: ['product', 'quantity', 'unitPrice'],
+    },
   ]),
 )
 const db = openDatabase(':memory:')
@@ -101,6 +106,9 @@ try {
   await button(picker, 'Süreç işlemi').click()
   await designer.getByLabel('Düğüm adı').fill('Bakım bildirimi')
   await designer.getByLabel('İşlem türü').selectOption('http')
+  await designer.getByLabel('Sunucu hedefi').selectOption('orders')
+  await designer.getByText(/Eksik alanlar product, quantity, unitPrice/).waitFor()
+  assert.equal(await designer.getByLabel('Hata olursa').count(), 0)
   await designer.getByLabel('Sunucu hedefi').selectOption('maintenance')
   await designer.getByRole('checkbox', { name: 'Konu', exact: true }).check()
   await commit(designer, 'Uygula', 'configureWorkflowNode')

@@ -275,7 +275,7 @@ test('the schema 9 upgrade preserves old work and a scheduled form survives a se
   db.close()
   db = openDatabase(file)
   assert.deepEqual(readWorkspace(db), original)
-  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 11)
+  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 12)
   const due = Date.now() + 10000
   await changeSchedule(db, () => owner, {
     id: randomUUID(),
@@ -316,4 +316,125 @@ test('only the latest 25 saved edits are retained per draft', (t) => {
   assert.equal(db.prepare('SELECT count(*) n FROM draft_edits').get()?.n, 25)
   for (let i = 0; i < 25; i++) run('undoDraft')
   assert.throws(() => run('undoDraft'))
+})
+
+test('ERP purchase orders require approval, reserve once and stop on ambiguous delivery', async (t) => {
+  const { db, cmd, state } = fixture(t)
+  const folder = mkdtempSync(join(tmpdir(), 'istra-orders-'))
+  const previous = process.env.ISTRA_HTTP_CONFIG
+  const original = globalThis.fetch
+  const variable = 'TEST_ERP_' + randomUUID().replaceAll('-', '')
+  t.after(() => {
+    globalThis.fetch = original
+    delete process.env[variable]
+    if (previous === undefined) delete process.env.ISTRA_HTTP_CONFIG
+    else process.env.ISTRA_HTTP_CONFIG = previous
+    rmSync(folder, { recursive: true, force: true })
+  })
+  const path = join(folder, 'orders.json')
+  process.env.ISTRA_HTTP_CONFIG = path
+  const step = {
+    kind: 'http' as const,
+    operation: 'purchaseOrder' as const,
+    endpoint: 'orders',
+    fields: ['product', 'quantity', 'unitPrice'],
+  }
+  const endpoint = {
+    id: 'orders',
+    operation: step.operation,
+    method: 'POST',
+    fields: step.fields,
+    url: 'https://erp.example.invalid/orders',
+    bearerVariable: variable,
+  }
+  writeFileSync(path, JSON.stringify([endpoint]))
+  assert.throws(() => checkEndpoint(step))
+  process.env[variable] = 'fixture'
+  assert.throws(() => checkEndpoint({ ...step, operation: undefined }))
+  assert.throws(() => checkEndpoint({ ...step, fields: ['product'] }))
+  assert.ok(!JSON.stringify(publicEndpoints()).includes(variable))
+  const early = cmd({ action: 'copy', name: 'Early', workflowId: 'wf-purchase-approval' }).result!.id
+  const earlyNode = cmd({
+    action: 'addWorkflowNode',
+    workflowId: early,
+    type: 'automation',
+    edgeId: 'e-form-condition',
+    position: { x: 400, y: 400 },
+  }).result!.id
+  cmd({
+    action: 'configureWorkflowNode',
+    config: { workflowId: early, nodeId: earlyNode, type: 'automation', label: 'ERP', config: step },
+  })
+  assert.throws(() => cmd({ action: 'publish', workflowId: early }), /onay ve bitiş/)
+  const workflowId = cmd({ action: 'version', workflowId: 'wf-purchase-approval' }).result!.id
+  const nodeId = cmd({
+    action: 'addWorkflowNode',
+    workflowId,
+    type: 'automation',
+    edgeId: 'e-manager-low-end',
+    position: { x: 900, y: 400 },
+  }).result!.id
+  cmd({
+    action: 'configureWorkflowNode',
+    config: { workflowId, nodeId, type: 'automation', label: 'ERP', config: step },
+  })
+  cmd({ action: 'publish', workflowId })
+  const data = { product: 'Kablo', quantity: 2, unitPrice: 3 }
+  const calls: RequestInit[] = []
+  let mode = 'ok'
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url), endpoint.url)
+    calls.push(options!)
+    if (mode === 'timeout') throw new DOMException('private error', 'TimeoutError')
+    return new Response(null, {
+      status: mode === 'pending' ? 202 : 201,
+      headers: { 'X-Order-Id': mode === 'bad' ? 'invalid reference' : 'PO-42' },
+    })
+  }
+  for (mode of ['ok', 'timeout', 'pending', 'bad', 'invalid']) {
+    const before = calls.length
+    const formData = { ...data, description: 'private', quantity: mode === 'invalid' ? 1.5 : 2 }
+    const result = cmd({ action: 'submitRequest', workflowId, formData }, owner)
+    const id = state().executions.find((e) => e.requestId === result.result!.id)!.id
+    assert.equal(calls.length, before)
+    cmd({ action: 'approve', executionId: id }, manager)
+    const current = () => state().executions.find((e) => e.id === id)!
+    const execution = current()
+    const request = state().requests.find((r) => r.id === execution.requestId)!
+    await Promise.all([driveProcesses(db, manager, id), driveProcesses(db, manager, id)])
+    assert.equal(current().status, mode === 'ok' ? 'approved' : 'failed')
+    const history = JSON.stringify(state().historyEvents.filter((e) => e.executionId === id))
+    assert.ok(!history.includes('private error'))
+    assert.match(history, mode === 'ok' ? /PO-42/ : mode === 'invalid' ? /gönderilmedi/ : /doğrulanamadı/)
+    const { deliver } = await import('./delivery.ts')
+    await deliver(db, execution, request, randomUUID(), step)
+    assert.equal(calls.length, before + Number(mode !== 'invalid'))
+    if (mode === 'invalid') continue
+    const call = calls.at(-1)!
+    assert.equal(call.redirect, 'error')
+    assert.ok(call.signal)
+    const headers = new Headers(call.headers)
+    assert.equal(headers.get('Authorization'), 'Bearer fixture')
+    assert.equal(headers.get('Idempotency-Key'), 'purchase-' + request.id)
+    assert.deepEqual(JSON.parse(String(call.body)), { requestId: request.id, ...data })
+  }
+})
+
+test('schema 11 preserves earlier HTTP deliveries when adding order references', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'istra-upgrade-'))
+  const path = join(folder, 'team.sqlite')
+  let db = openDatabase(path)
+  t.after(() => {
+    db.close()
+    rmSync(folder, { recursive: true, force: true })
+  })
+  db.exec(`ALTER TABLE deliveries DROP COLUMN receipt;
+    INSERT INTO deliveries VALUES('old','execution','node',100,'sent',204);
+    PRAGMA user_version=11`)
+  db.close()
+  db = openDatabase(path)
+  const row = db.prepare("SELECT * FROM deliveries WHERE entry='old'").get()
+  assert.equal(row?.status, 'sent')
+  assert.equal(row?.receipt, null)
+  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 12)
 })

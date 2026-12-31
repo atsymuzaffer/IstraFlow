@@ -4,6 +4,7 @@ All notable changes to IstraFlow are documented in this file. The project uses c
 
 ## Unreleased
 
+- View pending work in a personal Kanban board or deadline calendar and claim eligible shared tasks by dragging or using the keyboard.
 - Capture barcodes, QR codes, handwritten marks and PDF or image attachments on team forms.
 - Design custom child tables and printable A4 layouts with saved request snapshots.
 - Bind runtime SQL report parameters and export two-axis pivot tables with totals.

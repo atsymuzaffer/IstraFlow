@@ -1141,3 +1141,24 @@ See the [layout editor](screenshots/team/document-layout.png),
 [stock pivot](screenshots/team/pivot-table.png) with synthetic data.
 Run `CHROMIUM_PATH=/usr/bin/chromium node scripts/verify-documents.mjs`
 after the team build to replay this example in a temporary workspace.
+
+## Personal Kanban and deadline calendar
+
+Open **İş merkezim** and choose **Liste**, **Kanban** or **Takvim** under
+**Bekleyen işlerim**. The same queue, process and search filters apply across
+views. The board and calendar use all matches across list pages. Access stays
+scoped to the current account.
+
+- **Kanban** groups shared, assigned, overdue and returned tasks. Drag the
+  handle of a shared task to **Bana atanan** or select **Üstlen**. The server
+  rechecks the active assignment, role and deadline. Parallel approvals and
+  expired tasks cannot be claimed. A claim preserves the original due time
+  and writes a history event. Open **İşleme al** to make a decision.
+- **Takvim** counts approvals on their local due date. The number beside the
+  month counts work due that month. Choose a day to open its agenda or use
+  **Son tarihe git** to jump across months. Returned requests have no approval
+  deadline and appear separately for their owner. Switching views, selecting
+  a day and navigating months leave the workflow untouched.
+
+Examples with a synthetic request include the [personal board](screenshots/team/work-board.png),
+[monthly agenda](screenshots/team/work-calendar.png) and [mobile calendar](screenshots/team/calendar-mobile.png).

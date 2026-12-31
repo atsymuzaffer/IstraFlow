@@ -320,3 +320,11 @@ preview and print output use dark ink on a light sheet, A4 by default with
 a 14 mm margin, and a two-column grid that stacks on phones. Keep wide
 pivot tables in a scrollable region. Show the source limit and clearly
 identify totals.
+
+## 19. Personal work views
+
+Use compact pressed buttons for list, board and calendar. Stack four bordered
+lanes on phones. Use the task card treatment, visible counts, a grip on
+claimable cards and a keyboard claim action. Use a Monday-first calendar
+with seven equal columns, accent selection, a today outline and textual
+day totals. Keep the agenda beside the month on desktop and below on phones.
